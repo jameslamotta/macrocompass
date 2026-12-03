@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { BacktestPanel } from "@/components/BacktestPanel";
 import { HeaderBar } from "@/components/HeaderBar";
+import { MacroBriefingCard } from "@/components/MacroBriefingCard";
 import { ModuleScoreStrip } from "@/components/ModuleScoreStrip";
 import { PlaybookBanner } from "@/components/PlaybookBanner";
 import { CyclicalsDefensivesModule } from "@/components/modules/CyclicalsDefensivesModule";
@@ -166,6 +167,13 @@ export default function MacroCompassPage() {
           <div className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-2.5 text-xs font-medium text-[#92400E]">
             Aviso: {error}
           </div>
+        )}
+
+        {dashboard.summary.daily_briefing && (
+          <MacroBriefingCard
+            asOfDate={dashboard.as_of_date}
+            briefing={dashboard.summary.daily_briefing}
+          />
         )}
 
         <PlaybookBanner summary={dashboard.summary} />

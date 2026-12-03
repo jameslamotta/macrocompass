@@ -35,6 +35,16 @@ export interface DashboardMetadata {
   refresh_errors: string[];
 }
 
+export interface ZoneThresholds {
+  capitulation_max: number;
+  euphoria_min: number;
+}
+
+export interface DailyBriefing {
+  headline: string;
+  paragraphs: string[];
+}
+
 export interface DashboardSummary {
   growth_macro_score: number;
   score_1w_delta: number | null;
@@ -43,6 +53,8 @@ export interface DashboardSummary {
   early_warning_tech: EarlyWarningTech;
   credit_priority_buy: boolean;
   sahm: number | null;
+  zone_thresholds?: ZoneThresholds;
+  daily_briefing?: DailyBriefing;
 }
 
 export interface BaseModule {
@@ -246,6 +258,7 @@ export interface BacktestPayload {
   years: number;
   start_date: string;
   end_date: string;
+  thresholds?: ZoneThresholds;
   stats: {
     red_zone: BacktestZoneStats;
     euphoria_score_only: BacktestZoneStats;

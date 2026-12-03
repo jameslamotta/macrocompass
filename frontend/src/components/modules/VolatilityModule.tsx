@@ -12,12 +12,13 @@ import {
   YAxis,
 } from "recharts";
 import { ChartCard } from "@/components/ChartCard";
-import { formatDateES, formatYearTick, getYearTicks } from "@/lib/api";
+import { ChartZoomToolbar, useChartZoom } from "@/components/useChartZoom";
+import { formatDateES } from "@/lib/api";
 import type { VolatilityModuleData } from "@/lib/types";
 
 export function VolatilityModule({ data }: { data: VolatilityModuleData }) {
   const { kpis, series } = data;
-  const yearTicks = getYearTicks(series, 1);
+  const zoom = useChartZoom(series, ["3M", "6M", "1A", "2A", "Todo"], "Todo");
   const isComplacent =
     (kpis.vxn ?? 99) < 17 && (kpis.vix_term_ratio ?? 9) < 0.85;
   const isCapitulation =
@@ -98,22 +99,34 @@ export function VolatilityModule({ data }: { data: VolatilityModuleData }) {
         </div>
       }
     >
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <ChartZoomToolbar
+        presets={zoom.presets}
+        activePreset={zoom.activePreset}
+        isZoomed={zoom.isZoomed}
+        rangeLabel={zoom.rangeLabel}
+        onSelectPreset={zoom.selectPreset}
+        onZoomIn={zoom.zoomIn}
+        onZoomOut={zoom.zoomOut}
+        onReset={zoom.resetZoom}
+      />
+
+      <div className="grid grid-cols-1 gap-4 select-none lg:grid-cols-2">
         {/* Izquierda: ^VXN */}
         <div>
           <div className="mb-1 flex items-center justify-between text-[11.5px] text-[#6B7280]">
-            <span>^VXN (Volatilidad implícita Nasdaq-100) · 5 años</span>
+            <span>^VXN (Volatilidad implícita Nasdaq-100)</span>
             <span className="text-[11px]">
               <span className="text-[#15803D]">verde &gt; 32</span> ·{" "}
               <span className="text-[#B91C1C]">rojo &lt; 17</span>
             </span>
           </div>
-          <div className="h-[210px] w-full">
+          <div className="h-[210px] w-full cursor-crosshair">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
-                data={series}
+                data={zoom.visibleData}
                 syncId="vol-sync"
                 margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
+                {...zoom.dragHandlers}
               >
                 <CartesianGrid stroke="#EFEFEF" vertical={false} />
                 <ReferenceArea y1={32} y2={65} fill="#16A34A" fillOpacity={0.09} />
@@ -122,8 +135,8 @@ export function VolatilityModule({ data }: { data: VolatilityModuleData }) {
                 <ReferenceLine y={17} stroke="#DC2626" strokeOpacity={0.4} strokeDasharray="3 3" />
                 <XAxis
                   dataKey="date"
-                  ticks={yearTicks}
-                  tickFormatter={formatYearTick}
+                  ticks={zoom.ticks}
+                  tickFormatter={zoom.tickFormatter}
                   tick={{ fill: "#8B929E", fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
@@ -148,6 +161,14 @@ export function VolatilityModule({ data }: { data: VolatilityModuleData }) {
                   dot={false}
                   isAnimationActive={false}
                 />
+                {zoom.refAreaLeft && zoom.refAreaRight && (
+                  <ReferenceArea
+                    x1={zoom.refAreaLeft}
+                    x2={zoom.refAreaRight}
+                    fill="#2573C2"
+                    fillOpacity={0.14}
+                  />
+                )}
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -156,18 +177,19 @@ export function VolatilityModule({ data }: { data: VolatilityModuleData }) {
         {/* Derecha: ^VIX / ^VIX3M */}
         <div>
           <div className="mb-1 flex items-center justify-between text-[11.5px] text-[#6B7280]">
-            <span>Ratio ^VIX / ^VIX3M (estructura temporal) · 5 años</span>
+            <span>Ratio ^VIX / ^VIX3M (estructura temporal)</span>
             <span className="text-[11px]">
               <span className="text-[#15803D]">&gt; 1.0 backwardation</span> ·{" "}
               <span className="text-[#B91C1C]">&lt; 0.85 complacencia</span>
             </span>
           </div>
-          <div className="h-[210px] w-full">
+          <div className="h-[210px] w-full cursor-crosshair">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
-                data={series}
+                data={zoom.visibleData}
                 syncId="vol-sync"
                 margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
+                {...zoom.dragHandlers}
               >
                 <CartesianGrid stroke="#EFEFEF" vertical={false} />
                 <ReferenceArea y1={1.0} y2={1.4} fill="#16A34A" fillOpacity={0.09} />
@@ -176,8 +198,8 @@ export function VolatilityModule({ data }: { data: VolatilityModuleData }) {
                 <ReferenceLine y={0.85} stroke="#DC2626" strokeOpacity={0.4} strokeDasharray="3 3" />
                 <XAxis
                   dataKey="date"
-                  ticks={yearTicks}
-                  tickFormatter={formatYearTick}
+                  ticks={zoom.ticks}
+                  tickFormatter={zoom.tickFormatter}
                   tick={{ fill: "#8B929E", fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
@@ -203,6 +225,14 @@ export function VolatilityModule({ data }: { data: VolatilityModuleData }) {
                   dot={false}
                   isAnimationActive={false}
                 />
+                {zoom.refAreaLeft && zoom.refAreaRight && (
+                  <ReferenceArea
+                    x1={zoom.refAreaLeft}
+                    x2={zoom.refAreaRight}
+                    fill="#2573C2"
+                    fillOpacity={0.14}
+                  />
+                )}
               </LineChart>
             </ResponsiveContainer>
           </div>

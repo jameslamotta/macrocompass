@@ -88,3 +88,71 @@ export function getYearTicks(
   return ticks;
 }
 
+const MONTHS_ES = [
+  "Ene",
+  "Feb",
+  "Mar",
+  "Abr",
+  "May",
+  "Jun",
+  "Jul",
+  "Ago",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dic",
+];
+
+export function computeSpanDays(series: Array<{ date: string }>): number {
+  if (series.length < 2) return 0;
+  const first = Date.parse(series[0].date);
+  const last = Date.parse(series[series.length - 1].date);
+  if (Number.isNaN(first) || Number.isNaN(last)) return 0;
+  return Math.max(1, Math.round((last - first) / 86_400_000));
+}
+
+export function getAdaptiveTimeTicks(
+  series: Array<{ date: string }>,
+  targetCount: number = 6
+): string[] {
+  if (series.length === 0) return [];
+  const spanDays = computeSpanDays(series);
+
+  if (spanDays > 365 * 8) {
+    return getYearTicks(series, 2);
+  }
+  if (spanDays > 365 * 2.2) {
+    return getYearTicks(series, 1);
+  }
+  if (series.length <= targetCount) {
+    return series.map((p) => p.date);
+  }
+  const step = Math.max(1, Math.floor((series.length - 1) / (targetCount - 1)));
+  const ticks: string[] = [];
+  for (let i = 0; i < series.length; i += step) {
+    ticks.push(series[i].date);
+  }
+  const lastDate = series[series.length - 1].date;
+  if (ticks[ticks.length - 1] !== lastDate && series.length - 1 - (ticks.length - 1) * step > step / 2) {
+    ticks.push(lastDate);
+  }
+  return ticks;
+}
+
+export function formatAdaptiveTick(isoDate: string, spanDays: number): string {
+  if (!isoDate || isoDate.length < 10) return isoDate;
+  const year = isoDate.slice(0, 4);
+  const monthIdx = Number(isoDate.slice(5, 7)) - 1;
+  const day = isoDate.slice(8, 10);
+  const mon = MONTHS_ES[monthIdx] || isoDate.slice(5, 7);
+
+  if (spanDays > 365 * 2.2) {
+    return year;
+  }
+  if (spanDays > 160) {
+    return `${mon} ${year.slice(2)}`;
+  }
+  return `${day} ${mon}`;
+}
+
+

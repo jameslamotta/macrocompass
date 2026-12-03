@@ -162,12 +162,16 @@ def test_early_warning_tech_exact_3_of_4_combinations():
 
 
 def test_regime_classification_and_playbook():
+    assert classify_regime(75.0)["label"] == "Euforia extrema"
     assert classify_regime(85.0)["label"] == "Euforia extrema"
-    assert "FOMO" in classify_regime(85.0)["playbook"]
-    assert classify_regime(72.0)["label"] == "Calentamiento"
+    assert "FOMO" in classify_regime(76.0)["playbook"]
+    assert classify_regime(74.0)["label"] == "Calentamiento"
+    assert classify_regime(60.0)["label"] == "Calentamiento"
     assert classify_regime(50.0)["label"] == "Neutral"
+    assert classify_regime(39.0)["label"] == "Miedo / Estrés"
     assert classify_regime(25.0)["label"] == "Miedo / Estrés"
-    cap = classify_regime(12.0, sahm_value=0.60)
-    assert cap["label"] == "Capitulación"
-    assert cap["sahm_caution"] is True
-    assert "Sahm >= 0.50" in cap["playbook"]
+    cap_edge = classify_regime(24.5, sahm_value=0.60)
+    assert cap_edge["label"] == "Capitulación"
+    assert cap_edge["sahm_caution"] is True
+    assert "Sahm >= 0.50" in cap_edge["playbook"]
+

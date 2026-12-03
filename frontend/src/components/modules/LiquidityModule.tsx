@@ -12,12 +12,13 @@ import {
   YAxis,
 } from "recharts";
 import { ChartCard } from "@/components/ChartCard";
-import { formatDateES, formatSigned, formatYearTick, getYearTicks } from "@/lib/api";
+import { ChartZoomToolbar, useChartZoom } from "@/components/useChartZoom";
+import { formatDateES, formatSigned } from "@/lib/api";
 import type { LiquidityModuleData } from "@/lib/types";
 
 export function LiquidityModule({ data }: { data: LiquidityModuleData }) {
   const { kpis, series } = data;
-  const yearTicks = getYearTicks(series, 1);
+  const zoom = useChartZoom(series, ["3M", "6M", "1A", "2A", "Todo"], "Todo");
   const isContracting =
     kpis.net_liq_roc_3m_pct !== null && kpis.net_liq_roc_3m_pct < 0;
 
@@ -78,29 +79,39 @@ export function LiquidityModule({ data }: { data: LiquidityModuleData }) {
         </div>
       }
     >
-      <div className="space-y-3">
+      <ChartZoomToolbar
+        presets={zoom.presets}
+        activePreset={zoom.activePreset}
+        isZoomed={zoom.isZoomed}
+        rangeLabel={zoom.rangeLabel}
+        onSelectPreset={zoom.selectPreset}
+        onZoomIn={zoom.zoomIn}
+        onZoomOut={zoom.zoomOut}
+        onReset={zoom.resetZoom}
+      />
+
+      <div className="space-y-3 select-none">
         {/* Panel superior: Liquidez Neta ($B) */}
         <div>
           <div className="mb-1 flex items-center justify-between text-[11.5px] text-[#6B7280]">
-            <span>
-              Liquidez Neta de la Fed (miles de millones USD) · 5 años
-            </span>
+            <span>Liquidez Neta de la Fed (miles de millones USD)</span>
             <span className="tabular-nums">
               3M: {formatSigned(kpis.net_liq_roc_3m_pct, "%", 1)}
             </span>
           </div>
-          <div className="h-[195px] w-full">
+          <div className="h-[195px] w-full cursor-crosshair">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
-                data={series}
+                data={zoom.visibleData}
                 syncId="liquidity-sync"
                 margin={{ top: 8, right: 16, left: 0, bottom: 0 }}
+                {...zoom.dragHandlers}
               >
                 <CartesianGrid stroke="#EFEFEF" vertical={false} />
                 <XAxis
                   dataKey="date"
-                  ticks={yearTicks}
-                  tickFormatter={formatYearTick}
+                  ticks={zoom.ticks}
+                  tickFormatter={zoom.tickFormatter}
                   tick={{ fill: "#8B929E", fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
@@ -131,6 +142,14 @@ export function LiquidityModule({ data }: { data: LiquidityModuleData }) {
                   dot={false}
                   isAnimationActive={false}
                 />
+                {zoom.refAreaLeft && zoom.refAreaRight && (
+                  <ReferenceArea
+                    x1={zoom.refAreaLeft}
+                    x2={zoom.refAreaRight}
+                    fill="#2573C2"
+                    fillOpacity={0.14}
+                  />
+                )}
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -151,12 +170,13 @@ export function LiquidityModule({ data }: { data: LiquidityModuleData }) {
               </span>
             </span>
           </div>
-          <div className="h-[155px] w-full">
+          <div className="h-[155px] w-full cursor-crosshair">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
-                data={series}
+                data={zoom.visibleData}
                 syncId="liquidity-sync"
                 margin={{ top: 8, right: 16, left: 0, bottom: 0 }}
+                {...zoom.dragHandlers}
               >
                 <CartesianGrid stroke="#EFEFEF" vertical={false} />
                 <ReferenceArea
@@ -174,8 +194,8 @@ export function LiquidityModule({ data }: { data: LiquidityModuleData }) {
                 />
                 <XAxis
                   dataKey="date"
-                  ticks={yearTicks}
-                  tickFormatter={formatYearTick}
+                  ticks={zoom.ticks}
+                  tickFormatter={zoom.tickFormatter}
                   tick={{ fill: "#8B929E", fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
@@ -224,6 +244,15 @@ export function LiquidityModule({ data }: { data: LiquidityModuleData }) {
                   dot={false}
                   isAnimationActive={false}
                 />
+                {zoom.refAreaLeft && zoom.refAreaRight && (
+                  <ReferenceArea
+                    yAxisId="left"
+                    x1={zoom.refAreaLeft}
+                    x2={zoom.refAreaRight}
+                    fill="#2573C2"
+                    fillOpacity={0.14}
+                  />
+                )}
               </LineChart>
             </ResponsiveContainer>
           </div>

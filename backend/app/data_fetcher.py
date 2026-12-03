@@ -342,6 +342,16 @@ class DataRepository:
         bbb_meta = fred_meta.get("BAMLC0A4CBBB", {})
         last_updated = max((m["last_fetched_utc"] for m in meta_rows), default=None)
 
+        hy_span_years = None
+        if hy_meta.get("min_date") and hy_meta.get("max_date"):
+            try:
+                days_span = (
+                    pd.Timestamp(hy_meta["max_date"]) - pd.Timestamp(hy_meta["min_date"])
+                ).days
+                hy_span_years = max(1, round(days_span / 365.25))
+            except Exception:
+                hy_span_years = None
+
         metadata = {
             "fred_source_mode": fred_source_mode,
             "last_fetched_utc": last_updated,
@@ -349,7 +359,9 @@ class DataRepository:
             "credit_history": {
                 "hy_min_date": hy_meta.get("min_date"),
                 "bbb_min_date": bbb_meta.get("min_date"),
-                "is_limited_csv_window": fred_source_mode != "fred_api",
+                "span_years": hy_span_years,
+                "is_limited_csv_window": (hy_span_years is not None and hy_span_years < 5)
+                or fred_source_mode != "fred_api",
             },
             "refresh_errors": refresh_info.get("errors", []),
         }

@@ -36,7 +36,7 @@ export function HeaderBar({
               </span>
             </div>
             <p className="text-[12px] text-[#6B7280]">
-              Brújula macro para carteras Tech, Semis y Growth · 0 = Capitulación · 100 = Euforia
+              Brújula macro para carteras Tech, Semis y Growth · &lt;25 Capitulación · ≥75 Euforia
             </p>
           </div>
         </div>

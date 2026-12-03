@@ -4,6 +4,7 @@ import {
   CartesianGrid,
   Line,
   LineChart,
+  ReferenceArea,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -11,6 +12,7 @@ import {
   YAxis,
 } from "recharts";
 import { ChartCard } from "@/components/ChartCard";
+import { ChartZoomToolbar, useChartZoom } from "@/components/useChartZoom";
 import { formatDateES, formatSigned } from "@/lib/api";
 import type { CreditSpreadCard, PriceOfRiskModuleData } from "@/lib/types";
 
@@ -21,6 +23,7 @@ function SpreadMiniCard({
   card: CreditSpreadCard;
   windowLabel: string;
 }) {
+  const zoom = useChartZoom(card.series, ["3M", "6M", "1A", "Todo"], "Todo");
   const statusLevel = card.status.level;
   const dotColor =
     statusLevel === "buy"
@@ -66,8 +69,22 @@ function SpreadMiniCard({
         {card.status.text}
       </div>
 
-      {/* Micro-leyenda + Sparkline 5 años con línea gris de mediana histórica */}
-      <div className="mt-3 flex items-center justify-between text-[10.5px] text-[#8B929E]">
+      {/* Controles compactos de zoom + micro-leyenda */}
+      <div className="mt-3">
+        <ChartZoomToolbar
+          presets={zoom.presets}
+          activePreset={zoom.activePreset}
+          isZoomed={zoom.isZoomed}
+          rangeLabel={zoom.rangeLabel}
+          onSelectPreset={zoom.selectPreset}
+          onZoomIn={zoom.zoomIn}
+          onZoomOut={zoom.zoomOut}
+          onReset={zoom.resetZoom}
+          compact
+        />
+      </div>
+
+      <div className="flex items-center justify-between text-[10.5px] text-[#8B929E]">
         <span>
           sparkline · línea gris = mediana ({card.median_bp?.toFixed(0) ?? "—"} bp)
         </span>
@@ -76,14 +93,22 @@ function SpreadMiniCard({
         </span>
       </div>
 
-      <div className="mt-1 h-[105px] w-full">
+      <div className="mt-1 h-[115px] w-full cursor-crosshair select-none">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart
-            data={card.series}
+            data={zoom.visibleData}
             margin={{ top: 6, right: 8, left: 0, bottom: 2 }}
+            {...zoom.dragHandlers}
           >
             <CartesianGrid stroke="#E7E9EE" vertical={false} />
-            <XAxis dataKey="date" hide />
+            <XAxis
+              dataKey="date"
+              ticks={zoom.ticks}
+              tickFormatter={zoom.tickFormatter}
+              tick={{ fill: "#8B929E", fontSize: 10 }}
+              axisLine={false}
+              tickLine={false}
+            />
             <YAxis
               width={36}
               domain={["auto", "auto"]}
@@ -113,6 +138,14 @@ function SpreadMiniCard({
               dot={false}
               isAnimationActive={false}
             />
+            {zoom.refAreaLeft && zoom.refAreaRight && (
+              <ReferenceArea
+                x1={zoom.refAreaLeft}
+                x2={zoom.refAreaRight}
+                fill="#2573C2"
+                fillOpacity={0.14}
+              />
+            )}
           </LineChart>
         </ResponsiveContainer>
       </div>
@@ -136,11 +169,8 @@ export function PriceOfRiskModule({ data }: { data: PriceOfRiskModuleData }) {
             🟢 Alerta Prioritaria de Compra
           </span>
         ) : data.is_limited_csv_window ? (
-          <span
-            className="rounded-full bg-[#F3F4F6] px-2.5 py-0.5 text-[11px] font-medium text-[#6B7280]"
-            title="Añade FRED_API_KEY en .env para ampliar el historial de crédito ICE BofA a 10+ años"
-          >
-            Ventana CSV: 3 años (añade FRED_API_KEY para 10A)
+          <span className="rounded-full bg-[#F3F4F6] px-2.5 py-0.5 text-[11px] font-medium text-[#6B7280]">
+            Ventana FRED: {data.window_label}
           </span>
         ) : undefined
       }

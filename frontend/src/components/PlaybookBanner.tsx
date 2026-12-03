@@ -88,14 +88,14 @@ export function PlaybookBanner({ summary }: PlaybookBannerProps) {
             </div>
           </div>
 
-          {/* Barra horizontal de zonas 0..100 */}
+          {/* Barra horizontal de zonas 0..100 (0-25 Capitulación | 25-40 Miedo | 40-60 Neutral | 60-75 Calentamiento | 75-100 Euforia) */}
           <div className="mt-4">
             <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-[#ECEFF3]">
-              <div className="absolute inset-y-0 left-0 w-[20%] bg-[#16A34A]/25" />
-              <div className="absolute inset-y-0 left-[20%] w-[15%] bg-[#0D9488]/15" />
-              <div className="absolute inset-y-0 left-[35%] w-[30%] bg-[#9CA3AF]/15" />
-              <div className="absolute inset-y-0 left-[65%] w-[15%] bg-[#D97706]/20" />
-              <div className="absolute inset-y-0 left-[80%] w-[20%] bg-[#DC2626]/25" />
+              <div className="absolute inset-y-0 left-0 w-[25%] bg-[#16A34A]/25" />
+              <div className="absolute inset-y-0 left-[25%] w-[15%] bg-[#0D9488]/15" />
+              <div className="absolute inset-y-0 left-[40%] w-[20%] bg-[#9CA3AF]/15" />
+              <div className="absolute inset-y-0 left-[60%] w-[15%] bg-[#D97706]/20" />
+              <div className="absolute inset-y-0 left-[75%] w-[25%] bg-[#DC2626]/25" />
               {/* Marcador actual */}
               <div
                 className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-[#111827] shadow-sm transition-all"
@@ -105,10 +105,10 @@ export function PlaybookBanner({ summary }: PlaybookBannerProps) {
             </div>
             <div className="mt-1.5 flex justify-between text-[10px] font-medium text-[#7B8494] tabular-nums">
               <span className="text-[#15803D]">0 Capitulación</span>
-              <span>20</span>
-              <span>35</span>
-              <span>65</span>
-              <span>80</span>
+              <span>25</span>
+              <span>40</span>
+              <span>60</span>
+              <span>75</span>
               <span className="text-[#B91C1C]">100 Euforia</span>
             </div>
           </div>

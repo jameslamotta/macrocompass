@@ -79,34 +79,38 @@ early_warning_tech:
   dfii10_rise_bp: 30.0
   iwf_iwd_above: 85.0
 
+zone_thresholds:
+  capitulation_max: 25.0
+  euphoria_min: 75.0
+
 regimes:
   - key: euforia_extrema
     label: "Euforia extrema"
-    min_score: 80
+    min_score: 75
     max_score: 100
     color: "red"
     playbook: "Prohibido comprar por FOMO. Recortar 15–30% de posiciones de beta alta/semis, subir liquidez o rotar parcialmente a defensivos/renta fija corta."
   - key: calentamiento
     label: "Calentamiento"
-    min_score: 65
-    max_score: 79.9999
+    min_score: 60
+    max_score: 74.9999
     color: "amber"
     playbook: "Riesgo asimétrico a la baja en growth. No añadir capital nuevo; subir stops dinámicos en ganadoras extendidas."
   - key: neutral
     label: "Neutral"
-    min_score: 35
-    max_score: 64.9999
+    min_score: 40
+    max_score: 59.9999
     color: "slate"
     playbook: "Régimen normal. Mantener posiciones y aportar solo en tesis individuales claras."
   - key: miedo_estres
     label: "Miedo / Estrés"
-    min_score: 20
-    max_score: 34.9999
+    min_score: 25
+    max_score: 39.9999
     color: "teal"
     playbook: "Prohibido vender por pánico. Preparar órdenes escalonadas en líderes de calidad."
   - key: capitulacion
     label: "Capitulación"
     min_score: 0
-    max_score: 19.9999
+    max_score: 24.9999
     color: "green"
     playbook: "Ventana histórica de compra en tech/growth. Desplegar caja en 3–4 tramos (si Sahm >= 0.50, espaciar los tramos varias semanas)."

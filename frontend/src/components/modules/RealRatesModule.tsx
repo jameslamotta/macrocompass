@@ -12,12 +12,13 @@ import {
   YAxis,
 } from "recharts";
 import { ChartCard } from "@/components/ChartCard";
-import { formatDateES, formatSigned, formatYearTick, getYearTicks } from "@/lib/api";
+import { ChartZoomToolbar, useChartZoom } from "@/components/useChartZoom";
+import { formatDateES, formatSigned } from "@/lib/api";
 import type { RealRatesModuleData } from "@/lib/types";
 
 export function RealRatesModule({ data }: { data: RealRatesModuleData }) {
   const { kpis, series, cycle_label } = data;
-  const yearTicks = getYearTicks(series, 1);
+  const zoom = useChartZoom(series, ["3M", "6M", "1A", "2A", "Todo"], "Todo");
 
   const cycleBadgeClass =
     cycle_label === "Alerta Recesión"
@@ -108,7 +109,18 @@ export function RealRatesModule({ data }: { data: RealRatesModuleData }) {
         </div>
       }
     >
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <ChartZoomToolbar
+        presets={zoom.presets}
+        activePreset={zoom.activePreset}
+        isZoomed={zoom.isZoomed}
+        rangeLabel={zoom.rangeLabel}
+        onSelectPreset={zoom.selectPreset}
+        onZoomIn={zoom.zoomIn}
+        onZoomOut={zoom.zoomOut}
+        onReset={zoom.resetZoom}
+      />
+
+      <div className="grid grid-cols-1 gap-4 select-none lg:grid-cols-2">
         {/* Izquierda: Nivel DFII10 y T10Y2Y */}
         <div>
           <div className="mb-1 flex items-center justify-between text-[11.5px] text-[#6B7280]">
@@ -122,19 +134,20 @@ export function RealRatesModule({ data }: { data: RealRatesModuleData }) {
               </span>
             </span>
           </div>
-          <div className="h-[210px] w-full">
+          <div className="h-[210px] w-full cursor-crosshair">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
-                data={series}
+                data={zoom.visibleData}
                 syncId="rates-sync"
                 margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
+                {...zoom.dragHandlers}
               >
                 <CartesianGrid stroke="#EFEFEF" vertical={false} />
                 <ReferenceLine y={0} stroke="#CBD5E1" strokeDasharray="3 3" />
                 <XAxis
                   dataKey="date"
-                  ticks={yearTicks}
-                  tickFormatter={formatYearTick}
+                  ticks={zoom.ticks}
+                  tickFormatter={zoom.tickFormatter}
                   tick={{ fill: "#8B929E", fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
@@ -169,6 +182,14 @@ export function RealRatesModule({ data }: { data: RealRatesModuleData }) {
                   dot={false}
                   isAnimationActive={false}
                 />
+                {zoom.refAreaLeft && zoom.refAreaRight && (
+                  <ReferenceArea
+                    x1={zoom.refAreaLeft}
+                    x2={zoom.refAreaRight}
+                    fill="#2573C2"
+                    fillOpacity={0.14}
+                  />
+                )}
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -182,12 +203,13 @@ export function RealRatesModule({ data }: { data: RealRatesModuleData }) {
               zona roja: &gt; +35 pb (presión growth)
             </span>
           </div>
-          <div className="h-[210px] w-full">
+          <div className="h-[210px] w-full cursor-crosshair">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
-                data={series}
+                data={zoom.visibleData}
                 syncId="rates-sync"
                 margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
+                {...zoom.dragHandlers}
               >
                 <CartesianGrid stroke="#EFEFEF" vertical={false} />
                 <ReferenceArea y1={35} y2={150} fill="#DC2626" fillOpacity={0.08} />
@@ -196,8 +218,8 @@ export function RealRatesModule({ data }: { data: RealRatesModuleData }) {
                 <ReferenceLine y={0} stroke="#CBD5E1" />
                 <XAxis
                   dataKey="date"
-                  ticks={yearTicks}
-                  tickFormatter={formatYearTick}
+                  ticks={zoom.ticks}
+                  tickFormatter={zoom.tickFormatter}
                   tick={{ fill: "#8B929E", fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
@@ -225,6 +247,14 @@ export function RealRatesModule({ data }: { data: RealRatesModuleData }) {
                   dot={false}
                   isAnimationActive={false}
                 />
+                {zoom.refAreaLeft && zoom.refAreaRight && (
+                  <ReferenceArea
+                    x1={zoom.refAreaLeft}
+                    x2={zoom.refAreaRight}
+                    fill="#2573C2"
+                    fillOpacity={0.14}
+                  />
+                )}
               </LineChart>
             </ResponsiveContainer>
           </div>

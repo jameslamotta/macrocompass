@@ -13,13 +13,14 @@ import {
   YAxis,
 } from "recharts";
 import { ChartCard } from "@/components/ChartCard";
-import { formatDateES, formatSigned, formatYearTick, getYearTicks } from "@/lib/api";
+import { ChartZoomToolbar, useChartZoom } from "@/components/useChartZoom";
+import { formatDateES, formatSigned } from "@/lib/api";
 import type { MarketBreadthModuleData } from "@/lib/types";
 
 export function MarketBreadthModule({ data }: { data: MarketBreadthModuleData }) {
   const { kpis, series, bearish_divergence } = data;
-  const yearTicks = getYearTicks(series, 1);
-  const lastPoint = series[series.length - 1];
+  const zoom = useChartZoom(series, ["3M", "6M", "1A", "2A", "Todo"], "Todo");
+  const lastPoint = zoom.visibleData[zoom.visibleData.length - 1];
 
   return (
     <ChartCard
@@ -39,12 +40,23 @@ export function MarketBreadthModule({ data }: { data: MarketBreadthModuleData })
         ) : undefined
       }
     >
-      <div className="space-y-4">
+      <ChartZoomToolbar
+        presets={zoom.presets}
+        activePreset={zoom.activePreset}
+        isZoomed={zoom.isZoomed}
+        rangeLabel={zoom.rangeLabel}
+        onSelectPreset={zoom.selectPreset}
+        onZoomIn={zoom.zoomIn}
+        onZoomOut={zoom.zoomOut}
+        onReset={zoom.resetZoom}
+      />
+
+      <div className="space-y-4 select-none">
         {/* Gráfico superior (5 años): RSP/SPY + SMA 200 y línea secundaria QQQE/QQQ (base 100) */}
         <div>
           <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6B7280]">
             <span>
-              La acción media frente al índice, 5 años (inicio = 100) · cayendo = pocos grandes nombres sostienen el mercado · RSP/SPY 3M{" "}
+              La acción media frente al índice (inicio = 100) · cayendo = pocos grandes nombres sostienen el mercado · RSP/SPY 3M{" "}
               <strong className="font-semibold text-[#111827] tabular-nums">
                 {formatSigned(kpis.rsp_spy_roc_3m_pct, "%", 1)}
               </strong>{" "}
@@ -66,18 +78,19 @@ export function MarketBreadthModule({ data }: { data: MarketBreadthModuleData })
             </span>
           </div>
 
-          <div className="h-[225px] w-full">
+          <div className="h-[225px] w-full cursor-crosshair">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
-                data={series}
+                data={zoom.visibleData}
                 syncId="breadth-sync"
                 margin={{ top: 8, right: 46, left: 0, bottom: 0 }}
+                {...zoom.dragHandlers}
               >
                 <CartesianGrid stroke="#EFEFEF" vertical={false} />
                 <XAxis
                   dataKey="date"
-                  ticks={yearTicks}
-                  tickFormatter={formatYearTick}
+                  ticks={zoom.ticks}
+                  tickFormatter={zoom.tickFormatter}
                   tick={{ fill: "#8B929E", fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
@@ -134,16 +147,24 @@ export function MarketBreadthModule({ data }: { data: MarketBreadthModuleData })
                   dot={false}
                   isAnimationActive={false}
                 />
+                {zoom.refAreaLeft && zoom.refAreaRight && (
+                  <ReferenceArea
+                    x1={zoom.refAreaLeft}
+                    x2={zoom.refAreaRight}
+                    fill="#2573C2"
+                    fillOpacity={0.14}
+                  />
+                )}
               </LineChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        {/* Gráfico inferior (5 años, mismo eje): % de los 11 ETFs sectoriales > SMA 200 */}
+        {/* Gráfico inferior (mismo eje): % de los 11 ETFs sectoriales > SMA 200 con bandas 25 / 75 */}
         <div>
           <div className="mb-1 flex items-center justify-between text-[12px] text-[#6B7280]">
             <span>
-              Porcentaje de los 11 ETFs sectoriales sobre su media de 200 sesiones, 5 años (%) · banda verde = lavado, primer tramo de compra · hoy{" "}
+              Porcentaje de los 11 ETFs sectoriales sobre su media de 200 sesiones (%) · banda verde (&lt;25%) = lavado · hoy{" "}
               <strong className="font-semibold text-[#111827] tabular-nums">
                 {kpis.pct_sectors_above_sma200 !== null
                   ? `${kpis.pct_sectors_above_sma200.toFixed(0)}%`
@@ -153,26 +174,27 @@ export function MarketBreadthModule({ data }: { data: MarketBreadthModuleData })
             </span>
           </div>
 
-          <div className="relative h-[220px] w-full">
+          <div className="relative h-[220px] w-full cursor-crosshair">
             <span className="pointer-events-none absolute top-2.5 left-12 z-10 text-[10px] font-medium text-[#B91C1C]/80">
-              rojo &gt; 80% = sobrecompra amplia
+              rojo &gt; 75% = sobrecompra amplia
             </span>
             <span className="pointer-events-none absolute right-14 bottom-8 z-10 text-[10px] font-medium text-[#15803D]/85">
-              verde &lt; 20% = lavado, comprar primer tramo
+              verde &lt; 25% = lavado, comprar primer tramo
             </span>
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
-                data={series}
+                data={zoom.visibleData}
                 syncId="breadth-sync"
                 margin={{ top: 8, right: 46, left: 0, bottom: 0 }}
+                {...zoom.dragHandlers}
               >
                 <CartesianGrid stroke="#EFEFEF" vertical={false} />
-                <ReferenceArea y1={80} y2={100} fill="#DC2626" fillOpacity={0.08} />
-                <ReferenceArea y1={0} y2={20} fill="#16A34A" fillOpacity={0.09} />
+                <ReferenceArea y1={75} y2={100} fill="#DC2626" fillOpacity={0.08} />
+                <ReferenceArea y1={0} y2={25} fill="#16A34A" fillOpacity={0.09} />
                 <XAxis
                   dataKey="date"
-                  ticks={yearTicks}
-                  tickFormatter={formatYearTick}
+                  ticks={zoom.ticks}
+                  tickFormatter={zoom.tickFormatter}
                   tick={{ fill: "#8B929E", fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
@@ -180,7 +202,7 @@ export function MarketBreadthModule({ data }: { data: MarketBreadthModuleData })
                 <YAxis
                   width={38}
                   domain={[0, 100]}
-                  ticks={[0, 20, 40, 60, 80, 100]}
+                  ticks={[0, 25, 50, 75, 100]}
                   tick={{ fill: "#8B929E", fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
@@ -200,6 +222,14 @@ export function MarketBreadthModule({ data }: { data: MarketBreadthModuleData })
                   dot={false}
                   isAnimationActive={false}
                 />
+                {zoom.refAreaLeft && zoom.refAreaRight && (
+                  <ReferenceArea
+                    x1={zoom.refAreaLeft}
+                    x2={zoom.refAreaRight}
+                    fill="#2573C2"
+                    fillOpacity={0.14}
+                  />
+                )}
                 {lastPoint && lastPoint.pct_sectors !== null && (
                   <ReferenceDot
                     x={lastPoint.date}

@@ -577,25 +577,29 @@ def build_dashboard_payload(
     rsp_3m = _clean_float(latest["rsp_spy_roc_3m_pct"], 1)
     qqqe_3m = _clean_float(latest["qqqe_qqq_roc_3m_pct"], 1)
 
+    zone_cfg = cfg.get("zone_thresholds", {})
+    cap_max = float(zone_cfg.get("capitulation_max", 25.0))
+    euph_min = float(zone_cfg.get("euphoria_min", 75.0))
+
     if div_now:
         m4_note = (
             f"Divergencia bajista activa: QQQ cerca de máximos de 3 meses mientras QQQE/QQQ se debilita ({_fmt_signed(qqqe_3m, '%')} en 3M). "
             f"Sectores sobre SMA 200: {pct_sec_now:.0f}% ({sec_above_n} de {sec_valid_n}). Pocos valores sostienen el índice."
         )
-    elif pct_sec_now is not None and pct_sec_now < 20:
+    elif pct_sec_now is not None and pct_sec_now < cap_max:
         m4_note = (
-            f"Amplitud lavada: solo {pct_sec_now:.0f}% de sectores ({sec_above_n}/{sec_valid_n}) sobre su SMA 200 (banda verde <20%). "
+            f"Amplitud lavada: solo {pct_sec_now:.0f}% de sectores ({sec_above_n}/{sec_valid_n}) sobre su SMA 200 (banda verde <{cap_max:.0f}%). "
             "Zona histórica para iniciar el primer tramo de compra."
         )
-    elif pct_sec_now is not None and pct_sec_now > 80:
+    elif pct_sec_now is not None and pct_sec_now > euph_min:
         m4_note = (
-            f"Participación muy extendida: {pct_sec_now:.0f}% de sectores ({sec_above_n}/{sec_valid_n}) sobre su SMA 200 (banda roja >80%). "
+            f"Participación muy extendida: {pct_sec_now:.0f}% de sectores ({sec_above_n}/{sec_valid_n}) sobre su SMA 200 (banda roja >{euph_min:.0f}%). "
             f"RSP/SPY en 3M: {_fmt_signed(rsp_3m, '%')}."
         )
     else:
         m4_note = (
             f"Hoy {pct_sec_now:.0f}% de los sectores ({sec_above_n}/{sec_valid_n}) cotizan sobre su SMA 200. "
-            f"RSP/SPY 3M: {_fmt_signed(rsp_3m, '%')} · QQQE/QQQ 3M: {_fmt_signed(qqqe_3m, '%')}. Banda verde (<20%) = lavado; banda roja (>80%) = euforia."
+            f"RSP/SPY 3M: {_fmt_signed(rsp_3m, '%')} · QQQE/QQQ 3M: {_fmt_signed(qqqe_3m, '%')}. Banda verde (<{cap_max:.0f}%) = lavado; banda roja (>{euph_min:.0f}%) = euforia."
         )
 
     module_4 = {
@@ -700,8 +704,15 @@ def build_dashboard_payload(
     bbb_med = _clean_float(latest["bbb_median_hist_bp"], 0)
 
     credit_buy_now = bool(latest["credit_priority_buy"]) if pd.notna(latest["credit_priority_buy"]) else False
-    is_limited_csv = bool(metadata.get("credit_history", {}).get("is_limited_csv_window", False))
-    credit_window_label = "3 años (CSV público FRED)" if is_limited_csv else "10 años (FRED API)"
+    credit_meta = metadata.get("credit_history", {})
+    span_years = credit_meta.get("span_years")
+    is_limited_csv = bool(credit_meta.get("is_limited_csv_window", False))
+    if span_years is not None and span_years < 5:
+        credit_window_label = f"{span_years} años (límite ICE BofA en FRED)"
+    elif is_limited_csv:
+        credit_window_label = "3 años (FRED público)"
+    else:
+        credit_window_label = "10 años (FRED API)"
 
     def _credit_status(val: float | None, buy_th: float, tight_th: float) -> dict[str, str]:
         if val is None:
@@ -730,7 +741,7 @@ def build_dashboard_payload(
         "id": "price_of_risk",
         "number": 6,
         "title": "The Price of Risk",
-        "subtitle": f"ICE BofA option-adjusted spreads (FRED) · percentil sobre {credit_window_label} · sparkline 5 años",
+        "subtitle": f"ICE BofA option-adjusted spreads (FRED) · percentil sobre {credit_window_label} · sparkline",
         "weight": weights["price_of_risk"],
         "score": m6_score,
         "priority_buy_alert": credit_buy_now,
@@ -781,16 +792,16 @@ def build_dashboard_payload(
     cyc_ma5_now = _clean_float(latest["cyc_def_ma5"], 0)
     xlk_xlp_pct = _clean_float(latest["xlk_xlp_2y_pct"], 0)
 
-    if cyc_ma5_now is not None and cyc_ma5_now >= 80:
+    if cyc_ma5_now is not None and cyc_ma5_now >= euph_min:
         cyc_zone = "en banda roja (estirado: zona de recortar cíclicos hacia defensivos)"
-    elif cyc_ma5_now is not None and cyc_ma5_now <= 20:
+    elif cyc_ma5_now is not None and cyc_ma5_now <= cap_max:
         cyc_zone = "en banda verde (lavado: zona histórica de comprar cíclicos y riesgo)"
     else:
         cyc_zone = "en zona intermedia"
 
     m7_note = (
         f"Hoy {cyc_raw_now:.0f} de 100 (línea 5 días: {cyc_ma5_now:.0f}): {cyc_zone}. "
-        f"Por debajo de 20 ha sido zona de compra; por encima de 80, zona de recorte. "
+        f"Por debajo de {cap_max:.0f} ha sido zona de compra; por encima de {euph_min:.0f}, zona de recorte. "
         f"XLK / XLP (Tech vs Consumo Básico) en percentil {xlk_xlp_pct:.0f}% de 2 años."
     ) if (cyc_raw_now is not None and cyc_ma5_now is not None and xlk_xlp_pct is not None) else "Datos insuficientes."
 
@@ -820,6 +831,52 @@ def build_dashboard_payload(
         ),
     }
 
+    all_modules = [
+        module_1,
+        module_2,
+        module_3,
+        module_4,
+        module_5,
+        module_6,
+        module_7,
+    ]
+
+    # Resumen ejecutivo diario (2 párrafos cortos con situación del día + contexto financiero global)
+    daily_briefing = build_daily_macro_briefing(
+        as_of_date=pd.Timestamp(last_dt).strftime("%Y-%m-%d"),
+        score_now=score_now,
+        score_1w_delta=score_1w_delta,
+        score_1m_delta=score_1m_delta,
+        regime=regime,
+        early_warning=early_warning,
+        modules=all_modules,
+        kpis={
+            "net_liquidity_bn": net_liq_now,
+            "liq_3m_pct": liq_3m_pct,
+            "nfci": nfci_now,
+            "dfii10": dfii10_now,
+            "dfii10_1m": dfii10_1m,
+            "dfii10_3m": dfii10_3m,
+            "t10y2y": t10y2y_now,
+            "sahm": sahm_now,
+            "cycle_label": cycle_now,
+            "qqq_dist": qqq_dist,
+            "smh_dist": smh_dist,
+            "iwf_iwd": iwf_iwd_now,
+            "pct_sec": pct_sec_now,
+            "div_now": div_now,
+            "vxn": vxn_now,
+            "vix_term": term_now,
+            "hy_bp": hy_now,
+            "bbb_bp": bbb_now,
+            "credit_buy": credit_buy_now,
+            "cyc_ma5": cyc_ma5_now,
+            "xlk_xlp_pct": xlk_xlp_pct,
+        },
+        cap_max=cap_max,
+        euph_min=euph_min,
+    )
+
     return {
         "as_of_date": pd.Timestamp(last_dt).strftime("%Y-%m-%d"),
         "metadata": metadata,
@@ -831,16 +888,167 @@ def build_dashboard_payload(
             "early_warning_tech": early_warning,
             "credit_priority_buy": credit_buy_now,
             "sahm": sahm_now,
+            "zone_thresholds": {
+                "capitulation_max": cap_max,
+                "euphoria_min": euph_min,
+            },
+            "daily_briefing": daily_briefing,
         },
-        "modules": [
-            module_1,
-            module_2,
-            module_3,
-            module_4,
-            module_5,
-            module_6,
-            module_7,
-        ],
+        "modules": all_modules,
+    }
+
+
+def build_daily_macro_briefing(
+    as_of_date: str,
+    score_now: float,
+    score_1w_delta: float | None,
+    score_1m_delta: float | None,
+    regime: dict[str, Any],
+    early_warning: dict[str, Any],
+    modules: list[dict[str, Any]],
+    kpis: dict[str, Any],
+    cap_max: float = 25.0,
+    euph_min: float = 75.0,
+) -> dict[str, Any]:
+    """Genera un resumen editorial diario de 2 párrafos cortos sobre el pulso macro y contexto global."""
+    d_parts = as_of_date.split("-")
+    date_es = f"{d_parts[2]}/{d_parts[1]}/{d_parts[0]}" if len(d_parts) == 3 else as_of_date
+
+    # Tendencia semanal / mensual del score
+    if score_1m_delta is not None and abs(score_1m_delta) >= 4.0:
+        trend_phrase = (
+            f"sube {score_1m_delta:+.1f} pts en el último mes"
+            if score_1m_delta > 0
+            else f"enfría {score_1m_delta:+.1f} pts en el último mes"
+        )
+    elif score_1w_delta is not None and abs(score_1w_delta) >= 2.0:
+        trend_phrase = f"se mueve {score_1w_delta:+.1f} pts en la última semana"
+    else:
+        trend_phrase = "se mantiene estable frente a las últimas sesiones"
+
+    # Detectar fuerzas contrapuestas (módulos en presión alta vs módulos en zona de compra/enfriamiento)
+    valid_mods = [m for m in modules if m.get("score") is not None]
+    hot_mods = sorted([m for m in valid_mods if float(m["score"]) >= 65.0], key=lambda m: float(m["score"]), reverse=True)
+    cold_mods = sorted([m for m in valid_mods if float(m["score"]) <= 35.0], key=lambda m: float(m["score"]))
+
+    qqq_d = kpis.get("qqq_dist")
+    smh_d = kpis.get("smh_dist")
+    vxn = kpis.get("vxn")
+    vix_term = kpis.get("vix_term")
+    pct_sec = kpis.get("pct_sec")
+
+    # Titular sintético del día
+    if early_warning.get("active"):
+        headline = f"Alerta táctica en tecnología: {early_warning['conditions_met']}/4 señales de techo activas"
+    elif score_now >= euph_min:
+        headline = f"Zona de euforia ({score_now:.1f}/100): priorizar disciplina y toma parcial de beneficios"
+    elif score_now < cap_max:
+        headline = f"Zona de capitulación ({score_now:.1f}/100): ventana histórica de acumulación escalonada"
+    elif hot_mods and cold_mods:
+        headline = f"Mercado mixto ({regime['label']}): choque entre {hot_mods[0]['title'].lower()} y {cold_mods[0]['title'].lower()}"
+    else:
+        headline = f"Régimen {regime['label'].lower()} ({score_now:.1f}/100): sin extremos de euforia ni pánico"
+
+    # Párrafo 1: Pulso diario de Growth, Tech, Semis y Volatilidad
+    tech_state_parts: list[str] = []
+    if qqq_d is not None and smh_d is not None:
+        if qqq_d < 0 or smh_d < 0:
+            tech_state_parts.append(
+                f"en tecnología y semiconductores el precio cotiza saneado respecto a su media de 200 sesiones (QQQ {_fmt_signed(qqq_d, '%')}, SMH {_fmt_signed(smh_d, '%')})"
+            )
+        elif qqq_d > 14 or smh_d > 20:
+            tech_state_parts.append(
+                f"tecnología y semiconductores presentan sobreextensión clara sobre su SMA 200 (QQQ {_fmt_signed(qqq_d, '%')}, SMH {_fmt_signed(smh_d, '%')})"
+            )
+        else:
+            tech_state_parts.append(
+                f"QQQ ({_fmt_signed(qqq_d, '%')}) y SMH ({_fmt_signed(smh_d, '%')}) cotizan cerca de su tendencia de largo plazo"
+            )
+
+    if vxn is not None and vix_term is not None:
+        curve_desc = "curva en backwardation (estrés a corto plazo)" if vix_term > 1.0 else ("contango muy complaciente" if vix_term < 0.85 else "contango ordenado")
+        tech_state_parts.append(f"con volatilidad implícita Nasdaq (^VXN) en {vxn:.1f} y {curve_desc} (^VIX/^VIX3M en {vix_term:.2f})")
+
+    if pct_sec is not None:
+        tech_state_parts.append(
+            f"mientras el {pct_sec:.0f}% de los sectores del S&P 500 se mantiene sobre su SMA 200"
+            + (" con divergencia bajista en QQQE/QQQ" if kpis.get("div_now") else "")
+        )
+
+    ew_clause = (
+        f"La Alerta Temprana Tech está ACTIVA ({early_warning['conditions_met']}/4 condiciones), lo que exige extremar la gestión del riesgo."
+        if early_warning.get("active")
+        else f"La Alerta Temprana Tech permanece inactiva ({early_warning['conditions_met']}/4 condiciones; se dispara con ≥ {early_warning['required']})."
+    )
+
+    joined_tech = "; ".join(tech_state_parts)
+    tech_sentence = (joined_tech[0].upper() + joined_tech[1:] + ". ") if joined_tech else ""
+
+    p1 = (
+        f"Al cierre del {date_es}, el Growth Macro Score se sitúa en {score_now:.1f}/100 ({regime['label']}) y {trend_phrase}. "
+        + tech_sentence
+        + ew_clause
+    )
+
+    # Párrafo 2: Contexto financiero global (Liquidez Fed, Tipos Reales/Ciclo, Crédito y Rotación)
+    net_liq = kpis.get("net_liquidity_bn")
+    liq_3m = kpis.get("liq_3m_pct")
+    nfci = kpis.get("nfci")
+    dfii10 = kpis.get("dfii10")
+    dfii10_3m = kpis.get("dfii10_3m")
+    t10y2y = kpis.get("t10y2y")
+    sahm = kpis.get("sahm")
+    cycle_lbl = kpis.get("cycle_label", "Expansión")
+    hy_bp = kpis.get("hy_bp")
+    bbb_bp = kpis.get("bbb_bp")
+    cyc_ma5 = kpis.get("cyc_ma5")
+    xlk_xlp = kpis.get("xlk_xlp_pct")
+
+    global_parts: list[str] = []
+    if net_liq is not None and liq_3m is not None:
+        liq_dir = "contrayéndose" if liq_3m < 0 else "estable/expansiva"
+        nfci_txt = f" y condiciones financieras relajadas (NFCI {_fmt_signed(nfci, '', 2)})" if (nfci is not None and nfci < 0) else (
+            f" y condiciones financieras tensionadas (NFCI {_fmt_signed(nfci, '', 2)})" if nfci is not None else ""
+        )
+        global_parts.append(
+            f"En el frente monetario global, la liquidez neta de la Reserva Federal se mantiene {liq_dir} en ${net_liq:,.0f}B ({_fmt_signed(liq_3m, '%')} a 3 meses){nfci_txt}"
+        )
+
+    if dfii10 is not None:
+        rate_msg = (
+            f"el principal foco de fricción está en los tipos reales a 10 años (DFII10 en {dfii10:.2f}%, {_fmt_signed(dfii10_3m, ' pb', 0)} en 3M), que encarecen la tasa de descuento del crecimiento"
+            if (dfii10_3m is not None and dfii10_3m >= 30)
+            else f"los tipos reales a 10 años (DFII10 en {dfii10:.2f}%, {_fmt_signed(dfii10_3m, ' pb', 0)} en 3M) no ejercen un choque agudo sobre múltiplos"
+        )
+        cycle_msg = (
+            f"mientras el ciclo macro marca «{cycle_lbl}» (Regla de Sahm en {sahm:.2f}, curva 10Y-2Y en {_fmt_signed(t10y2y, '%', 2)})"
+            if (sahm is not None and t10y2y is not None)
+            else f"en un ciclo etiquetado como «{cycle_lbl}»"
+        )
+        global_parts.append(f"En renta fija y economía real, {rate_msg}, {cycle_msg}")
+
+    if hy_bp is not None and bbb_bp is not None:
+        credit_msg = (
+            f"el crédito corporativo muestra estrés severo (HY {hy_bp:.0f} bp, BBB {bbb_bp:.0f} bp), activando ventana prioritaria de compra"
+            if kpis.get("credit_buy")
+            else f"el crédito corporativo sigue contenido sin señales de crisis sistémica (HY {hy_bp:.0f} bp, BBB {bbb_bp:.0f} bp)"
+        )
+        rot_msg = (
+            f"y la rotación cíclicos/defensivos ({cyc_ma5:.0f}/100; XLK/XLP en percentil {xlk_xlp:.0f}% a 2A) refleja apetito equilibrado"
+            if (cyc_ma5 is not None and xlk_xlp is not None and cap_max < cyc_ma5 < euph_min)
+            else (
+                f"con cíclicos/defensivos en zona estirada ({cyc_ma5:.0f}/100)"
+                if (cyc_ma5 is not None and cyc_ma5 >= euph_min)
+                else (f"con cíclicos/defensivos lavados ({cyc_ma5:.0f}/100)" if cyc_ma5 is not None else "")
+            )
+        )
+        global_parts.append(f"Por último, {credit_msg}" + (f" {rot_msg}" if rot_msg else ""))
+
+    p2 = ". ".join(global_parts) + "." if global_parts else ""
+
+    return {
+        "headline": headline,
+        "paragraphs": [p for p in (p1, p2) if p],
     }
 
 
@@ -848,8 +1056,14 @@ def build_backtest_payload(
     scored: pd.DataFrame,
     ticker: str = "QQQ",
     years: int = 10,
+    config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Genera la serie de backtest histórico (10 años) con señales rojas (>80 o Alerta Tech) y verdes (<20)."""
+    """Genera la serie de backtest histórico (10 años) con señales rojas (>=75 o Alerta Tech) y verdes (<25)."""
+    cfg = config or load_weights_config()
+    zone_cfg = cfg.get("zone_thresholds", {})
+    cap_max = float(zone_cfg.get("capitulation_max", 25.0))
+    euph_min = float(zone_cfg.get("euphoria_min", 75.0))
+
     clean_ticker = ticker.upper().strip()
     if clean_ticker not in ("QQQ", "SMH", "SPY"):
         raise ValueError("El ticker de backtest debe ser QQQ, SMH o SPY.")
@@ -866,11 +1080,11 @@ def build_backtest_payload(
     cutoff = df.index[-1] - pd.DateOffset(years=years)
     window = df[df.index >= cutoff].copy()
 
-    # Clasificación diaria de señales
-    is_red_score = window["growth_macro_score"] >= 80.0
+    # Clasificación diaria de señales según umbrales configurados (por defecto <25 verde, >=75 rojo)
+    is_red_score = window["growth_macro_score"] >= euph_min
     is_tech_alert = window["tech_early_warning"].fillna(False)
     is_red = is_red_score | is_tech_alert
-    is_green = window["growth_macro_score"] < 20.0
+    is_green = window["growth_macro_score"] < cap_max
 
     # Para el gráfico (fluido en Recharts): conservar 1 punto cada 3 sesiones + TODOS los cambios de señal + último día
     signal_code = np.where(is_red, 2, np.where(is_green, 1, 0))
@@ -879,7 +1093,6 @@ def build_backtest_payload(
     keep_mask[::3] = True
     keep_mask[-1] = True
     keep_mask |= sig_changed.to_numpy()
-    # También preservar cualquier punto extremo que no haya quedado cubierto
     keep_mask |= (is_red.to_numpy() & (np.arange(len(window)) % 2 == 0))
     keep_mask |= (is_green.to_numpy() & (np.arange(len(window)) % 2 == 0))
 
@@ -889,8 +1102,8 @@ def build_backtest_payload(
         score_v = _clean_float(row["growth_macro_score"], 1)
         price_v = _clean_float(row[price_col], 2)
         tech_v = bool(row["tech_early_warning"]) if pd.notna(row["tech_early_warning"]) else False
-        red_v = (score_v is not None and score_v >= 80.0) or tech_v
-        green_v = score_v is not None and score_v < 20.0
+        red_v = (score_v is not None and score_v >= euph_min) or tech_v
+        green_v = score_v is not None and score_v < cap_max
         points.append(
             {
                 "date": pd.Timestamp(dt).strftime("%Y-%m-%d"),
@@ -905,7 +1118,6 @@ def build_backtest_payload(
 
     def _zone_stats(mask: pd.Series) -> dict[str, Any]:
         sub = window[mask]
-        # Contar episodios diferenciados (separados por al menos 15 sesiones)
         episodes = 0
         last_idx = -999
         positions = np.flatnonzero(mask.to_numpy())
@@ -925,6 +1137,10 @@ def build_backtest_payload(
         "years": years,
         "start_date": window.index[0].strftime("%Y-%m-%d"),
         "end_date": window.index[-1].strftime("%Y-%m-%d"),
+        "thresholds": {
+            "capitulation_max": cap_max,
+            "euphoria_min": euph_min,
+        },
         "stats": {
             "red_zone": _zone_stats(is_red),
             "euphoria_score_only": _zone_stats(is_red_score),
@@ -934,3 +1150,4 @@ def build_backtest_payload(
         },
         "series": points,
     }
+

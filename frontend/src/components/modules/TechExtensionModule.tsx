@@ -13,13 +13,14 @@ import {
   YAxis,
 } from "recharts";
 import { ChartCard } from "@/components/ChartCard";
-import { formatDateES, formatSigned, formatYearTick, getYearTicks } from "@/lib/api";
+import { ChartZoomToolbar, useChartZoom } from "@/components/useChartZoom";
+import { formatDateES, formatSigned } from "@/lib/api";
 import type { TechExtensionModuleData } from "@/lib/types";
 
 export function TechExtensionModule({ data }: { data: TechExtensionModuleData }) {
   const { kpis, series } = data;
-  const yearTicks = getYearTicks(series, 1);
-  const lastPoint = series[series.length - 1];
+  const zoom = useChartZoom(series, ["3M", "6M", "1A", "2A", "Todo"], "Todo");
+  const lastPoint = zoom.visibleData[zoom.visibleData.length - 1];
 
   return (
     <ChartCard
@@ -72,9 +73,9 @@ export function TechExtensionModule({ data }: { data: TechExtensionModuleData })
             </div>
             <div
               className={`text-[26px] leading-tight font-bold tabular-nums ${
-                (kpis.iwf_iwd_2y_minmax ?? 50) > 85
+                (kpis.iwf_iwd_2y_minmax ?? 50) > 75
                   ? "text-[#B91C1C]"
-                  : (kpis.iwf_iwd_2y_minmax ?? 50) < 20
+                  : (kpis.iwf_iwd_2y_minmax ?? 50) < 25
                   ? "text-[#15803D]"
                   : "text-[#111827]"
               }`}
@@ -92,7 +93,18 @@ export function TechExtensionModule({ data }: { data: TechExtensionModuleData })
         </div>
       }
     >
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <ChartZoomToolbar
+        presets={zoom.presets}
+        activePreset={zoom.activePreset}
+        isZoomed={zoom.isZoomed}
+        rangeLabel={zoom.rangeLabel}
+        onSelectPreset={zoom.selectPreset}
+        onZoomIn={zoom.zoomIn}
+        onZoomOut={zoom.zoomOut}
+        onReset={zoom.resetZoom}
+      />
+
+      <div className="grid grid-cols-1 gap-4 select-none lg:grid-cols-2">
         {/* Izquierda: QQQ y SMH % sobre SMA 200 */}
         <div>
           <div className="mb-1 flex items-center justify-between text-[11.5px] text-[#6B7280]">
@@ -106,12 +118,13 @@ export function TechExtensionModule({ data }: { data: TechExtensionModuleData })
               </span>
             </span>
           </div>
-          <div className="h-[220px] w-full">
+          <div className="h-[220px] w-full cursor-crosshair">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
-                data={series}
+                data={zoom.visibleData}
                 syncId="tech-ext-sync"
                 margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
+                {...zoom.dragHandlers}
               >
                 <CartesianGrid stroke="#EFEFEF" vertical={false} />
                 <ReferenceArea y1={16} y2={60} fill="#DC2626" fillOpacity={0.075} />
@@ -121,8 +134,8 @@ export function TechExtensionModule({ data }: { data: TechExtensionModuleData })
                 <ReferenceLine y={-10} stroke="#16A34A" strokeOpacity={0.4} strokeDasharray="3 3" />
                 <XAxis
                   dataKey="date"
-                  ticks={yearTicks}
-                  tickFormatter={formatYearTick}
+                  ticks={zoom.ticks}
+                  tickFormatter={zoom.tickFormatter}
                   tick={{ fill: "#8B929E", fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
@@ -161,37 +174,46 @@ export function TechExtensionModule({ data }: { data: TechExtensionModuleData })
                   dot={false}
                   isAnimationActive={false}
                 />
+                {zoom.refAreaLeft && zoom.refAreaRight && (
+                  <ReferenceArea
+                    x1={zoom.refAreaLeft}
+                    x2={zoom.refAreaRight}
+                    fill="#2573C2"
+                    fillOpacity={0.14}
+                  />
+                )}
               </LineChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        {/* Derecha: IWF/IWD 0-100 con bandas roja >80 y verde <20 */}
+        {/* Derecha: IWF/IWD 0-100 con bandas roja >75 y verde <25 */}
         <div>
           <div className="mb-1 flex items-center justify-between text-[11.5px] text-[#6B7280]">
             <span>Ratio Growth / Value (IWF / IWD) · rango móvil 2 años (0–100)</span>
-            <span className="text-[11px] text-[#B91C1C]">euforia &gt; 85</span>
+            <span className="text-[11px] text-[#B91C1C]">alerta tech &gt; 85</span>
           </div>
-          <div className="relative h-[220px] w-full">
+          <div className="relative h-[220px] w-full cursor-crosshair">
             <span className="pointer-events-none absolute top-2.5 left-12 z-10 text-[10px] font-medium text-[#B91C1C]/80">
-              rojo = growth estirado (&gt;80)
+              rojo = growth estirado (&gt;75)
             </span>
             <span className="pointer-events-none absolute right-10 bottom-8 z-10 text-[10px] font-medium text-[#15803D]/85">
-              verde = lavado (&lt;20)
+              verde = lavado (&lt;25)
             </span>
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
-                data={series}
+                data={zoom.visibleData}
                 syncId="tech-ext-sync"
                 margin={{ top: 8, right: 38, left: 0, bottom: 0 }}
+                {...zoom.dragHandlers}
               >
                 <CartesianGrid stroke="#EFEFEF" vertical={false} />
-                <ReferenceArea y1={80} y2={100} fill="#DC2626" fillOpacity={0.08} />
-                <ReferenceArea y1={0} y2={20} fill="#16A34A" fillOpacity={0.09} />
+                <ReferenceArea y1={75} y2={100} fill="#DC2626" fillOpacity={0.08} />
+                <ReferenceArea y1={0} y2={25} fill="#16A34A" fillOpacity={0.09} />
                 <XAxis
                   dataKey="date"
-                  ticks={yearTicks}
-                  tickFormatter={formatYearTick}
+                  ticks={zoom.ticks}
+                  tickFormatter={zoom.tickFormatter}
                   tick={{ fill: "#8B929E", fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
@@ -199,7 +221,7 @@ export function TechExtensionModule({ data }: { data: TechExtensionModuleData })
                 <YAxis
                   width={38}
                   domain={[0, 100]}
-                  ticks={[0, 20, 50, 80, 100]}
+                  ticks={[0, 25, 50, 75, 100]}
                   tick={{ fill: "#8B929E", fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
@@ -216,6 +238,14 @@ export function TechExtensionModule({ data }: { data: TechExtensionModuleData })
                   dot={false}
                   isAnimationActive={false}
                 />
+                {zoom.refAreaLeft && zoom.refAreaRight && (
+                  <ReferenceArea
+                    x1={zoom.refAreaLeft}
+                    x2={zoom.refAreaRight}
+                    fill="#2573C2"
+                    fillOpacity={0.14}
+                  />
+                )}
                 {lastPoint && lastPoint.iwf_iwd_0_100 !== null && (
                   <ReferenceDot
                     x={lastPoint.date}

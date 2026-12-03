@@ -13,7 +13,8 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { formatDateES, formatSigned, formatYearTick, getYearTicks } from "@/lib/api";
+import { ChartZoomToolbar, useChartZoom } from "@/components/useChartZoom";
+import { formatDateES, formatSigned } from "@/lib/api";
 import type { BacktestPayload } from "@/lib/types";
 
 interface BacktestPanelProps {
@@ -78,7 +79,11 @@ export function BacktestPanel({
   onSelectTicker,
 }: BacktestPanelProps) {
   const [logScale, setLogScale] = useState(true);
-  const yearTicks = data ? getYearTicks(data.series, 1) : [];
+  const series = data?.series ?? [];
+  const zoom = useChartZoom(series, ["3M", "6M", "1A", "2A", "5A", "Todo"], "Todo");
+
+  const capMax = data?.thresholds?.capitulation_max ?? 25;
+  const euphMin = data?.thresholds?.euphoria_min ?? 75;
 
   return (
     <section
@@ -92,7 +97,7 @@ export function BacktestPanel({
               Backtest Histórico (10 años) · Señales Macro vs. {ticker}
             </h2>
             <span className="text-[12.5px] text-[#7B8494]">
-              cálculo estrictamente causal (sin look-ahead bias) · puntos rojos = Score ≥ 80 o Alerta Temprana Tech · puntos verdes = Score &lt; 20
+              cálculo estrictamente causal (sin look-ahead bias) · puntos rojos = Score ≥ {euphMin} o Alerta Temprana Tech · puntos verdes = Score &lt; {capMax}
             </span>
           </div>
         </div>
@@ -136,7 +141,7 @@ export function BacktestPanel({
         <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
           <div className="rounded-xl bg-[#ECFDF5]/70 px-4 py-3">
             <div className="text-[11px] font-semibold text-[#15803D]">
-              🟢 Zona Capitulación (&lt; 20)
+              🟢 Zona Capitulación (&lt; {capMax})
             </div>
             <div className="mt-1 text-xl font-bold text-[#111827] tabular-nums">
               {fmtEpisodes(data.stats.green_zone.episodes)}
@@ -154,7 +159,7 @@ export function BacktestPanel({
 
           <div className="rounded-xl bg-[#FEF2F2]/80 px-4 py-3">
             <div className="text-[11px] font-semibold text-[#B91C1C]">
-              🔴 Euforia (&gt; 80) o Alerta Tech
+              🔴 Euforia (≥ {euphMin}) o Alerta Tech
             </div>
             <div className="mt-1 text-xl font-bold text-[#111827] tabular-nums">
               {fmtEpisodes(data.stats.red_zone.episodes)}
@@ -209,136 +214,167 @@ export function BacktestPanel({
         </div>
       )}
 
-      {/* Gráficos sincronizados: Precio con puntos de señal + Score 0-100 */}
+      {/* Gráficos sincronizados con zoom interactivo */}
       {loading || !data ? (
         <div className="mt-5 flex h-[430px] items-center justify-center rounded-xl bg-[#F8F9FA] text-sm text-[#6B7280]">
           Cargando serie histórica de {ticker}...
         </div>
       ) : (
-        <div className="mt-5 space-y-3">
-          <div>
-            <div className="mb-1 flex items-center justify-between text-[12px] text-[#6B7280]">
-              <span>
-                Precio ajustado de <strong className="text-[#111827]">{ticker}</strong> (USD) con marcadores de régimen extremo
-              </span>
-              <span className="flex items-center gap-3 text-[11px]">
-                <span className="inline-flex items-center gap-1 text-[#B91C1C]">
-                  <span className="h-2 w-2 rounded-full bg-[#DC2626]" /> Score ≥ 80 / Alerta Tech
+        <div className="mt-5">
+          <ChartZoomToolbar
+            presets={zoom.presets}
+            activePreset={zoom.activePreset}
+            isZoomed={zoom.isZoomed}
+            rangeLabel={zoom.rangeLabel}
+            onSelectPreset={zoom.selectPreset}
+            onZoomIn={zoom.zoomIn}
+            onZoomOut={zoom.zoomOut}
+            onReset={zoom.resetZoom}
+          />
+
+          <div className="space-y-3 select-none">
+            <div>
+              <div className="mb-1 flex items-center justify-between text-[12px] text-[#6B7280]">
+                <span>
+                  Precio ajustado de <strong className="text-[#111827]">{ticker}</strong> (USD) con marcadores de régimen extremo
                 </span>
-                <span className="inline-flex items-center gap-1 text-[#15803D]">
-                  <span className="h-2 w-2 rounded-full bg-[#16A34A]" /> Score &lt; 20
+                <span className="flex items-center gap-3 text-[11px]">
+                  <span className="inline-flex items-center gap-1 text-[#B91C1C]">
+                    <span className="h-2 w-2 rounded-full bg-[#DC2626]" /> Score ≥ {euphMin} / Alerta Tech
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[#15803D]">
+                    <span className="h-2 w-2 rounded-full bg-[#16A34A]" /> Score &lt; {capMax}
+                  </span>
                 </span>
-              </span>
+              </div>
+
+              <div className="h-[265px] w-full cursor-crosshair">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart
+                    data={zoom.visibleData}
+                    syncId="backtest-sync"
+                    margin={{ top: 10, right: 18, left: 4, bottom: 0 }}
+                    {...zoom.dragHandlers}
+                  >
+                    <CartesianGrid stroke="#EFEFEF" vertical={false} />
+                    <XAxis
+                      dataKey="date"
+                      ticks={zoom.ticks}
+                      tickFormatter={zoom.tickFormatter}
+                      tick={{ fill: "#8B929E", fontSize: 11 }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      width={52}
+                      scale={logScale ? "log" : "linear"}
+                      domain={["auto", "auto"]}
+                      tick={{ fill: "#8B929E", fontSize: 11 }}
+                      tickFormatter={(v) => `$${Number(v).toFixed(0)}`}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <Tooltip
+                      labelFormatter={(l) => formatDateES(String(l))}
+                      formatter={(value, name) => {
+                        if (value === null || value === undefined) return [null, ""];
+                        if (name === "price") return [`$${Number(value).toFixed(2)}`, ticker];
+                        if (name === "red_marker") return [`$${Number(value).toFixed(2)}`, "Señal Roja (Euforia / Tech)"];
+                        if (name === "green_marker") return [`$${Number(value).toFixed(2)}`, "Señal Verde (Capitulación)"];
+                        return [String(value), String(name)];
+                      }}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="price"
+                      stroke="#1F2937"
+                      strokeWidth={1.6}
+                      dot={false}
+                      isAnimationActive={false}
+                    />
+                    <Scatter
+                      dataKey="red_marker"
+                      fill="#DC2626"
+                      shape={<SignalDot fill="#DC2626" r={3.2} field="red_marker" />}
+                      isAnimationActive={false}
+                    />
+                    <Scatter
+                      dataKey="green_marker"
+                      fill="#16A34A"
+                      shape={<SignalDot fill="#16A34A" r={4.4} field="green_marker" />}
+                      isAnimationActive={false}
+                    />
+                    {zoom.refAreaLeft && zoom.refAreaRight && (
+                      <ReferenceArea
+                        x1={zoom.refAreaLeft}
+                        x2={zoom.refAreaRight}
+                        fill="#2573C2"
+                        fillOpacity={0.14}
+                      />
+                    )}
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </div>
             </div>
 
-            <div className="h-[265px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart
-                  data={data.series}
-                  syncId="backtest-sync"
-                  margin={{ top: 10, right: 18, left: 4, bottom: 0 }}
-                >
-                  <CartesianGrid stroke="#EFEFEF" vertical={false} />
-                  <XAxis
-                    dataKey="date"
-                    ticks={yearTicks}
-                    tickFormatter={formatYearTick}
-                    tick={{ fill: "#8B929E", fontSize: 11 }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    width={52}
-                    scale={logScale ? "log" : "linear"}
-                    domain={["auto", "auto"]}
-                    tick={{ fill: "#8B929E", fontSize: 11 }}
-                    tickFormatter={(v) => `$${Number(v).toFixed(0)}`}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <Tooltip
-                    labelFormatter={(l) => formatDateES(String(l))}
-                    formatter={(value, name) => {
-                      if (value === null || value === undefined) return [null, ""];
-                      if (name === "price") return [`$${Number(value).toFixed(2)}`, ticker];
-                      if (name === "red_marker") return [`$${Number(value).toFixed(2)}`, "Señal Roja (Euforia / Tech)"];
-                      if (name === "green_marker") return [`$${Number(value).toFixed(2)}`, "Señal Verde (Capitulación)"];
-                      return [String(value), String(name)];
-                    }}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="price"
-                    stroke="#1F2937"
-                    strokeWidth={1.6}
-                    dot={false}
-                    isAnimationActive={false}
-                  />
-                  <Scatter
-                    dataKey="red_marker"
-                    fill="#DC2626"
-                    shape={<SignalDot fill="#DC2626" r={3.2} field="red_marker" />}
-                    isAnimationActive={false}
-                  />
-                  <Scatter
-                    dataKey="green_marker"
-                    fill="#16A34A"
-                    shape={<SignalDot fill="#16A34A" r={4.4} field="green_marker" />}
-                    isAnimationActive={false}
-                  />
-                </ComposedChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-          <div>
-            <div className="mb-1 flex items-center justify-between text-[12px] text-[#6B7280]">
-              <span>Growth Macro Score compuesto (0–100) · mismo eje temporal</span>
-              <span className="text-[11px]">
-                <span className="text-[#B91C1C]">banda roja &gt; 80</span> ·{" "}
-                <span className="text-[#15803D]">banda verde &lt; 20</span>
-              </span>
-            </div>
-            <div className="h-[195px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart
-                  data={data.series}
-                  syncId="backtest-sync"
-                  margin={{ top: 8, right: 18, left: 4, bottom: 0 }}
-                >
-                  <CartesianGrid stroke="#EFEFEF" vertical={false} />
-                  <ReferenceArea y1={80} y2={100} fill="#DC2626" fillOpacity={0.085} />
-                  <ReferenceArea y1={0} y2={20} fill="#16A34A" fillOpacity={0.095} />
-                  <XAxis
-                    dataKey="date"
-                    ticks={yearTicks}
-                    tickFormatter={formatYearTick}
-                    tick={{ fill: "#8B929E", fontSize: 11 }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    width={52}
-                    domain={[0, 100]}
-                    ticks={[0, 20, 50, 80, 100]}
-                    tick={{ fill: "#8B929E", fontSize: 11 }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <Tooltip
-                    labelFormatter={(l) => formatDateES(String(l))}
-                    formatter={(value) => [`${Number(value).toFixed(1)} / 100`, "Growth Macro Score"]}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="score"
-                    stroke="#2573C2"
-                    strokeWidth={1.65}
-                    dot={false}
-                    isAnimationActive={false}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
+            <div>
+              <div className="mb-1 flex items-center justify-between text-[12px] text-[#6B7280]">
+                <span>Growth Macro Score compuesto (0–100) · mismo eje temporal</span>
+                <span className="text-[11px]">
+                  <span className="text-[#B91C1C]">banda roja ≥ {euphMin}</span> ·{" "}
+                  <span className="text-[#15803D]">banda verde &lt; {capMax}</span>
+                </span>
+              </div>
+              <div className="h-[195px] w-full cursor-crosshair">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart
+                    data={zoom.visibleData}
+                    syncId="backtest-sync"
+                    margin={{ top: 8, right: 18, left: 4, bottom: 0 }}
+                    {...zoom.dragHandlers}
+                  >
+                    <CartesianGrid stroke="#EFEFEF" vertical={false} />
+                    <ReferenceArea y1={euphMin} y2={100} fill="#DC2626" fillOpacity={0.085} />
+                    <ReferenceArea y1={0} y2={capMax} fill="#16A34A" fillOpacity={0.095} />
+                    <XAxis
+                      dataKey="date"
+                      ticks={zoom.ticks}
+                      tickFormatter={zoom.tickFormatter}
+                      tick={{ fill: "#8B929E", fontSize: 11 }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      width={52}
+                      domain={[0, 100]}
+                      ticks={[0, capMax, 50, euphMin, 100]}
+                      tick={{ fill: "#8B929E", fontSize: 11 }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <Tooltip
+                      labelFormatter={(l) => formatDateES(String(l))}
+                      formatter={(value) => [`${Number(value).toFixed(1)} / 100`, "Growth Macro Score"]}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="score"
+                      stroke="#2573C2"
+                      strokeWidth={1.65}
+                      dot={false}
+                      isAnimationActive={false}
+                    />
+                    {zoom.refAreaLeft && zoom.refAreaRight && (
+                      <ReferenceArea
+                        x1={zoom.refAreaLeft}
+                        x2={zoom.refAreaRight}
+                        fill="#2573C2"
+                        fillOpacity={0.14}
+                      />
+                    )}
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
             </div>
           </div>
         </div>
