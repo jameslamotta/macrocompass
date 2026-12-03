@@ -90,4 +90,5 @@ def get_env_settings() -> dict[str, Any]:
         "alert_email_to": os.getenv("ALERT_EMAIL_TO", "").strip() or None,
         "cache_ttl_hours": float(os.getenv("CACHE_TTL_HOURS", "4") or "4"),
         "db_path": Path(os.getenv("MACROCOMPASS_DB_PATH", str(DEFAULT_DB_PATH))),
+        "dashboard_url": os.getenv("DASHBOARD_URL", "").strip() or None,
     }

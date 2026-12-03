@@ -96,3 +96,7 @@ El workflow [`.github/workflows/daily_alerts.yml`](.github/workflows/daily_alert
 
 También puede lanzarse manualmente desde la pestaña **Actions → MacroCompass Daily NY Close Alerts → Run workflow** con opciones `dry_run` y `force`.
 
+### 7. Dashboard online 24/7 en GitHub Pages
+El workflow [`.github/workflows/deploy_pages.yml`](.github/workflows/deploy_pages.yml) ejecuta `python -m app.export_static` con tu `FRED_API_KEY` de lunes a viernes a las **21:35 UTC** (y en cada `push` a `main`), compila el frontend Next.js en modo estático (`output: "export"`) y lo despliega automáticamente en `https://<usuario>.github.io/macrocompass/`. Las alertas de Telegram incluyen el enlace directo al dashboard.
+
+

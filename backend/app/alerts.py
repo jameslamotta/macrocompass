@@ -140,6 +140,11 @@ def format_alert_message(
             f"  · M{m['number']} {m['title']}: {float(m['score']):.0f}/100 (peso {int(round(m['weight'] * 100))}%)"
         )
 
+    dashboard_url = get_env_settings().get("dashboard_url")
+    if dashboard_url:
+        lines.append("")
+        lines.append(f"🔗 Dashboard: {dashboard_url}")
+
     return "\n".join(lines)
 
 

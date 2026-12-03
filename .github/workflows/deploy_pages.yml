@@ -1,0 +1,80 @@
+name: Deploy MacroCompass Dashboard (GitHub Pages)
+
+on:
+  schedule:
+    # Lunes a viernes a las 21:35 UTC (5 min después de daily_alerts.yml, tras cierre de NY)
+    - cron: "35 21 * * 1-5"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  build-and-export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt
+
+      - name: Export latest FRED & Yahoo Finance data to static JSON
+        working-directory: backend
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          CACHE_TTL_HOURS: "0"
+        run: python -m app.export_static --out ../frontend/public/data --force-refresh
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build static Next.js site for GitHub Pages
+        working-directory: frontend
+        env:
+          NEXT_PUBLIC_STATIC_MODE: "true"
+          NEXT_PUBLIC_BASE_PATH: "/${{ github.event.repository.name }}"
+        run: |
+          npm run build
+          touch out/.nojekyll
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/out
+
+  deploy:
+    if: github.event_name != 'push' || github.event.repository.private == false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build-and-export
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,7 +1,7 @@
 "use client";
 
 import { Compass, RefreshCw } from "lucide-react";
-import { formatDateES } from "@/lib/api";
+import { IS_STATIC_MODE, formatDateES } from "@/lib/api";
 import type { DashboardMetadata } from "@/lib/types";
 
 interface HeaderBarProps {
@@ -66,18 +66,24 @@ export function HeaderBar({
             Cierre: {formatDateES(asOfDate)}
           </span>
 
-          <button
-            id="btn-refresh-data"
-            type="button"
-            onClick={onRefresh}
-            disabled={refreshing}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#D1D5DB] bg-white px-3 py-1.5 font-medium text-[#111827] transition hover:bg-[#F9FAFB] disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
-            />
-            {refreshing ? "Actualizando..." : "Actualizar"}
-          </button>
+          {IS_STATIC_MODE ? (
+            <span className="rounded-full bg-[#EFF6FF] px-2.5 py-1 font-medium text-[#1D4ED8]">
+              Auto · Cierre NY
+            </span>
+          ) : (
+            <button
+              id="btn-refresh-data"
+              type="button"
+              onClick={onRefresh}
+              disabled={refreshing}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#D1D5DB] bg-white px-3 py-1.5 font-medium text-[#111827] transition hover:bg-[#F9FAFB] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
+              />
+              {refreshing ? "Actualizando..." : "Actualizar"}
+            </button>
+          )}
         </div>
       </div>
     </header>

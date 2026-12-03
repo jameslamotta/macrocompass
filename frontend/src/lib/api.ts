@@ -3,8 +3,14 @@ import type { BacktestPayload, DashboardPayload } from "./types";
 const API_BASE =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://localhost:8000";
 
+export const IS_STATIC_MODE = process.env.NEXT_PUBLIC_STATIC_MODE === "true";
+const BASE_PATH = (process.env.NEXT_PUBLIC_BASE_PATH || "").replace(/\/$/, "");
+
 export async function fetchDashboard(): Promise<DashboardPayload> {
-  const res = await fetch(`${API_BASE}/api/dashboard`, {
+  const url = IS_STATIC_MODE
+    ? `${BASE_PATH}/data/dashboard.json`
+    : `${API_BASE}/api/dashboard`;
+  const res = await fetch(url, {
     cache: "no-store",
   });
   if (!res.ok) {
@@ -18,10 +24,10 @@ export async function fetchBacktest(
   ticker: "QQQ" | "SMH" | "SPY",
   years: number = 10
 ): Promise<BacktestPayload> {
-  const res = await fetch(
-    `${API_BASE}/api/backtest?ticker=${encodeURIComponent(ticker)}&years=${years}`,
-    { cache: "no-store" }
-  );
+  const url = IS_STATIC_MODE
+    ? `${BASE_PATH}/data/backtest-${ticker.toLowerCase()}.json`
+    : `${API_BASE}/api/backtest?ticker=${encodeURIComponent(ticker)}&years=${years}`;
+  const res = await fetch(url, { cache: "no-store" });
   if (!res.ok) {
     const text = await res.text();
     throw new Error(`Error ${res.status} cargando backtest ${ticker}: ${text}`);
@@ -30,6 +36,9 @@ export async function fetchBacktest(
 }
 
 export async function triggerRefresh(): Promise<void> {
+  if (IS_STATIC_MODE) {
+    return;
+  }
   const res = await fetch(`${API_BASE}/api/refresh`, {
     method: "POST",
     cache: "no-store",
