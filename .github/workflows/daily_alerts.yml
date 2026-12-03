@@ -1,0 +1,73 @@
+name: MacroCompass Daily NY Close Alerts
+
+on:
+  schedule:
+    # Lunes a viernes a las 21:30 UTC (después del cierre de NY en invierno 21:00 UTC y verano 20:00 UTC)
+    - cron: "30 21 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Forzar envío aunque no haya cambiado el régimen"
+        type: boolean
+        required: false
+        default: false
+      dry_run:
+        description: "Modo prueba (evalúa e imprime en logs sin enviar a Telegram)"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  evaluate-and-alert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+
+      - name: Restore SQLite state cache (series + alert_log)
+        uses: actions/cache@v4
+        with:
+          path: backend/data
+          key: macrocompass-db-${{ github.run_id }}
+          restore-keys: |
+            macrocompass-db-
+
+      - name: Run MacroCompass alerts
+        working-directory: backend
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          ALERT_EMAIL_FROM: ${{ secrets.ALERT_EMAIL_FROM }}
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+          CACHE_TTL_HOURS: "0"
+        run: |
+          FLAGS=""
+          if [ "${{ inputs.force }}" = "true" ]; then
+            FLAGS="$FLAGS --force"
+          fi
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            FLAGS="$FLAGS --dry-run"
+          fi
+          python -m app.alerts $FLAGS
