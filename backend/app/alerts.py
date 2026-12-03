@@ -311,6 +311,8 @@ def main(argv: list[str] | None = None) -> int:
         print("Motivos:", " | ".join(result["reasons"]))
     else:
         print("Motivos: Sin cambio de régimen ni nueva activación de Alerta Temprana Tech.")
+    if result["channels_sent"]:
+        print("Canales enviados:", ", ".join(result["channels_sent"]))
     print("-" * 72)
     print(result["message"])
     print("=" * 72)

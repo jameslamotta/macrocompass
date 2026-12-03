@@ -72,7 +72,13 @@ python -m app.alerts --dry-run   # Previsualización sin enviar ni alterar estad
 python -m app.alerts             # Envía solo si cambia el régimen o se activa Alerta Tech
 ```
 
-Ejemplo de `cron` (Lunes–Viernes a las 22:15 hora Madrid, tras el cierre de Wall Street):
+Ejemplo de `cron` local (Lunes–Viernes a las 22:15 hora Madrid, tras el cierre de Wall Street):
 ```cron
 15 22 * * 1-5 cd /ruta/a/macrocompass/backend && .venv/bin/python -m app.alerts >> /tmp/macrocompass_alerts.log 2>&1
 ```
+
+### 6. Alertas automáticas en la nube (GitHub Actions)
+El workflow [`.github/workflows/daily_alerts.yml`](.github/workflows/daily_alerts.yml) ejecuta `python -m app.alerts` automáticamente de lunes a viernes a las **21:30 UTC** (tras el cierre de NY) usando los **GitHub Actions Secrets** del repositorio (`FRED_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` y opcionalmente `SMTP_*`), conservando en caché el estado SQLite (`alert_log`) para evitar avisos repetidos.
+
+También puede lanzarse manualmente desde la pestaña **Actions → MacroCompass Daily NY Close Alerts → Run workflow** con opciones `dry_run` y `force`.
+
