@@ -32,15 +32,29 @@ Se activa independientemente del score global cuando coinciden al menos **3 de 4
 
 ---
 
-## Puesta en Marcha Rápida
+## Puesta en Marcha Rápida (Copia Local)
 
-### 1. Variables de entorno (opcional)
-```bash
-cp .env.example .env
-```
-> La aplicación funciona de inmediato sin `FRED_API_KEY` gracias al fallback automático a los CSV públicos de FRED. Añadir una clave gratuita de FRED amplía el historial de spreads de crédito ICE BofA (`BAMLH0A0HYM2` y `BAMLC0A4CBBB`) de ~3 años a >15 años.
+### Arranque en 1 clic (recomendado)
+1. Clona el repositorio y crea opcionalmente tu `.env` local (nunca lo subas a GitHub):
+   ```bash
+   git clone https://github.com/jameslamotta/macrocompass.git
+   cd macrocompass
+   cp .env.example .env   # Opcional: pega aquí tu FRED_API_KEY
+   ```
+   > Sin `FRED_API_KEY` la app funciona al instante usando el CSV público de FRED (~3 años en crédito ICE BofA). Añadiendo tu clave gratuita de FRED en `.env` obtienes el historial completo de 10+ años.
 
-### 2. Backend (FastAPI)
+2. Ejecuta el lanzador correspondiente (instala automáticamente Python `.venv` y `node_modules` la primera vez y abre el navegador):
+   - **macOS / Linux:**
+     ```bash
+     ./start.sh
+     ```
+   - **Windows:** haz doble clic en `start.bat` (o ejecútalo desde terminal).
+
+---
+
+### Arranque manual paso a paso
+
+#### 1. Backend (FastAPI)
 ```bash
 cd backend
 python3 -m venv .venv
@@ -49,7 +63,7 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 ```
 
-### 3. Frontend (Next.js)
+#### 2. Frontend (Next.js)
 ```bash
 cd frontend
 npm install
@@ -57,7 +71,7 @@ npm run dev
 ```
 Abre `http://localhost:3000`.
 
-### 4. Tests automatizados (`pytest`)
+#### 3. Tests automatizados (`pytest`)
 ```bash
 cd backend
 source .venv/bin/activate
