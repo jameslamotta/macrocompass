@@ -162,12 +162,16 @@ def test_early_warning_tech_exact_3_of_4_combinations():
 
 
 def test_regime_classification_and_playbook():
-    assert classify_regime(75.0)["label"] == "Euforia extrema"
+    cfg = load_weights_config()
+    assert pytest.approx(sum(cfg["weights"].values()), abs=1e-9) == 1.0
+
+    assert classify_regime(80.0)["label"] == "Euforia extrema"
     assert classify_regime(85.0)["label"] == "Euforia extrema"
-    assert "FOMO" in classify_regime(76.0)["playbook"]
-    assert classify_regime(74.0)["label"] == "Calentamiento"
-    assert classify_regime(60.0)["label"] == "Calentamiento"
-    assert classify_regime(50.0)["label"] == "Neutral"
+    assert "FOMO" in classify_regime(81.0)["playbook"]
+    assert classify_regime(79.0)["label"] == "Calentamiento"
+    assert classify_regime(65.0)["label"] == "Calentamiento"
+    assert classify_regime(64.0)["label"] == "Neutral"
+    assert classify_regime(40.0)["label"] == "Neutral"
     assert classify_regime(39.0)["label"] == "Miedo / Estrés"
     assert classify_regime(25.0)["label"] == "Miedo / Estrés"
     cap_edge = classify_regime(24.5, sahm_value=0.60)

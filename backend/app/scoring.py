@@ -908,7 +908,7 @@ def build_daily_macro_briefing(
     modules: list[dict[str, Any]],
     kpis: dict[str, Any],
     cap_max: float = 25.0,
-    euph_min: float = 75.0,
+    euph_min: float = 80.0,
 ) -> dict[str, Any]:
     """Genera un resumen editorial diario de 2 párrafos cortos sobre el pulso macro y contexto global."""
     d_parts = as_of_date.split("-")
@@ -929,7 +929,7 @@ def build_daily_macro_briefing(
     # Detectar fuerzas contrapuestas (módulos en presión alta vs módulos en zona de compra/enfriamiento)
     valid_mods = [m for m in modules if m.get("score") is not None]
     hot_mods = sorted([m for m in valid_mods if float(m["score"]) >= 65.0], key=lambda m: float(m["score"]), reverse=True)
-    cold_mods = sorted([m for m in valid_mods if float(m["score"]) <= 35.0], key=lambda m: float(m["score"]))
+    cold_mods = sorted([m for m in valid_mods if float(m["score"]) <= 40.0], key=lambda m: float(m["score"]))
 
     qqq_d = kpis.get("qqq_dist")
     smh_d = kpis.get("smh_dist")

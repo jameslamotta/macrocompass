@@ -176,7 +176,7 @@ export function MarketBreadthModule({ data }: { data: MarketBreadthModuleData })
 
           <div className="relative h-[220px] w-full cursor-crosshair">
             <span className="pointer-events-none absolute top-2.5 left-12 z-10 text-[10px] font-medium text-[#B91C1C]/80">
-              rojo &gt; 75% = sobrecompra amplia
+              rojo &gt; 80% = sobrecompra amplia
             </span>
             <span className="pointer-events-none absolute right-14 bottom-8 z-10 text-[10px] font-medium text-[#15803D]/85">
               verde &lt; 25% = lavado, comprar primer tramo
@@ -189,7 +189,7 @@ export function MarketBreadthModule({ data }: { data: MarketBreadthModuleData })
                 {...zoom.dragHandlers}
               >
                 <CartesianGrid stroke="#EFEFEF" vertical={false} />
-                <ReferenceArea y1={75} y2={100} fill="#DC2626" fillOpacity={0.08} />
+                <ReferenceArea y1={80} y2={100} fill="#DC2626" fillOpacity={0.08} />
                 <ReferenceArea y1={0} y2={25} fill="#16A34A" fillOpacity={0.09} />
                 <XAxis
                   dataKey="date"
@@ -202,7 +202,7 @@ export function MarketBreadthModule({ data }: { data: MarketBreadthModuleData })
                 <YAxis
                   width={38}
                   domain={[0, 100]}
-                  ticks={[0, 25, 50, 75, 100]}
+                  ticks={[0, 25, 50, 80, 100]}
                   tick={{ fill: "#8B929E", fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}

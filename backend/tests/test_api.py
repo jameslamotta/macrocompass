@@ -41,7 +41,7 @@ def test_fastapi_endpoints_with_synthetic_data(synthetic_aligned_df, monkeypatch
     assert 0.0 <= dash["summary"]["growth_macro_score"] <= 100.0
     assert len(dash["summary"]["early_warning_tech"]["conditions"]) == 4
     assert dash["summary"]["zone_thresholds"]["capitulation_max"] == 25.0
-    assert dash["summary"]["zone_thresholds"]["euphoria_min"] == 75.0
+    assert dash["summary"]["zone_thresholds"]["euphoria_min"] == 80.0
     assert len(dash["summary"]["daily_briefing"]["paragraphs"]) == 2
 
     for ticker in ("QQQ", "SMH", "SPY"):
@@ -50,5 +50,5 @@ def test_fastapi_endpoints_with_synthetic_data(synthetic_aligned_df, monkeypatch
         bt = r_bt.json()
         assert bt["ticker"] == ticker
         assert bt["thresholds"]["capitulation_max"] == 25.0
-        assert bt["thresholds"]["euphoria_min"] == 75.0
+        assert bt["thresholds"]["euphoria_min"] == 80.0
         assert len(bt["series"]) > 50

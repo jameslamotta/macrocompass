@@ -73,7 +73,7 @@ export function TechExtensionModule({ data }: { data: TechExtensionModuleData })
             </div>
             <div
               className={`text-[26px] leading-tight font-bold tabular-nums ${
-                (kpis.iwf_iwd_2y_minmax ?? 50) > 75
+                (kpis.iwf_iwd_2y_minmax ?? 50) >= 80
                   ? "text-[#B91C1C]"
                   : (kpis.iwf_iwd_2y_minmax ?? 50) < 25
                   ? "text-[#15803D]"
@@ -187,7 +187,7 @@ export function TechExtensionModule({ data }: { data: TechExtensionModuleData })
           </div>
         </div>
 
-        {/* Derecha: IWF/IWD 0-100 con bandas roja >75 y verde <25 */}
+        {/* Derecha: IWF/IWD 0-100 con bandas roja >80 y verde <25 */}
         <div>
           <div className="mb-1 flex items-center justify-between text-[11.5px] text-[#6B7280]">
             <span>Ratio Growth / Value (IWF / IWD) · rango móvil 2 años (0–100)</span>
@@ -195,7 +195,7 @@ export function TechExtensionModule({ data }: { data: TechExtensionModuleData })
           </div>
           <div className="relative h-[220px] w-full cursor-crosshair">
             <span className="pointer-events-none absolute top-2.5 left-12 z-10 text-[10px] font-medium text-[#B91C1C]/80">
-              rojo = growth estirado (&gt;75)
+              rojo = growth estirado (&gt;80)
             </span>
             <span className="pointer-events-none absolute right-10 bottom-8 z-10 text-[10px] font-medium text-[#15803D]/85">
               verde = lavado (&lt;25)
@@ -208,7 +208,7 @@ export function TechExtensionModule({ data }: { data: TechExtensionModuleData })
                 {...zoom.dragHandlers}
               >
                 <CartesianGrid stroke="#EFEFEF" vertical={false} />
-                <ReferenceArea y1={75} y2={100} fill="#DC2626" fillOpacity={0.08} />
+                <ReferenceArea y1={80} y2={100} fill="#DC2626" fillOpacity={0.08} />
                 <ReferenceArea y1={0} y2={25} fill="#16A34A" fillOpacity={0.09} />
                 <XAxis
                   dataKey="date"
@@ -221,7 +221,7 @@ export function TechExtensionModule({ data }: { data: TechExtensionModuleData })
                 <YAxis
                   width={38}
                   domain={[0, 100]}
-                  ticks={[0, 25, 50, 75, 100]}
+                  ticks={[0, 25, 50, 80, 100]}
                   tick={{ fill: "#8B929E", fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}

@@ -38,7 +38,7 @@ export function CyclicalsDefensivesModule({
       badge={
         <span
           className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${
-            (xlkPct ?? 50) >= 75
+            (xlkPct ?? 50) >= 80
               ? "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]"
               : (xlkPct ?? 50) <= 25
               ? "border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D]"
@@ -61,10 +61,10 @@ export function CyclicalsDefensivesModule({
         onReset={zoom.resetZoom}
       />
 
-      {/* Gráfico editorial fiel a la captura "Cyclicals Against Defensives" con bandas 25 / 75 y zoom */}
+      {/* Gráfico editorial fiel a la captura "Cyclicals Against Defensives" con bandas 25 / 80 y zoom */}
       <div className="relative h-[265px] w-full cursor-crosshair select-none">
         <span className="pointer-events-none absolute top-2.5 left-11 z-10 text-[10.5px] font-medium text-[#B91C1C]/80">
-          rojo (&gt;75) = estirado, recortar cíclicos hacia defensivos
+          rojo (&gt;80) = estirado, recortar cíclicos hacia defensivos
         </span>
         <span className="pointer-events-none absolute right-14 bottom-8 z-10 text-[10.5px] font-medium text-[#15803D]/85">
           verde (&lt;25) = lavado, comprar cíclicos
@@ -77,7 +77,7 @@ export function CyclicalsDefensivesModule({
             {...zoom.dragHandlers}
           >
             <CartesianGrid stroke="#EFEFEF" vertical={false} />
-            <ReferenceArea y1={75} y2={100} fill="#DC2626" fillOpacity={0.08} />
+            <ReferenceArea y1={80} y2={100} fill="#DC2626" fillOpacity={0.08} />
             <ReferenceArea y1={0} y2={25} fill="#16A34A" fillOpacity={0.095} />
             <XAxis
               dataKey="date"
@@ -90,7 +90,7 @@ export function CyclicalsDefensivesModule({
             <YAxis
               width={34}
               domain={[0, 100]}
-              ticks={[0, 25, 50, 75, 100]}
+              ticks={[0, 25, 50, 80, 100]}
               tick={{ fill: "#8B929E", fontSize: 11 }}
               axisLine={false}
               tickLine={false}
