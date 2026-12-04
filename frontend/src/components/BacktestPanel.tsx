@@ -277,7 +277,7 @@ export function BacktestPanel({
                     <Tooltip
                       labelFormatter={(l) => formatDateES(String(l))}
                       formatter={(value, name) => {
-                        if (value === null || value === undefined) return [null, ""];
+                        if (value === null || value === undefined || name === "date") return [null, ""];
                         if (name === "price") return [`$${Number(value).toFixed(2)}`, ticker];
                         if (name === "red_marker") return [`$${Number(value).toFixed(2)}`, "Señal Roja (Euforia / Tech)"];
                         if (name === "green_marker") return [`$${Number(value).toFixed(2)}`, "Señal Verde (Capitulación)"];
@@ -318,14 +318,23 @@ export function BacktestPanel({
             </div>
 
             <div>
-              <div className="mb-1 flex items-center justify-between text-[12px] text-[#6B7280]">
-                <span>Growth Macro Score compuesto (0–100) · mismo eje temporal</span>
-                <span className="text-[11px]">
-                  <span className="text-[#B91C1C]">banda roja ≥ {euphMin}</span> ·{" "}
-                  <span className="text-[#15803D]">banda verde &lt; {capMax}</span>
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6B7280]">
+                <span>MacroCompass Score compuesto (0–100) vs. Sub-Scores Macro (70%) y Mercado (30%)</span>
+                <span className="flex flex-wrap items-center gap-3 text-[11px]">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-0.5 w-3 bg-[#2573C2]" /> Compuesto
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-0.5 w-3 border-t border-dashed border-[#1E3A5F]" /> Macro 70%
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-0.5 w-3 border-t border-dotted border-[#94A3B8]" /> Mercado 30%
+                  </span>
+                  <span className="text-[#B91C1C]">≥ {euphMin}</span>
+                  <span className="text-[#15803D]">&lt; {capMax}</span>
                 </span>
               </div>
-              <div className="h-[195px] w-full cursor-crosshair">
+              <div className="h-[205px] w-full cursor-crosshair">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart
                     data={zoom.visibleData}
@@ -354,13 +363,38 @@ export function BacktestPanel({
                     />
                     <Tooltip
                       labelFormatter={(l) => formatDateES(String(l))}
-                      formatter={(value) => [`${Number(value).toFixed(1)} / 100`, "Growth Macro Score"]}
+                      formatter={(value, name) => {
+                        const labels: Record<string, string> = {
+                          score: "MacroCompass Score",
+                          macro_score: "Sub-Score Macro Puro (70%)",
+                          market_score: "Sub-Score Mercado BofA (30%)",
+                        };
+                        return [`${Number(value).toFixed(1)} / 100`, labels[String(name)] || String(name)];
+                      }}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="market_score"
+                      stroke="#94A3B8"
+                      strokeWidth={1.1}
+                      strokeDasharray="2 3"
+                      dot={false}
+                      isAnimationActive={false}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="macro_score"
+                      stroke="#1E3A5F"
+                      strokeWidth={1.25}
+                      strokeDasharray="4 3"
+                      dot={false}
+                      isAnimationActive={false}
                     />
                     <Line
                       type="monotone"
                       dataKey="score"
                       stroke="#2573C2"
-                      strokeWidth={1.65}
+                      strokeWidth={1.85}
                       dot={false}
                       isAnimationActive={false}
                     />

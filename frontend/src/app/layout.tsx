@@ -15,9 +15,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "MacroCompass · Edición Growth & Tech",
+  title: "MacroCompass V2 · Macro-First & BofA Bull & Bear",
   description:
-    "Brújula macroeconómica calibrada para carteras con alta exposición a tecnología, semiconductores y growth/beta alta.",
+    "Brújula macroeconómica (70% Macroeconomía Pura / 30% Mercado & Posicionamiento BofA) con termómetro Bull & Bear, 9 módulos y backtest 10A.",
 };
 
 export default function RootLayout({

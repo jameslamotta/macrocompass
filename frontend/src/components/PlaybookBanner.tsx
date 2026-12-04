@@ -1,6 +1,7 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, Circle, ShieldAlert } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Circle, Landmark, ShieldAlert, TrendingUp } from "lucide-react";
+import { BofAGauge } from "@/components/BofAGauge";
 import { formatSigned } from "@/lib/api";
 import type { DashboardSummary } from "@/lib/types";
 
@@ -44,25 +45,83 @@ const REGIME_STYLES: Record<
   },
 };
 
+function sentimentPillClasses(tone?: string): string {
+  switch (tone) {
+    case "green":
+      return "bg-[#ECFDF5] text-[#15803D] border-[#BBF7D0]";
+    case "teal":
+      return "bg-[#F0FDFA] text-[#0F766E] border-[#99F6E4]";
+    case "amber":
+      return "bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]";
+    case "red":
+      return "bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]";
+    default:
+      return "bg-[#F3F4F6] text-[#374151] border-[#E5E7EB]";
+  }
+}
+
 export function PlaybookBanner({ summary }: PlaybookBannerProps) {
-  const { growth_macro_score, score_1w_delta, score_1m_delta, regime, early_warning_tech, credit_priority_buy } =
-    summary;
+  const {
+    growth_macro_score,
+    bofa_scale_0_10,
+    score_1w_delta,
+    score_1m_delta,
+    macro_subscore,
+    macro_weight_pct = 70,
+    macro_sentiment,
+    market_subscore,
+    market_weight_pct = 30,
+    market_sentiment,
+    macro_market_divergence,
+    historical_anchors = [],
+    regime,
+    early_warning_tech,
+    credit_priority_buy,
+    credit_priority_triggers = [],
+    zone_thresholds,
+  } = summary;
+
   const style = REGIME_STYLES[regime.color] || REGIME_STYLES.slate;
-  const clampedPct = Math.max(0, Math.min(100, growth_macro_score));
+  const bofaVal = bofa_scale_0_10 ?? Math.round((growth_macro_score / 10) * 10) / 10;
+  const capMax = zone_thresholds?.capitulation_max ?? 25;
+  const euphMin = zone_thresholds?.euphoria_min ?? 80;
+  const hasDivergence =
+    macro_market_divergence !== null &&
+    macro_market_divergence !== undefined &&
+    Math.abs(macro_market_divergence) >= 12;
 
   return (
     <section
       id="playbook-banner"
-      aria-label="Growth Macro Score y Playbook táctico"
+      aria-label="MacroCompass Score, Velocímetro BofA y Playbook táctico"
       className="rounded-2xl border border-[#E6E8EC] bg-[#FAFBFD] p-5 sm:p-6"
     >
-      {/* Fila superior: Score compuesto + Playbook directo */}
+      {/* Fila superior: Velocímetro BofA + Score & Sub-Scores + Playbook */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-center">
-        {/* Columna izquierda: Score 0-100 y barra de temperatura */}
-        <div className="lg:col-span-5">
+        {/* Columna izquierda: Velocímetro Semicircular estilo BofA Bull & Bear */}
+        <div className="flex flex-col items-center justify-center rounded-xl border border-[#EAECF0] bg-white px-3 py-3.5 lg:col-span-4">
+          <div className="mb-1 flex w-full items-center justify-between px-1">
+            <span className="text-[10.5px] font-semibold tracking-[0.07em] text-[#6B7280] uppercase">
+              Termómetro Bull &amp; Bear
+            </span>
+            <span className="rounded-md bg-[#F3F4F6] px-2 py-0.5 text-[11px] font-bold text-[#111827] tabular-nums">
+              {bofaVal.toFixed(1)} / 10 BofA
+            </span>
+          </div>
+          <BofAGauge
+            score={growth_macro_score}
+            bofaScale={bofaVal}
+            capMax={capMax}
+            euphMin={euphMin}
+            anchors={historical_anchors}
+          />
+        </div>
+
+        {/* Columna central: Score principal + Desglose paralelo Macro Puro (70%) vs Mercado (30%) */}
+        <div className="lg:col-span-4">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold tracking-[0.08em] text-[#6B7280] uppercase">
-              Growth Macro Score
+              MacroCompass Score
             </span>
             <span
               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${style.badge}`}
@@ -72,56 +131,117 @@ export function PlaybookBanner({ summary }: PlaybookBannerProps) {
             </span>
           </div>
 
-          <div className="mt-2 flex items-baseline gap-3">
+          <div className="mt-1.5 flex items-baseline gap-2.5">
             <span
               id="macro-score-value"
-              className={`text-[46px] leading-none font-extrabold tracking-[-0.04em] tabular-nums ${style.scoreColor}`}
+              className={`text-[44px] leading-none font-extrabold tracking-[-0.04em] tabular-nums ${style.scoreColor}`}
             >
               {growth_macro_score.toFixed(1)}
             </span>
-            <span className="text-lg font-medium text-[#9CA3AF] tabular-nums">
+            <span className="text-base font-medium text-[#9CA3AF] tabular-nums">
               / 100
             </span>
-            <div className="ml-auto flex items-center gap-3 text-xs text-[#6B7280] tabular-nums">
+            <div className="ml-auto flex items-center gap-2.5 text-xs text-[#6B7280] tabular-nums">
               <span>1S: {formatSigned(score_1w_delta, "", 1)}</span>
               <span>1M: {formatSigned(score_1m_delta, "", 1)}</span>
             </div>
           </div>
 
-          {/* Barra horizontal de zonas 0..100 (0-25 Capitulación | 25-40 Miedo | 40-65 Neutral | 65-80 Calentamiento | 80-100 Euforia) */}
-          <div className="mt-4">
-            <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-[#ECEFF3]">
-              <div className="absolute inset-y-0 left-0 w-[25%] bg-[#16A34A]/25" />
-              <div className="absolute inset-y-0 left-[25%] w-[15%] bg-[#0D9488]/15" />
-              <div className="absolute inset-y-0 left-[40%] w-[25%] bg-[#9CA3AF]/15" />
-              <div className="absolute inset-y-0 left-[65%] w-[15%] bg-[#D97706]/20" />
-              <div className="absolute inset-y-0 left-[80%] w-[20%] bg-[#DC2626]/25" />
-              {/* Marcador actual */}
-              <div
-                className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-[#111827] shadow-sm transition-all"
-                style={{ left: `${clampedPct}%` }}
-                aria-hidden="true"
-              />
+          {/* Dos sub-scores independientes: Macro Puro (70%) vs Mercado & BofA (30%) */}
+          <div className="mt-4 grid grid-cols-2 gap-2.5">
+            <div
+              id="subscore-macro"
+              className="rounded-xl border border-[#DBEAFE] bg-white p-3"
+            >
+              <div className="flex items-center justify-between gap-1 text-[10.5px] font-bold tracking-wide text-[#1E40AF] uppercase">
+                <span className="inline-flex items-center gap-1">
+                  <Landmark className="h-3 w-3" />
+                  Macro Puro
+                </span>
+                <span className="tabular-nums">{macro_weight_pct}%</span>
+              </div>
+              <div className="mt-1.5 flex items-baseline justify-between gap-1">
+                <span className="text-[22px] leading-none font-extrabold text-[#111827] tabular-nums">
+                  {macro_subscore !== null && macro_subscore !== undefined
+                    ? macro_subscore.toFixed(1)
+                    : "N/D"}
+                </span>
+                {macro_sentiment && (
+                  <span
+                    className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${sentimentPillClasses(
+                      macro_sentiment.tone
+                    )}`}
+                  >
+                    {macro_sentiment.label}
+                  </span>
+                )}
+              </div>
+              <div className="mt-1 text-[10px] text-[#6B7280]">
+                Profits, Policy &amp; Credit
+              </div>
             </div>
-            <div className="mt-1.5 flex justify-between text-[10px] font-medium text-[#7B8494] tabular-nums">
-              <span className="text-[#15803D]">0 Capitulación</span>
-              <span>25</span>
-              <span>40</span>
-              <span>65</span>
-              <span>80</span>
-              <span className="text-[#B91C1C]">100 Euforia</span>
+
+            <div
+              id="subscore-market"
+              className="rounded-xl border border-[#E5E7EB] bg-white p-3"
+            >
+              <div className="flex items-center justify-between gap-1 text-[10.5px] font-bold tracking-wide text-[#374151] uppercase">
+                <span className="inline-flex items-center gap-1">
+                  <TrendingUp className="h-3 w-3" />
+                  Mercado BofA
+                </span>
+                <span className="tabular-nums">{market_weight_pct}%</span>
+              </div>
+              <div className="mt-1.5 flex items-baseline justify-between gap-1">
+                <span className="text-[22px] leading-none font-extrabold text-[#111827] tabular-nums">
+                  {market_subscore !== null && market_subscore !== undefined
+                    ? market_subscore.toFixed(1)
+                    : "N/D"}
+                </span>
+                {market_sentiment && (
+                  <span
+                    className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${sentimentPillClasses(
+                      market_sentiment.tone
+                    )}`}
+                  >
+                    {market_sentiment.label}
+                  </span>
+                )}
+              </div>
+              <div className="mt-1 text-[10px] text-[#6B7280]">
+                Positioning &amp; Técnicos
+              </div>
             </div>
           </div>
+
+          {hasDivergence && macro_market_divergence !== null && macro_market_divergence !== undefined && (
+            <div className="mt-2.5 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-1.5 text-[11px] font-medium text-[#374151]">
+              <strong className="font-semibold text-[#111827]">
+                Divergencia {formatSigned(macro_market_divergence, " pts", 1)}:
+              </strong>{" "}
+              {macro_market_divergence < 0
+                ? "el mercado descuenta más miedo que los datos macro."
+                : "el mercado cotiza más caliente que el fondo macro."}
+            </div>
+          )}
         </div>
 
         {/* Columna derecha: Playbook táctico accionable */}
-        <div className="lg:col-span-7">
+        <div className="lg:col-span-4">
           <div className={`rounded-xl border p-4 sm:p-5 ${style.barBg}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] font-semibold tracking-[0.08em] text-[#4B5563] uppercase">
                 Playbook táctico activo
               </span>
-              <div className="flex flex-wrap items-center gap-2">
+            </div>
+            <p
+              id="playbook-text"
+              className="mt-2 text-[14.5px] leading-relaxed font-semibold text-[#111827]"
+            >
+              {regime.playbook}
+            </p>
+            {(regime.sahm_caution || credit_priority_buy) && (
+              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-black/5 pt-2.5">
                 {regime.sahm_caution && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF2F2] px-2.5 py-0.5 text-[11px] font-semibold text-[#B91C1C]">
                     <ShieldAlert className="h-3.5 w-3.5" />
@@ -129,18 +249,15 @@ export function PlaybookBanner({ summary }: PlaybookBannerProps) {
                   </span>
                 )}
                 {credit_priority_buy && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-semibold text-[#15803D]">
-                    Oportunidad de Crédito (HY &gt; 500 bp / BBB &gt; 130 bp)
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#BBF7D0] bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-semibold text-[#15803D]">
+                    🟢 Estrés Crédito:{" "}
+                    {credit_priority_triggers.length > 0
+                      ? credit_priority_triggers.join(" · ")
+                      : "HY / BBB / CCC / STLFSI4"}
                   </span>
                 )}
               </div>
-            </div>
-            <p
-              id="playbook-text"
-              className="mt-2 text-[15px] leading-relaxed font-semibold text-[#111827]"
-            >
-              {regime.playbook}
-            </p>
+            )}
           </div>
         </div>
       </div>

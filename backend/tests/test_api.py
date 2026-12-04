@@ -1,4 +1,4 @@
-"""Tests de contrato HTTP para los endpoints de FastAPI."""
+"""Tests de contrato HTTP para los endpoints de FastAPI (MacroCompass V2)."""
 
 from __future__ import annotations
 
@@ -16,11 +16,12 @@ def test_fastapi_endpoints_with_synthetic_data(synthetic_aligned_df, monkeypatch
     scored = compute_module_scores_and_composite(ind, cfg)
     fake_meta = {
         "fred_source_mode": "fred_csv_fallback",
-        "last_fetched_utc": "2026-11-26T00:00:00+00:00",
+        "last_fetched_utc": "2026-12-04T00:00:00+00:00",
         "as_of_date": scored.index[-1].strftime("%Y-%m-%d"),
         "credit_history": {
-            "hy_min_date": "2023-11-27",
-            "bbb_min_date": "2023-11-27",
+            "hy_min_date": "2023-12-05",
+            "bbb_min_date": "2023-12-05",
+            "span_years": 3,
             "is_limited_csv_window": True,
         },
         "refresh_errors": [],
@@ -32,17 +33,31 @@ def test_fastapi_endpoints_with_synthetic_data(synthetic_aligned_df, monkeypatch
 
     r_health = client.get("/api/health")
     assert r_health.status_code == 200
-    assert r_health.json()["status"] == "ok"
+    health = r_health.json()
+    assert health["status"] == "ok"
+    assert len(health["weights"]) == 9
 
     r_dash = client.get("/api/dashboard")
     assert r_dash.status_code == 200
     dash = r_dash.json()
-    assert len(dash["modules"]) == 7
-    assert 0.0 <= dash["summary"]["growth_macro_score"] <= 100.0
-    assert len(dash["summary"]["early_warning_tech"]["conditions"]) == 4
-    assert dash["summary"]["zone_thresholds"]["capitulation_max"] == 25.0
-    assert dash["summary"]["zone_thresholds"]["euphoria_min"] == 80.0
-    assert len(dash["summary"]["daily_briefing"]["paragraphs"]) == 2
+    assert len(dash["modules"]) == 9
+    macro_mods = [m for m in dash["modules"] if m["category"] == "macro"]
+    market_mods = [m for m in dash["modules"] if m["category"] == "market"]
+    assert len(macro_mods) == 5
+    assert len(market_mods) == 4
+    assert all("sentiment" in m and "pillar_3p" in m for m in dash["modules"])
+
+    summary = dash["summary"]
+    assert 0.0 <= summary["growth_macro_score"] <= 100.0
+    assert 0.0 <= summary["bofa_scale_0_10"] <= 10.0
+    assert 0.0 <= summary["macro_subscore"] <= 100.0
+    assert 0.0 <= summary["market_subscore"] <= 100.0
+    assert summary["macro_weight_pct"] == 70
+    assert summary["market_weight_pct"] == 30
+    assert len(summary["early_warning_tech"]["conditions"]) == 4
+    assert summary["zone_thresholds"]["capitulation_max"] == 25.0
+    assert summary["zone_thresholds"]["euphoria_min"] == 80.0
+    assert len(summary["daily_briefing"]["paragraphs"]) == 2
 
     for ticker in ("QQQ", "SMH", "SPY"):
         r_bt = client.get(f"/api/backtest?ticker={ticker}&years=5")
@@ -52,3 +67,5 @@ def test_fastapi_endpoints_with_synthetic_data(synthetic_aligned_df, monkeypatch
         assert bt["thresholds"]["capitulation_max"] == 25.0
         assert bt["thresholds"]["euphoria_min"] == 80.0
         assert len(bt["series"]) > 50
+        assert "macro_score" in bt["series"][-1]
+        assert "market_score" in bt["series"][-1]

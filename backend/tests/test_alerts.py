@@ -8,9 +8,14 @@ from app.database import MacroDatabase
 
 def _sample_payload(score: float, regime_key: str, regime_label: str, ew_active: bool) -> dict:
     return {
-        "as_of_date": "2026-11-25",
+        "as_of_date": "2026-12-03",
         "summary": {
             "growth_macro_score": score,
+            "bofa_scale_0_10": round(score / 10.0, 1),
+            "macro_subscore": score - 2.0,
+            "market_subscore": min(100.0, score + 4.0),
+            "macro_weight_pct": 70,
+            "market_weight_pct": 30,
             "regime": {
                 "key": regime_key,
                 "label": regime_label,
@@ -29,9 +34,11 @@ def _sample_payload(score: float, regime_key: str, regime_label: str, ew_active:
                 ],
             },
             "credit_priority_buy": False,
+            "credit_priority_triggers": [],
         },
         "modules": [
-            {"number": 1, "title": "Liquidez Neta", "score": score, "weight": 0.20},
+            {"number": 1, "title": "Liquidez Neta", "score": score, "weight": 0.18, "category": "macro"},
+            {"number": 6, "title": "Sobreextensión Tech", "score": score, "weight": 0.10, "category": "market"},
         ],
     }
 
@@ -82,10 +89,13 @@ def test_format_alert_message_and_sqlite_state(tmp_path):
     db = MacroDatabase(tmp_path / "test_alerts.db")
     assert db.get_last_alert() is None
 
-    payload = _sample_payload(83.5, "euforia_extrema", "Euforia extrema", ew_active=True)
+    payload = _sample_payload(83.6, "euforia_extrema", "Euforia extrema", ew_active=True)
     msg = format_alert_message(payload, reasons=["Cambio de régimen"])
     assert "MacroCompass" in msg
-    assert "83.5 / 100" in msg
+    assert "83.6 / 100" in msg
+    assert "8.4/10 BofA" in msg
+    assert "Macro Puro (70%)" in msg
+    assert "Mercado & BofA (30%)" in msg
     assert "ALERTA TEMPRANA TECH ACTIVA" in msg
 
     db.record_alert(

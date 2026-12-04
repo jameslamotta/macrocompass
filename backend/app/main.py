@@ -24,9 +24,9 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(na
 logger = logging.getLogger(__name__)
 
 app = FastAPI(
-    title="MacroCompass API (Edición Growth & Tech)",
-    version="1.0.0",
-    description="Motor de datos macroeconómicos, scoring 0-100, Alerta Temprana Tech y backtest de 10 años.",
+    title="MacroCompass V2 API (Macro-First & BofA)",
+    version="2.0.0",
+    description="Motor de datos macroeconómicos (70% Macro Puro / 30% Mercado BofA), scoring 0-100, Alerta Temprana Tech y backtest de 10 años.",
 )
 
 app.add_middleware(
@@ -86,8 +86,9 @@ def health() -> dict[str, Any]:
     cfg = load_weights_config()
     return {
         "status": "ok",
-        "app": "MacroCompass (Edición Growth & Tech)",
+        "app": "MacroCompass V2 (Macro-First & BofA)",
         "weights": cfg["weights"],
+        "module_groups": cfg.get("module_groups", {}),
         "cached_in_memory": _cache.scored is not None,
         "metadata": _cache.metadata,
     }

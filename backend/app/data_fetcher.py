@@ -121,42 +121,52 @@ def fetch_yfinance_tickers(
     start_date: str = DEFAULT_START_DATE,
     auto_adjust: bool = True,
 ) -> dict[str, pd.Series]:
-    """Descarga precios históricos de Yahoo Finance con fallback por ticker individual."""
+    """Descarga precios históricos de Yahoo Finance por bloques con fallback por ticker individual."""
+    import time
+
     results: dict[str, pd.Series] = {}
     if not tickers:
         return results
 
-    try:
-        batch = yf.download(
-            list(tickers),
-            start=start_date,
-            auto_adjust=auto_adjust,
-            progress=False,
-            threads=True,
-        )
-        for t in tickers:
-            s = _extract_close_from_yf(batch, t)
-            if not s.empty:
-                results[t] = s
-    except Exception as exc:
-        logger.warning("Descarga en lote de yfinance falló (%s); reintentando por ticker.", exc)
-
-    # Fallback individual para tickers que hayan faltado en el lote
-    for t in tickers:
-        if t in results and not results[t].empty:
-            continue
+    chunk_size = 16
+    for i in range(0, len(tickers), chunk_size):
+        chunk = tickers[i : i + chunk_size]
+        if i > 0:
+            time.sleep(0.6)
         try:
-            single = yf.download(
-                t,
+            batch = yf.download(
+                list(chunk),
                 start=start_date,
                 auto_adjust=auto_adjust,
                 progress=False,
+                threads=False,
             )
-            s = _extract_close_from_yf(single, t)
-            if not s.empty:
-                results[t] = s
+            for t in chunk:
+                s = _extract_close_from_yf(batch, t)
+                if not s.empty:
+                    results[t] = s
         except Exception as exc:
-            logger.error("Error descargando ticker %s desde yfinance: %s", t, exc)
+            logger.warning("Descarga en lote de yfinance falló (%s); reintentando por ticker.", exc)
+
+    # Fallback individual con pausa breve para tickers que hayan faltado en el lote
+    missing = [t for t in tickers if t not in results or results[t].empty]
+    for t in missing:
+        for attempt in range(2):
+            time.sleep(0.8 * (attempt + 1))
+            try:
+                single = yf.download(
+                    t,
+                    start=start_date,
+                    auto_adjust=auto_adjust,
+                    progress=False,
+                    threads=False,
+                )
+                s = _extract_close_from_yf(single, t)
+                if not s.empty:
+                    results[t] = s
+                    break
+            except Exception as exc:
+                logger.error("Error descargando ticker %s desde yfinance (intento %d): %s", t, attempt + 1, exc)
 
     return results
 

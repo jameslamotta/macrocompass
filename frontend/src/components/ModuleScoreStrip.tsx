@@ -1,19 +1,26 @@
 "use client";
 
+import { ArrowRight, Landmark, TrendingUp } from "lucide-react";
 import type { AnyModuleData } from "@/lib/types";
 
 interface ModuleScoreStripProps {
   modules: AnyModuleData[];
+  macroSubscore?: number | null;
+  marketSubscore?: number | null;
+  macroWeightPct?: number;
+  marketWeightPct?: number;
 }
 
 const SHORT_NAMES: Record<string, string> = {
-  liquidity: "Liquidez & NFCI",
-  real_rates: "Tipos Reales",
-  tech_extension: "Tech & Semis",
-  market_breadth: "Amplitud",
-  volatility: "Volatilidad VXN",
-  price_of_risk: "Crédito OAS",
-  cyclicals_defensives: "Cíclicos / Def.",
+  liquidity: "Liquidez Neta Fed y NFCI",
+  real_rates: "Política Monetaria y Tipos Reales",
+  economic_growth: "Crecimiento Económico y Empleo",
+  inflation: "Inflación (Core PCE) y Breakevens",
+  price_of_risk: "Estrés Crediticio y Financiero",
+  tech_extension: "Sobreextensión Tech, Semis y Growth",
+  market_breadth: "Amplitud US + Global BofA",
+  volatility: "Volatilidad Nasdaq y Curva VIX",
+  cyclicals_defensives: "Posicionamiento y Cíclicos/Defensivos",
 };
 
 export function scoreColorClasses(score: number | null): string {
@@ -25,53 +32,159 @@ export function scoreColorClasses(score: number | null): string {
   return "bg-[#F3F4F6] text-[#374151]";
 }
 
-export function ModuleScoreStrip({ modules }: ModuleScoreStripProps) {
+function sentimentBadge(tone?: string): string {
+  switch (tone) {
+    case "green":
+      return "bg-[#DCFCE7] text-[#166534]";
+    case "teal":
+      return "bg-[#CCFBF1] text-[#115E59]";
+    case "amber":
+      return "bg-[#FEF3C7] text-[#92400E]";
+    case "red":
+      return "bg-[#FEE2E2] text-[#991B1B]";
+    default:
+      return "bg-[#F1F5F9] text-[#475569]";
+  }
+}
+
+function BofAComponentTable({
+  title,
+  weightPct,
+  subscore,
+  icon,
+  headerBg,
+  modules,
+}: {
+  title: string;
+  weightPct: number;
+  subscore?: number | null;
+  icon: React.ReactNode;
+  headerBg: string;
+  modules: AnyModuleData[];
+}) {
+  return (
+    <div className="overflow-hidden rounded-xl border border-[#E6E8EC] bg-white">
+      <div className={`flex items-center justify-between px-4 py-2.5 text-white ${headerBg}`}>
+        <div className="flex items-center gap-2 text-xs font-bold tracking-wide uppercase">
+          {icon}
+          <span>{title}</span>
+        </div>
+        <div className="flex items-center gap-2 text-xs tabular-nums">
+          <span className="rounded bg-white/15 px-1.5 py-0.5 font-semibold">
+            Peso {weightPct}%
+          </span>
+          {subscore !== null && subscore !== undefined && (
+            <span className="font-extrabold">{subscore.toFixed(1)}/100</span>
+          )}
+        </div>
+      </div>
+
+      <table className="w-full border-collapse text-left text-xs">
+        <thead>
+          <tr className="border-b border-[#EDF0F3] bg-[#F8FAFC] text-[10.5px] font-semibold tracking-wide text-[#64748B] uppercase">
+            <th className="py-2 pr-2 pl-4">Componente</th>
+            <th className="hidden py-2 px-2 sm:table-cell">3Ps</th>
+            <th className="py-2 px-2 text-right">Peso</th>
+            <th className="py-2 px-2 text-right">Score</th>
+            <th className="py-2 pr-4 pl-2 text-right">Sentimiento</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-[#F1F5F9]">
+          {modules.map((m) => (
+            <tr
+              key={m.id}
+              className="group transition hover:bg-[#F8FAFC]"
+            >
+              <td className="py-2.5 pr-2 pl-4">
+                <a
+                  href={`#module-${m.id}`}
+                  className="flex items-center gap-2 font-semibold text-[#111827] group-hover:text-[#2573C2]"
+                >
+                  <span className="w-5 shrink-0 font-mono text-[11px] font-medium text-[#94A3B8]">
+                    M{m.number}
+                  </span>
+                  <span className="truncate">{SHORT_NAMES[m.id] || m.title}</span>
+                </a>
+              </td>
+              <td className="hidden py-2.5 px-2 text-[11px] text-[#64748B] sm:table-cell">
+                {m.pillar_3p || "—"}
+              </td>
+              <td className="py-2.5 px-2 text-right font-medium text-[#64748B] tabular-nums">
+                {Math.round(m.weight * 100)}%
+              </td>
+              <td className="py-2.5 px-2 text-right font-bold text-[#111827] tabular-nums">
+                {m.score !== null ? m.score.toFixed(0) : "N/D"}
+              </td>
+              <td className="py-2.5 pr-4 pl-2 text-right">
+                <span
+                  className={`inline-block min-w-[74px] rounded-md px-2 py-0.5 text-center text-[10.5px] font-bold ${sentimentBadge(
+                    m.sentiment?.tone
+                  )}`}
+                >
+                  {m.sentiment?.label || "Neutral"}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function ModuleScoreStrip({
+  modules,
+  macroSubscore,
+  marketSubscore,
+  macroWeightPct = 70,
+  marketWeightPct = 30,
+}: ModuleScoreStripProps) {
+  const macroModules = modules.filter((m) => m.category !== "market");
+  const marketModules = modules.filter((m) => m.category === "market");
+
   return (
     <nav
-      aria-label="Resumen rápido de los 7 módulos"
-      className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8"
+      id="bofa-components-table"
+      aria-label="Tabla de componentes Macro Puro y Mercado estilo BofA"
+      className="space-y-2.5"
     >
-      {modules.map((m) => (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-baseline gap-2">
+          <h2 className="text-[13px] font-bold tracking-wide text-[#111827] uppercase">
+            Tabla de Componentes · Metodología Macro-First + BofA Bull &amp; Bear
+          </h2>
+          <span className="text-[11.5px] text-[#6B7280]">
+            clic en cualquier fila para saltar al gráfico
+          </span>
+        </div>
         <a
-          key={m.id}
-          href={`#module-${m.id}`}
-          className="group flex flex-col justify-between rounded-xl border border-[#EAECF0] bg-white px-3 py-2.5 transition hover:border-[#CBD5E1] hover:bg-[#FAFBFD]"
+          href="#backtest-section"
+          className="inline-flex items-center gap-1 rounded-full border border-[#DBEAFE] bg-[#F8FAFF] px-3 py-1 text-[11.5px] font-semibold text-[#1D4ED8] transition hover:border-[#93C5FD]"
         >
-          <div className="flex items-center justify-between text-[11px] text-[#7B8494]">
-            <span>M{m.number}</span>
-            <span className="tabular-nums">{Math.round(m.weight * 100)}%</span>
-          </div>
-          <div className="mt-1 truncate text-xs font-semibold text-[#111827] group-hover:text-[#2573C2]">
-            {SHORT_NAMES[m.id] || m.title}
-          </div>
-          <div className="mt-2 flex items-center justify-between">
-            <span
-              className={`rounded-md px-1.5 py-0.5 text-xs font-bold tabular-nums ${scoreColorClasses(
-                m.score
-              )}`}
-            >
-              {m.score !== null ? m.score.toFixed(0) : "N/D"}
-            </span>
-            <span className="text-[10px] text-[#9CA3AF]">/100</span>
-          </div>
+          Backtest Histórico 10A (QQQ · SMH · SPY)
+          <ArrowRight className="h-3.5 w-3.5" />
         </a>
-      ))}
+      </div>
 
-      <a
-        href="#backtest-section"
-        className="group flex flex-col justify-between rounded-xl border border-[#DBEAFE] bg-[#F8FAFF] px-3 py-2.5 transition hover:border-[#93C5FD]"
-      >
-        <div className="flex items-center justify-between text-[11px] text-[#2573C2]">
-          <span>Histórico</span>
-          <span>10A</span>
-        </div>
-        <div className="mt-1 truncate text-xs font-semibold text-[#1E3A8A]">
-          Backtest QQQ
-        </div>
-        <div className="mt-2 text-[11px] font-medium text-[#2573C2]">
-          Ver señales →
-        </div>
-      </a>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <BofAComponentTable
+          title="Bloque A · Macroeconomía Pura"
+          weightPct={macroWeightPct}
+          subscore={macroSubscore}
+          icon={<Landmark className="h-3.5 w-3.5" />}
+          headerBg="bg-[#162C4E]"
+          modules={macroModules}
+        />
+
+        <BofAComponentTable
+          title="Bloque B · Mercado y Posicionamiento (BofA)"
+          weightPct={marketWeightPct}
+          subscore={marketSubscore}
+          icon={<TrendingUp className="h-3.5 w-3.5" />}
+          headerBg="bg-[#334155]"
+          modules={marketModules}
+        />
+      </div>
     </nav>
   );
 }

@@ -1,4 +1,4 @@
-"""Configuración centralizada de MacroCompass (.env + config/weights.yaml)."""
+"""Configuración centralizada de MacroCompass V2 (.env + config/weights.yaml)."""
 
 from __future__ import annotations
 
@@ -21,15 +21,34 @@ load_dotenv(PROJECT_ROOT / ".env", override=False)
 load_dotenv(BACKEND_DIR / ".env", override=False)
 
 FRED_SERIES: tuple[str, ...] = (
+    # M1: Liquidez y condiciones financieras
     "WALCL",
     "WTREGEN",
     "RRPONTSYD",
     "NFCI",
+    # M2: Política monetaria y tipos reales
     "DFII10",
     "T10Y2Y",
+    "EFFR",
+    "DGS2",
+    # M3: Crecimiento económico, actividad y empleo
     "SAHMREALTIME",
+    "CFNAIMA3",
+    "INDPRO",
+    "ICSA",
+    "PERMIT",
+    # M4: Inflación y expectativas
+    "PCEPILFE",
+    "CPILFESL",
+    "T5YIE",
+    "T10YIE",
+    "T5YIFR",
+    # M5: Estrés crediticio y financiero
     "BAMLH0A0HYM2",
     "BAMLC0A4CBBB",
+    "BAMLH0A3HYC",
+    "STLFSI4",
+    "DRTSCILM",
 )
 
 SECTOR_ETFS: tuple[str, ...] = (
@@ -49,15 +68,41 @@ SECTOR_ETFS: tuple[str, ...] = (
 CYCLICAL_ETFS: tuple[str, ...] = ("XLY", "XLI", "XLF", "XLK", "XLB")
 DEFENSIVE_ETFS: tuple[str, ...] = ("XLP", "XLU", "XLV")
 
-EQUITY_ETFS: tuple[str, ...] = (
-    "QQQ",
-    "SMH",
+# BofA Chart 2: Credit Market Technicals (crédito relativo a Treasuries) y Equity vs Bond
+CREDIT_AND_BOND_ETFS: tuple[str, ...] = ("HYG", "LQD", "EMB", "IEF", "TLT")
+
+# BofA Chart 2: Global Stock Index Breadth (12 mercados/regiones globales)
+GLOBAL_BREADTH_ETFS: tuple[str, ...] = (
     "SPY",
-    "IWF",
-    "IWD",
-    "RSP",
-    "QQQE",
-    *SECTOR_ETFS,
+    "EFA",
+    "EEM",
+    "VGK",
+    "EWJ",
+    "FXI",
+    "EWY",
+    "EWT",
+    "EWZ",
+    "EWC",
+    "EWA",
+    "INDA",
+)
+
+# Lista deduplicada de todos los ETFs ajustados por dividendos
+EQUITY_ETFS: tuple[str, ...] = tuple(
+    dict.fromkeys(
+        (
+            "QQQ",
+            "SMH",
+            "SPY",
+            "IWF",
+            "IWD",
+            "RSP",
+            "QQQE",
+            *SECTOR_ETFS,
+            *CREDIT_AND_BOND_ETFS,
+            *GLOBAL_BREADTH_ETFS,
+        )
+    )
 )
 
 VOL_INDICES: tuple[str, ...] = ("^VXN", "^VIX", "^VIX3M")

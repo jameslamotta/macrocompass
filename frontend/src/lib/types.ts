@@ -6,6 +6,20 @@ export interface RegimeInfo {
   sahm_caution: boolean;
 }
 
+export interface BofASentiment {
+  key: "capitulacion" | "bajista" | "neutral" | "alcista" | "euforia" | "nd" | string;
+  label: string;
+  tone: "green" | "teal" | "slate" | "amber" | "red" | string;
+}
+
+export interface HistoricalAnchor {
+  label: string;
+  date: string;
+  score: number;
+  bofa_0_10: number;
+  side: "bear" | "bull" | string;
+}
+
 export interface EarlyWarningCondition {
   id: string;
   label: string;
@@ -24,6 +38,7 @@ export interface EarlyWarningTech {
 export interface CreditHistoryMeta {
   hy_min_date: string | null;
   bbb_min_date: string | null;
+  span_years?: number | null;
   is_limited_csv_window: boolean;
 }
 
@@ -47,11 +62,21 @@ export interface DailyBriefing {
 
 export interface DashboardSummary {
   growth_macro_score: number;
+  bofa_scale_0_10?: number;
   score_1w_delta: number | null;
   score_1m_delta: number | null;
+  macro_subscore?: number | null;
+  macro_weight_pct?: number;
+  macro_sentiment?: BofASentiment;
+  market_subscore?: number | null;
+  market_weight_pct?: number;
+  market_sentiment?: BofASentiment;
+  macro_market_divergence?: number | null;
+  historical_anchors?: HistoricalAnchor[];
   regime: RegimeInfo;
   early_warning_tech: EarlyWarningTech;
   credit_priority_buy: boolean;
+  credit_priority_triggers?: string[];
   sahm: number | null;
   zone_thresholds?: ZoneThresholds;
   daily_briefing?: DailyBriefing;
@@ -64,6 +89,10 @@ export interface BaseModule {
   subtitle: string;
   weight: number;
   score: number | null;
+  category?: "macro" | "market";
+  category_label?: string;
+  pillar_3p?: string;
+  sentiment?: BofASentiment;
   interpretation: string;
 }
 
@@ -94,6 +123,9 @@ export interface RealRatesPoint {
   dfii10: number | null;
   chg_3m_bp: number | null;
   t10y2y: number | null;
+  effr: number | null;
+  dgs2: number | null;
+  policy_spread_bp: number | null;
   sahm: number | null;
   score: number | null;
 }
@@ -101,14 +133,65 @@ export interface RealRatesPoint {
 export interface RealRatesModuleData extends BaseModule {
   id: "real_rates";
   cycle_label: string;
+  policy_stance?: string;
   kpis: {
     dfii10: number | null;
     dfii10_chg_1m_bp: number | null;
     dfii10_chg_3m_bp: number | null;
     t10y2y: number | null;
+    effr: number | null;
+    dgs2: number | null;
+    policy_spread_bp: number | null;
     sahm: number | null;
   };
   series: RealRatesPoint[];
+}
+
+export interface EconomicGrowthPoint {
+  date: string;
+  cfnai: number | null;
+  sahm: number | null;
+  indpro_yoy: number | null;
+  permit_yoy: number | null;
+  icsa_4w_k: number | null;
+  score: number | null;
+}
+
+export interface EconomicGrowthModuleData extends BaseModule {
+  id: "economic_growth";
+  kpis: {
+    cfnai: number | null;
+    indpro_yoy_pct: number | null;
+    permit_yoy_pct: number | null;
+    icsa_4w_k: number | null;
+    icsa_vs_52w_min_pct: number | null;
+    sahm: number | null;
+  };
+  series: EconomicGrowthPoint[];
+}
+
+export interface InflationPoint {
+  date: string;
+  core_pce_yoy: number | null;
+  core_pce_3m_ann: number | null;
+  core_cpi_yoy: number | null;
+  t5yie: number | null;
+  t5yifr: number | null;
+  score: number | null;
+}
+
+export interface InflationModuleData extends BaseModule {
+  id: "inflation";
+  kpis: {
+    core_pce_yoy_pct: number | null;
+    core_pce_3m_ann_pct: number | null;
+    core_cpi_yoy_pct: number | null;
+    t5yie: number | null;
+    t10yie: number | null;
+    t5yifr: number | null;
+    t5yie_chg_3m_bp: number | null;
+  };
+  series: InflationPoint[];
 }
 
 export interface TechExtensionPoint {
@@ -138,6 +221,7 @@ export interface MarketBreadthPoint {
   qqqe_qqq: number | null;
   qqqe_qqq_sma200: number | null;
   pct_sectors: number | null;
+  pct_global?: number | null;
 }
 
 export interface MarketBreadthModuleData extends BaseModule {
@@ -147,6 +231,9 @@ export interface MarketBreadthModuleData extends BaseModule {
     pct_sectors_above_sma200: number | null;
     sectors_above: number;
     sectors_total: number;
+    pct_global_above_sma200?: number | null;
+    global_above?: number;
+    global_total?: number;
     rsp_spy_roc_3m_pct: number | null;
     qqqe_qqq_roc_3m_pct: number | null;
     rsp_spy_base100: number | null;
@@ -194,13 +281,32 @@ export interface CreditSpreadCard {
   series: CreditSparkPoint[];
 }
 
+export interface CreditStressPoint {
+  date: string;
+  stlfsi4: number | null;
+  sloos_ci: number | null;
+  hyg_ief: number | null;
+  emb_ief: number | null;
+  score: number | null;
+}
+
 export interface PriceOfRiskModuleData extends BaseModule {
   id: "price_of_risk";
   priority_buy_alert: boolean;
+  priority_triggers?: string[];
   window_label: string;
   is_limited_csv_window: boolean;
+  kpis?: {
+    stlfsi4: number | null;
+    sloos_ci: number | null;
+    hyg_ief_2y_minmax: number | null;
+    emb_ief_2y_minmax: number | null;
+    lqd_ief_2y_minmax: number | null;
+  };
   hy: CreditSpreadCard;
   bbb: CreditSpreadCard;
+  ccc?: CreditSpreadCard;
+  stress_series?: CreditStressPoint[];
 }
 
 export interface CyclicalsPoint {
@@ -208,6 +314,8 @@ export interface CyclicalsPoint {
   ma5: number | null;
   raw: number | null;
   xlk_xlp_pct: number | null;
+  spy_tlt_pct?: number | null;
+  eem_spy_pct?: number | null;
 }
 
 export interface CyclicalsModuleData extends BaseModule {
@@ -216,6 +324,8 @@ export interface CyclicalsModuleData extends BaseModule {
     raw_0_100: number | null;
     ma5_0_100: number | null;
     xlk_xlp_2y_pct: number | null;
+    spy_tlt_2y_pct?: number | null;
+    eem_spy_2y_pct?: number | null;
   };
   series: CyclicalsPoint[];
 }
@@ -223,10 +333,12 @@ export interface CyclicalsModuleData extends BaseModule {
 export type AnyModuleData =
   | LiquidityModuleData
   | RealRatesModuleData
+  | EconomicGrowthModuleData
+  | InflationModuleData
+  | PriceOfRiskModuleData
   | TechExtensionModuleData
   | MarketBreadthModuleData
   | VolatilityModuleData
-  | PriceOfRiskModuleData
   | CyclicalsModuleData;
 
 export interface DashboardPayload {
@@ -247,6 +359,8 @@ export interface BacktestPoint {
   date: string;
   price: number | null;
   score: number | null;
+  macro_score?: number | null;
+  market_score?: number | null;
   tech_early_warning: boolean;
   signal: "red" | "green" | null;
   red_marker: number | null;

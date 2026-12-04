@@ -80,6 +80,11 @@ def format_alert_message(
     regime = summary["regime"]
     ew = summary["early_warning_tech"]
     score = summary["growth_macro_score"]
+    bofa_0_10 = summary.get("bofa_scale_0_10", round(score / 10.0, 1))
+    macro_sub = summary.get("macro_subscore")
+    market_sub = summary.get("market_subscore")
+    macro_w = summary.get("macro_weight_pct", 70)
+    market_w = summary.get("market_weight_pct", 30)
     as_of = payload["as_of_date"]
 
     color_dot = {
@@ -91,10 +96,15 @@ def format_alert_message(
     }.get(regime.get("color", "slate"), "⚪")
 
     lines = [
-        f"🧭 MacroCompass (Growth & Tech) · Cierre {as_of}",
+        f"🧭 MacroCompass V2 (Macro-First & BofA) · Cierre {as_of}",
         "",
-        f"{color_dot} Growth Macro Score: {score:.1f} / 100 — {regime['label']}",
+        f"{color_dot} MacroCompass Score: {score:.1f} / 100 ({bofa_0_10:.1f}/10 BofA) — {regime['label']}",
     ]
+
+    if macro_sub is not None and market_sub is not None:
+        lines.append(
+            f"🏛️ Macro Puro ({macro_w}%): {macro_sub:.1f}/100  |  📈 Mercado & BofA ({market_w}%): {market_sub:.1f}/100"
+        )
 
     if last_alert is not None:
         lines.append(
@@ -127,18 +137,29 @@ def format_alert_message(
     )
 
     if summary.get("credit_priority_buy"):
+        triggers = summary.get("credit_priority_triggers") or []
+        trig_str = ", ".join(triggers) if triggers else "HY > 500, BBB > 130, CCC > 1200 o STLFSI4 > 1.5"
         lines.append("")
-        lines.append("🟢 ALERTA PRIORITARIA DE CRÉDITO: HY > 500 bp o BBB > 130 bp.")
+        lines.append(f"🟢 ALERTA PRIORITARIA DE CRÉDITO: {trig_str}.")
 
-    # Top módulos ordenados por contribución al extremo actual
+    # Desglose agrupado por Macro Puro vs Mercado · BofA
     modules = [m for m in payload["modules"] if m.get("score") is not None]
-    modules_sorted = sorted(modules, key=lambda m: float(m["score"]), reverse=(score >= 50))
+    macro_mods = [m for m in modules if m.get("category", "macro") == "macro"]
+    market_mods = [m for m in modules if m.get("category") == "market"]
     lines.append("")
     lines.append("📊 Desglose de módulos (0 compra — 100 euforia):")
-    for m in modules_sorted:
-        lines.append(
-            f"  · M{m['number']} {m['title']}: {float(m['score']):.0f}/100 (peso {int(round(m['weight'] * 100))}%)"
-        )
+    if macro_mods:
+        lines.append(f"  🏛️ Macro Puro ({macro_w}%):")
+        for m in macro_mods:
+            lines.append(
+                f"    · M{m['number']} {m['title']}: {float(m['score']):.0f}/100 ({int(round(m['weight'] * 100))}%)"
+            )
+    if market_mods:
+        lines.append(f"  📈 Mercado & BofA ({market_w}%):")
+        for m in market_mods:
+            lines.append(
+                f"    · M{m['number']} {m['title']}: {float(m['score']):.0f}/100 ({int(round(m['weight'] * 100))}%)"
+            )
 
     dashboard_url = get_env_settings().get("dashboard_url")
     if dashboard_url:

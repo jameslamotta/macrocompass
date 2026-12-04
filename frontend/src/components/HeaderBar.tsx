@@ -31,12 +31,12 @@ export function HeaderBar({
               <h1 className="text-[19px] font-bold tracking-[-0.025em] text-[#111827]">
                 MacroCompass
               </h1>
-              <span className="text-xs font-medium tracking-wide text-[#2573C2]">
-                Edición Growth &amp; Tech
+              <span className="text-xs font-semibold tracking-wide text-[#2573C2]">
+                V2 · Macro-First &amp; BofA
               </span>
             </div>
             <p className="text-[12px] text-[#6B7280]">
-              Brújula macro para carteras Tech, Semis y Growth · &lt;25 Capitulación · ≥80 Euforia
+              70% Macroeconomía Pura · 30% Mercado &amp; Posicionamiento BofA · &lt;25 Capitulación · ≥80 Euforia
             </p>
           </div>
         </div>

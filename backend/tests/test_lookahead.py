@@ -1,4 +1,4 @@
-"""Pruebas estrictas de ausencia de look-ahead bias (causalidad e invarianza por truncado)."""
+"""Pruebas estrictas de ausencia de look-ahead bias (causalidad e invarianza por truncado V2)."""
 
 from __future__ import annotations
 
@@ -13,10 +13,10 @@ from tests.conftest import generate_synthetic_raw_data
 
 
 def test_publication_lags_prevent_future_leakage():
-    """WALCL semanal (+1 BDay) y SAHMREALTIME mensual (+35 días naturales) no se filtran antes de su publicación."""
-    calendar = pd.bdate_range("2024-01-02", "2024-05-31")
+    """Verifica retardos causales en series semanales, mensuales y trimestrales (WALCL, SAHM, CFNAI, PCE, SLOOS, ICSA, STLFSI4)."""
+    calendar = pd.bdate_range("2024-01-02", "2024-06-28")
 
-    # WALCL fechado miércoles 2024-02-07 -> disponible jueves 2024-02-08 (+1 día hábil)
+    # WALCL semanal (+1 día hábil)
     walcl = pd.Series(
         [7_000_000.0, 7_500_000.0],
         index=pd.to_datetime(["2024-01-31", "2024-02-07"]),
@@ -28,7 +28,7 @@ def test_publication_lags_prevent_future_leakage():
     assert aligned_walcl.loc[pd.Timestamp("2024-02-07")] == 7_000_000.0
     assert aligned_walcl.loc[pd.Timestamp("2024-02-08")] == 7_500_000.0
 
-    # SAHMREALTIME fechado 2024-03-01 (datos de marzo) -> disponible +35 días (2024-04-05)
+    # SAHMREALTIME mensual (+35 días naturales)
     sahm = pd.Series(
         [0.10, 0.60],
         index=pd.to_datetime(["2024-02-01", "2024-03-01"]),
@@ -37,18 +37,63 @@ def test_publication_lags_prevent_future_leakage():
     aligned_sahm = align_series_to_calendar(
         sahm, calendar, lag_spec={"unit": "calendar_days", "lag": 35}
     )
-    # Durante marzo y principios de abril todavía NO se puede conocer el 0.60 de marzo
-    assert aligned_sahm.loc[pd.Timestamp("2024-03-15")] == 0.10
     assert aligned_sahm.loc[pd.Timestamp("2024-04-04")] == 0.10
     assert aligned_sahm.loc[pd.Timestamp("2024-04-05")] == 0.60
 
+    # PCEPILFE mensual (+58 días naturales: 2024-03-01 -> 2024-04-28, primer hábil 2024-04-29)
+    pce = pd.Series(
+        [120.0, 125.0],
+        index=pd.to_datetime(["2024-02-01", "2024-03-01"]),
+        name="PCEPILFE",
+    )
+    aligned_pce = align_series_to_calendar(
+        pce, calendar, lag_spec={"unit": "calendar_days", "lag": 58}
+    )
+    assert aligned_pce.loc[pd.Timestamp("2024-04-26")] == 120.0
+    assert aligned_pce.loc[pd.Timestamp("2024-04-29")] == 125.0
+
+    # CFNAIMA3 mensual (+55 días naturales: 2024-03-01 -> 2024-04-25)
+    cfnai = pd.Series(
+        [0.10, -0.85],
+        index=pd.to_datetime(["2024-02-01", "2024-03-01"]),
+        name="CFNAIMA3",
+    )
+    aligned_cfnai = align_series_to_calendar(
+        cfnai, calendar, lag_spec={"unit": "calendar_days", "lag": 55}
+    )
+    assert aligned_cfnai.loc[pd.Timestamp("2024-04-24")] == 0.10
+    assert aligned_cfnai.loc[pd.Timestamp("2024-04-25")] == -0.85
+
+    # DRTSCILM trimestral (+35 días naturales: 2024-04-01 -> 2024-05-06)
+    sloos = pd.Series(
+        [5.0, 45.0],
+        index=pd.to_datetime(["2024-01-01", "2024-04-01"]),
+        name="DRTSCILM",
+    )
+    aligned_sloos = align_series_to_calendar(
+        sloos, calendar, lag_spec={"unit": "calendar_days", "lag": 35}
+    )
+    assert aligned_sloos.loc[pd.Timestamp("2024-05-03")] == 5.0
+    assert aligned_sloos.loc[pd.Timestamp("2024-05-06")] == 45.0
+
+    # ICSA semanal (+5 días naturales: sábado 2024-03-09 -> jueves 2024-03-14)
+    icsa = pd.Series(
+        [210_000.0, 340_000.0],
+        index=pd.to_datetime(["2024-03-02", "2024-03-09"]),
+        name="ICSA",
+    )
+    aligned_icsa = align_series_to_calendar(
+        icsa, calendar, lag_spec={"unit": "calendar_days", "lag": 5}
+    )
+    assert aligned_icsa.loc[pd.Timestamp("2024-03-13")] == 210_000.0
+    assert aligned_icsa.loc[pd.Timestamp("2024-03-14")] == 340_000.0
+
 
 def test_strict_no_lookahead_prefix_invariance():
-    """Truncar todas las series en T_cut e inyectar shocks futuros NO altera ningún cálculo <= T_cut."""
+    """Truncar todas las 59 series en T_cut e inyectar shocks futuros NO altera ningún módulo ni sub-score <= T_cut."""
     cfg = load_weights_config()
     market_full, fred_full = generate_synthetic_raw_data(n_days=1300, seed=123, late_xlc=True)
 
-    # Elegir fecha de corte intermedia con suficiente historia previa (> 700 días)
     all_dates = market_full["SPY"].index
     cutoff_date = all_dates[900]
 
@@ -86,6 +131,11 @@ def test_strict_no_lookahead_prefix_invariance():
     numeric_cols = [
         c for c in scored_trunc.columns if pd.api.types.is_numeric_dtype(scored_trunc[c])
     ]
+    assert "macro_subscore" in numeric_cols
+    assert "market_subscore" in numeric_cols
+    assert "score_economic_growth" in numeric_cols
+    assert "score_inflation" in numeric_cols
+
     for col in numeric_cols:
         a = scored_trunc[col].to_numpy(dtype=float)
         b = scored_full_prefix[col].to_numpy(dtype=float)

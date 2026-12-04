@@ -1,4 +1,4 @@
-"""Fixtures sintéticas reproducibles para pruebas unitarias y anti-look-ahead."""
+"""Fixtures sintéticas reproducibles para pruebas unitarias y anti-look-ahead (V2)."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ def generate_synthetic_raw_data(
     late_xlc: bool = True,
     late_credit_csv: bool = False,
 ) -> tuple[dict[str, pd.Series], dict[str, pd.Series]]:
-    """Genera series sintéticas realistas de mercado (diarias) y FRED (diarias/semanales/mensuales)."""
+    """Genera series sintéticas realistas de mercado (36 tickers) y FRED (23 series)."""
     rng = np.random.default_rng(seed)
     dates = pd.bdate_range("2019-01-02", periods=n_days)
 
@@ -30,6 +30,9 @@ def generate_synthetic_raw_data(
             vals = np.clip(18.0 + np.cumsum(rng.normal(0.0, 0.35, size=n_days)), 10.0, 45.0)
         elif ticker == "^VIX3M":
             vals = np.clip(20.0 + np.cumsum(rng.normal(0.0, 0.22, size=n_days)), 13.0, 40.0)
+        elif ticker in ("IEF", "TLT", "LQD", "HYG", "EMB"):
+            bond_ret = rng.normal(0.0001, 0.005, size=n_days)
+            vals = 100.0 * np.exp(np.cumsum(bond_ret))
         else:
             idio = rng.normal(0.0001 * ((idx % 5) - 2), 0.006, size=n_days)
             vals = 100.0 * np.exp(np.cumsum(base_ret + idio))
@@ -38,13 +41,15 @@ def generate_synthetic_raw_data(
             s = s.iloc[450:]  # Simular nacimiento tardío de XLC
         market[ticker] = s
 
-    # Series FRED con sus frecuencias reales
+    # Series FRED con sus frecuencias reales (diaria, semanal, mensual y trimestral)
     wed_dates = pd.date_range(dates[0], dates[-1], freq="W-WED")
     fri_dates = pd.date_range(dates[0], dates[-1], freq="W-FRI")
+    sat_dates = pd.date_range(dates[0], dates[-1], freq="W-SAT")
     month_dates = pd.date_range(dates[0], dates[-1], freq="MS")
+    quarter_dates = pd.date_range(dates[0], dates[-1], freq="QS")
 
     fred: dict[str, pd.Series] = {
-        # WALCL y WTREGEN en Millones USD (como en FRED real)
+        # M1: Liquidez y NFCI
         "WALCL": pd.Series(
             7_000_000.0 + np.cumsum(rng.normal(2_000.0, 25_000.0, size=len(wed_dates))),
             index=wed_dates,
@@ -55,37 +60,90 @@ def generate_synthetic_raw_data(
             index=wed_dates,
             name="WTREGEN",
         ),
-        # RRPONTSYD en Miles de Millones USD (diaria)
         "RRPONTSYD": pd.Series(
             np.clip(500.0 + np.cumsum(rng.normal(0.0, 12.0, size=n_days)), 0.0, 2_500.0),
             index=dates,
             name="RRPONTSYD",
         ),
-        # NFCI semanal (viernes)
         "NFCI": pd.Series(
             np.clip(-0.35 + np.cumsum(rng.normal(0.0, 0.04, size=len(fri_dates))), -0.9, 1.5),
             index=fri_dates,
             name="NFCI",
         ),
-        # DFII10 diaria (%)
+        # M2: Política monetaria y tipos reales
         "DFII10": pd.Series(
             np.clip(1.4 + np.cumsum(rng.normal(0.0, 0.03, size=n_days)), -1.0, 3.0),
             index=dates,
             name="DFII10",
         ),
-        # T10Y2Y diaria (%)
         "T10Y2Y": pd.Series(
             np.clip(0.3 + np.cumsum(rng.normal(0.0, 0.02, size=n_days)), -1.1, 1.8),
             index=dates,
             name="T10Y2Y",
         ),
-        # SAHMREALTIME mensual (día 1 de cada mes)
+        "EFFR": pd.Series(
+            np.clip(3.5 + np.cumsum(rng.normal(0.0, 0.015, size=n_days)), 0.05, 5.5),
+            index=dates,
+            name="EFFR",
+        ),
+        "DGS2": pd.Series(
+            np.clip(3.7 + np.cumsum(rng.normal(0.0, 0.025, size=n_days)), 0.10, 5.5),
+            index=dates,
+            name="DGS2",
+        ),
+        # M3: Crecimiento económico, actividad y empleo
         "SAHMREALTIME": pd.Series(
             np.clip(0.10 + rng.normal(0.0, 0.08, size=len(month_dates)), -0.1, 0.45),
             index=month_dates,
             name="SAHMREALTIME",
         ),
-        # Credit spreads en porcentaje (ej. 3.60 -> 360 bp)
+        "CFNAIMA3": pd.Series(
+            np.clip(0.05 + rng.normal(0.0, 0.25, size=len(month_dates)), -1.8, 1.2),
+            index=month_dates,
+            name="CFNAIMA3",
+        ),
+        "INDPRO": pd.Series(
+            100.0 * np.exp(np.cumsum(rng.normal(0.0015, 0.005, size=len(month_dates)))),
+            index=month_dates,
+            name="INDPRO",
+        ),
+        "ICSA": pd.Series(
+            np.clip(220_000.0 + np.cumsum(rng.normal(0.0, 4_000.0, size=len(sat_dates))), 170_000.0, 420_000.0),
+            index=sat_dates,
+            name="ICSA",
+        ),
+        "PERMIT": pd.Series(
+            np.clip(1450.0 + np.cumsum(rng.normal(0.0, 22.0, size=len(month_dates))), 900.0, 2000.0),
+            index=month_dates,
+            name="PERMIT",
+        ),
+        # M4: Inflación y expectativas
+        "PCEPILFE": pd.Series(
+            110.0 * np.exp(np.cumsum(rng.normal(0.0021, 0.0007, size=len(month_dates)))),
+            index=month_dates,
+            name="PCEPILFE",
+        ),
+        "CPILFESL": pd.Series(
+            270.0 * np.exp(np.cumsum(rng.normal(0.0023, 0.0009, size=len(month_dates)))),
+            index=month_dates,
+            name="CPILFESL",
+        ),
+        "T5YIE": pd.Series(
+            np.clip(2.20 + np.cumsum(rng.normal(0.0, 0.018, size=n_days)), 1.0, 3.5),
+            index=dates,
+            name="T5YIE",
+        ),
+        "T10YIE": pd.Series(
+            np.clip(2.25 + np.cumsum(rng.normal(0.0, 0.015, size=n_days)), 1.1, 3.2),
+            index=dates,
+            name="T10YIE",
+        ),
+        "T5YIFR": pd.Series(
+            np.clip(2.30 + np.cumsum(rng.normal(0.0, 0.012, size=n_days)), 1.3, 3.0),
+            index=dates,
+            name="T5YIFR",
+        ),
+        # M5: Estrés crediticio y financiero
         "BAMLH0A0HYM2": pd.Series(
             np.clip(3.7 + np.cumsum(rng.normal(0.0, 0.05, size=n_days)), 2.5, 8.0),
             index=dates,
@@ -96,11 +154,27 @@ def generate_synthetic_raw_data(
             index=dates,
             name="BAMLC0A4CBBB",
         ),
+        "BAMLH0A3HYC": pd.Series(
+            np.clip(9.2 + np.cumsum(rng.normal(0.0, 0.09, size=n_days)), 6.5, 16.0),
+            index=dates,
+            name="BAMLH0A3HYC",
+        ),
+        "STLFSI4": pd.Series(
+            np.clip(-0.30 + np.cumsum(rng.normal(0.0, 0.06, size=len(fri_dates))), -1.0, 2.5),
+            index=fri_dates,
+            name="STLFSI4",
+        ),
+        "DRTSCILM": pd.Series(
+            np.clip(8.0 + np.cumsum(rng.normal(0.0, 5.0, size=len(quarter_dates))), -30.0, 65.0),
+            index=quarter_dates,
+            name="DRTSCILM",
+        ),
     }
 
     if late_credit_csv:
         fred["BAMLH0A0HYM2"] = fred["BAMLH0A0HYM2"].iloc[750:]
         fred["BAMLC0A4CBBB"] = fred["BAMLC0A4CBBB"].iloc[750:]
+        fred["BAMLH0A3HYC"] = fred["BAMLH0A3HYC"].iloc[750:]
 
     assert set(fred.keys()) == set(FRED_SERIES)
     return market, fred

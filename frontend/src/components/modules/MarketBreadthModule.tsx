@@ -30,6 +30,9 @@ export function MarketBreadthModule({ data }: { data: MarketBreadthModuleData })
       subtitle={data.subtitle}
       weight={data.weight}
       score={data.score}
+      category={data.category}
+      categoryLabel={data.category_label}
+      pillar3p={data.pillar_3p}
       interpretation={data.interpretation}
       badge={
         bearish_divergence ? (
@@ -56,7 +59,7 @@ export function MarketBreadthModule({ data }: { data: MarketBreadthModuleData })
         <div>
           <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6B7280]">
             <span>
-              La acción media frente al índice (inicio = 100) · cayendo = pocos grandes nombres sostienen el mercado · RSP/SPY 3M{" "}
+              La acción media frente al índice (inicio = 100) · RSP/SPY 3M{" "}
               <strong className="font-semibold text-[#111827] tabular-nums">
                 {formatSigned(kpis.rsp_spy_roc_3m_pct, "%", 1)}
               </strong>{" "}
@@ -78,7 +81,7 @@ export function MarketBreadthModule({ data }: { data: MarketBreadthModuleData })
             </span>
           </div>
 
-          <div className="h-[225px] w-full cursor-crosshair">
+          <div className="h-[220px] w-full cursor-crosshair">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
                 data={zoom.visibleData}
@@ -160,17 +163,35 @@ export function MarketBreadthModule({ data }: { data: MarketBreadthModuleData })
           </div>
         </div>
 
-        {/* Gráfico inferior (mismo eje): % de los 11 ETFs sectoriales > SMA 200 con bandas 25 / 75 */}
+        {/* Gráfico inferior: % 11 sectores US + % 12 mercados globales BofA sobre SMA 200 */}
         <div>
-          <div className="mb-1 flex items-center justify-between text-[12px] text-[#6B7280]">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6B7280]">
             <span>
-              Porcentaje de los 11 ETFs sectoriales sobre su media de 200 sesiones (%) · banda verde (&lt;25%) = lavado · hoy{" "}
+              Amplitud sobre SMA 200 (%) · US:{" "}
               <strong className="font-semibold text-[#111827] tabular-nums">
                 {kpis.pct_sectors_above_sma200 !== null
                   ? `${kpis.pct_sectors_above_sma200.toFixed(0)}%`
                   : "N/D"}
               </strong>{" "}
               ({kpis.sectors_above}/{kpis.sectors_total})
+              {kpis.pct_global_above_sma200 !== null && kpis.pct_global_above_sma200 !== undefined && (
+                <>
+                  {" "}
+                  · Global BofA:{" "}
+                  <strong className="font-semibold text-[#0F766E] tabular-nums">
+                    {kpis.pct_global_above_sma200.toFixed(0)}%
+                  </strong>{" "}
+                  ({kpis.global_above ?? 0}/{kpis.global_total ?? 12} países/regiones)
+                </>
+              )}
+            </span>
+            <span className="flex items-center gap-3 text-[11px]">
+              <span className="inline-flex items-center gap-1">
+                <span className="h-0.5 w-3 bg-[#2573C2]" /> US (11 sectores)
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-0.5 w-3 bg-[#0F766E]" /> Global BofA (12 mercados)
+              </span>
             </span>
           </div>
 
@@ -209,16 +230,24 @@ export function MarketBreadthModule({ data }: { data: MarketBreadthModuleData })
                 />
                 <Tooltip
                   labelFormatter={(l) => formatDateES(String(l))}
-                  formatter={(value) => [
+                  formatter={(value, name) => [
                     `${Number(value).toFixed(0)}%`,
-                    "Sectores > SMA 200",
+                    name === "pct_sectors" ? "US Sectores > SMA 200" : "Global BofA (12 ETFs) > SMA 200",
                   ]}
                 />
                 <Line
                   type="monotone"
                   dataKey="pct_sectors"
                   stroke="#2573C2"
-                  strokeWidth={1.6}
+                  strokeWidth={1.65}
+                  dot={false}
+                  isAnimationActive={false}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="pct_global"
+                  stroke="#0F766E"
+                  strokeWidth={1.5}
                   dot={false}
                   isAnimationActive={false}
                 />

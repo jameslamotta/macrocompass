@@ -32,6 +32,9 @@ export function VolatilityModule({ data }: { data: VolatilityModuleData }) {
       subtitle={data.subtitle}
       weight={data.weight}
       score={data.score}
+      category={data.category}
+      categoryLabel={data.category_label}
+      pillar3p={data.pillar_3p}
       interpretation={data.interpretation}
       badge={
         isComplacent ? (

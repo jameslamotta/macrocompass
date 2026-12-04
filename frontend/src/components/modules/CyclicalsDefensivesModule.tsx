@@ -16,6 +16,13 @@ import { ChartZoomToolbar, useChartZoom } from "@/components/useChartZoom";
 import { formatDateES } from "@/lib/api";
 import type { CyclicalsModuleData } from "@/lib/types";
 
+function pctTone(v: number | null | undefined): string {
+  if (v === null || v === undefined) return "text-[#111827]";
+  if (v >= 80) return "text-[#B91C1C]";
+  if (v <= 25) return "text-[#15803D]";
+  return "text-[#111827]";
+}
+
 export function CyclicalsDefensivesModule({
   data,
 }: {
@@ -24,7 +31,6 @@ export function CyclicalsDefensivesModule({
   const { kpis, series } = data;
   const zoom = useChartZoom(series, ["6M", "1A", "2A", "5A", "10A", "Todo"], "Todo");
   const lastPoint = zoom.visibleData[zoom.visibleData.length - 1];
-  const xlkPct = kpis.xlk_xlp_2y_pct;
 
   return (
     <ChartCard
@@ -34,20 +40,52 @@ export function CyclicalsDefensivesModule({
       subtitle={data.subtitle}
       weight={data.weight}
       score={data.score}
+      category={data.category}
+      categoryLabel={data.category_label}
+      pillar3p={data.pillar_3p}
       interpretation={data.interpretation}
-      badge={
-        <span
-          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${
-            (xlkPct ?? 50) >= 80
-              ? "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]"
-              : (xlkPct ?? 50) <= 25
-              ? "border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D]"
-              : "border-[#E5E7EB] bg-[#F5F6F8] text-[#374151]"
-          }`}
-        >
-          XLK / XLP (Tech vs Consumo Básico) · Percentil 2A:{" "}
-          <strong>{xlkPct !== null ? `${xlkPct.toFixed(0)}%` : "N/D"}</strong>
-        </span>
+      kpis={
+        <div className="flex flex-wrap items-baseline gap-x-7 gap-y-2 rounded-xl bg-[#F5F6F8] px-4 py-3">
+          <div>
+            <div className="text-[11px] font-medium text-[#6B7280]">
+              Cíclicos / Defensivos (MA5)
+            </div>
+            <div className={`text-[24px] leading-tight font-bold tabular-nums ${pctTone(kpis.ma5_0_100)}`}>
+              {kpis.ma5_0_100 !== null ? `${kpis.ma5_0_100.toFixed(0)} / 100` : "N/D"}
+            </div>
+          </div>
+
+          <div>
+            <div className="text-[11px] font-medium text-[#6B7280]">
+              BofA Equity vs. Bonos (SPY/TLT · P2A)
+            </div>
+            <div className={`text-[20px] leading-tight font-bold tabular-nums ${pctTone(kpis.spy_tlt_2y_pct)}`}>
+              {kpis.spy_tlt_2y_pct !== null && kpis.spy_tlt_2y_pct !== undefined
+                ? `${kpis.spy_tlt_2y_pct.toFixed(0)}%`
+                : "N/D"}
+            </div>
+          </div>
+
+          <div>
+            <div className="text-[11px] font-medium text-[#6B7280]">
+              BofA Flujos EM (EEM/SPY · P2A)
+            </div>
+            <div className={`text-[20px] leading-tight font-bold tabular-nums ${pctTone(kpis.eem_spy_2y_pct)}`}>
+              {kpis.eem_spy_2y_pct !== null && kpis.eem_spy_2y_pct !== undefined
+                ? `${kpis.eem_spy_2y_pct.toFixed(0)}%`
+                : "N/D"}
+            </div>
+          </div>
+
+          <div>
+            <div className="text-[11px] font-medium text-[#6B7280]">
+              Tech vs. Consumo Básico (XLK/XLP · P2A)
+            </div>
+            <div className={`text-[20px] leading-tight font-bold tabular-nums ${pctTone(kpis.xlk_xlp_2y_pct)}`}>
+              {kpis.xlk_xlp_2y_pct !== null ? `${kpis.xlk_xlp_2y_pct.toFixed(0)}%` : "N/D"}
+            </div>
+          </div>
+        </div>
       }
     >
       <ChartZoomToolbar
@@ -99,6 +137,8 @@ export function CyclicalsDefensivesModule({
               labelFormatter={(l) => formatDateES(String(l))}
               formatter={(value, name) => {
                 if (name === "ma5") return [`${Number(value).toFixed(0)} / 100`, "Cíclicos / Defensivos (MA5)"];
+                if (name === "spy_tlt_pct") return [`${Number(value).toFixed(0)}%`, "SPY / TLT (P2A)"];
+                if (name === "eem_spy_pct") return [`${Number(value).toFixed(0)}%`, "EEM / SPY (P2A)"];
                 return [`${Number(value).toFixed(0)}%`, "XLK / XLP (P2A)"];
               }}
             />
@@ -106,7 +146,7 @@ export function CyclicalsDefensivesModule({
               type="monotone"
               dataKey="ma5"
               stroke="#2573C2"
-              strokeWidth={1.6}
+              strokeWidth={1.65}
               dot={false}
               isAnimationActive={false}
             />

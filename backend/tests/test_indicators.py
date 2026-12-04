@@ -1,4 +1,4 @@
-"""Pruebas de cálculos de los 7 módulos, escalas de unidades y manejo robusto de NaN."""
+"""Pruebas de cálculos de los 9 módulos V2, escalas de unidades y manejo robusto de NaN."""
 
 from __future__ import annotations
 
@@ -6,14 +6,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from app.config import SECTOR_ETFS
+from app.config import GLOBAL_BREADTH_ETFS, SECTOR_ETFS
+from app.data_fetcher import align_all_to_trading_calendar
 from app.indicators import (
     compute_all_indicators,
     compute_equal_weight_index,
     rolling_minmax_0_100,
 )
 from tests.conftest import generate_synthetic_raw_data
-from app.data_fetcher import align_all_to_trading_calendar
 
 
 def test_net_liquidity_unit_unification():
@@ -35,36 +35,45 @@ def test_net_liquidity_unit_unification():
 
 
 def test_credit_spread_bp_conversion_and_priority_buy():
-    """BAMLH0A0HYM2 y BAMLC0A4CBBB se convierten de % a pb (x100) y disparan alerta prioritaria."""
-    idx = pd.bdate_range("2024-01-02", periods=4)
+    """HY, BBB, CCC (x100 pb) y STLFSI4 disparan alerta prioritaria de estrés crediticio."""
+    idx = pd.bdate_range("2024-01-02", periods=6)
     df = pd.DataFrame(
         {
-            "BAMLH0A0HYM2": [3.50, 5.25, 4.10, 4.10],  # 350, 525 (>500), 410, 410 bp
-            "BAMLC0A4CBBB": [1.05, 1.20, 1.35, 1.10],  # 105, 120, 135 (>130), 110 bp
-            "QQQ": [400.0] * 4,
-            "SMH": [200.0] * 4,
-            "SPY": [500.0] * 4,
+            "BAMLH0A0HYM2": [3.50, 5.25, 4.10, 4.10, 3.60, 3.50],  # >500 bp en pos 1
+            "BAMLC0A4CBBB": [1.05, 1.20, 1.35, 1.10, 1.10, 1.05],  # >130 bp en pos 2
+            "BAMLH0A3HYC":  [9.00, 9.50, 9.50, 12.80, 9.20, 9.00], # >1200 bp en pos 3
+            "STLFSI4":      [-0.2, 0.1, 0.2, 0.3, 1.75, -0.1],     # >1.5 en pos 4
+            "QQQ": [400.0] * 6,
+            "SMH": [200.0] * 6,
+            "SPY": [500.0] * 6,
         },
         index=idx,
     )
     ind = compute_all_indicators(df)
-    assert np.allclose(ind["hy_oas_bp"], [350.0, 525.0, 410.0, 410.0])
-    assert np.allclose(ind["bbb_oas_bp"], [105.0, 120.0, 135.0, 110.0])
-    assert list(ind["credit_priority_buy"]) == [False, True, True, False]
+    assert np.allclose(ind["hy_oas_bp"], [350.0, 525.0, 410.0, 410.0, 360.0, 350.0])
+    assert np.allclose(ind["bbb_oas_bp"], [105.0, 120.0, 135.0, 110.0, 110.0, 105.0])
+    assert np.allclose(ind["ccc_oas_bp"], [900.0, 950.0, 950.0, 1280.0, 920.0, 900.0])
+    assert list(ind["credit_priority_buy"]) == [False, True, True, True, True, False]
 
 
-def test_real_rates_cycle_labels_and_bp_deltas():
-    """DFII10 calcula deltas en pb a 1M/3M y asigna etiquetas Expansión / Presión de Tipos / Alerta Recesión."""
+def test_real_rates_policy_spread_and_cycle_labels():
+    """DFII10 calcula deltas en pb, DGS2-EFFR detecta sesgo Fed y asigna etiquetas de ciclo."""
     idx = pd.bdate_range("2024-01-02", periods=80)
     dfii10 = np.full(80, 1.50)
     dfii10[70:] = 1.95  # +45 bp vs 21d y 63d -> Presión de Tipos
     sahm = np.full(80, 0.10)
     sahm[75:] = 0.55    # >= 0.50 -> Alerta Recesión tiene precedencia
+    effr = np.full(80, 4.00)
+    dgs2 = np.full(80, 4.00)
+    dgs2[60:70] = 4.65  # +65 bp -> Restrictivo (Hawkish)
+    dgs2[70:] = 3.35    # -65 bp -> Pivote / Recortes (Dovish)
 
     df = pd.DataFrame(
         {
             "DFII10": dfii10,
             "T10Y2Y": np.full(80, 0.25),
+            "EFFR": effr,
+            "DGS2": dgs2,
             "SAHMREALTIME": sahm,
             "QQQ": np.full(80, 450.0),
             "SMH": np.full(80, 220.0),
@@ -75,25 +84,67 @@ def test_real_rates_cycle_labels_and_bp_deltas():
     ind = compute_all_indicators(df)
     assert pytest.approx(ind["dfii10_chg_1m_bp"].iloc[72], abs=1e-6) == 45.0
     assert pytest.approx(ind["dfii10_chg_3m_bp"].iloc[72], abs=1e-6) == 45.0
+    assert pytest.approx(ind["policy_spread_bp"].iloc[65], abs=1e-6) == 65.0
+    assert ind["policy_stance_label"].iloc[65] == "Restrictivo (Hawkish)"
+    assert ind["policy_stance_label"].iloc[72] == "Pivote / Recortes (Dovish)"
     assert ind["cycle_label"].iloc[65] == "Expansión"
     assert ind["cycle_label"].iloc[72] == "Presión de Tipos"
     assert ind["cycle_label"].iloc[77] == "Alerta Recesión"
 
 
-def test_nan_handling_late_xlc_and_flat_minmax():
-    """Sectores con inicio tardío (XLC) y series constantes no generan NaNs indebidos ni divisiones por cero."""
+def test_growth_and_inflation_yoy_and_annualized_rates():
+    """M3 (INDPRO YoY, ICSA 4W MA en miles) y M4 (Core PCE YoY y 3M anualizada) calculan exacto."""
+    n = 300
+    idx = pd.bdate_range("2023-01-02", periods=n)
+    # 2% anual compuesto exacto en 252 sesiones para PCEPILFE
+    t = np.arange(n, dtype=float)
+    pce = 100.0 * (1.03 ** (t / 252.0))
+    indpro = 100.0 * (1.04 ** (t / 252.0))
+    icsa = np.full(n, 210_000.0)
+    icsa[-20:] = 252_000.0  # +20% sobre mínimo 52S (210k)
+
+    df = pd.DataFrame(
+        {
+            "CFNAIMA3": np.full(n, 0.25),
+            "INDPRO": indpro,
+            "PERMIT": np.full(n, 1400.0),
+            "ICSA": icsa,
+            "PCEPILFE": pce,
+            "CPILFESL": pce * 2.5,
+            "T5YIE": np.full(n, 2.30),
+            "T10YIE": np.full(n, 2.35),
+            "T5YIFR": np.full(n, 2.40),
+            "QQQ": np.full(n, 450.0),
+            "SMH": np.full(n, 220.0),
+            "SPY": np.full(n, 520.0),
+        },
+        index=idx,
+    )
+    ind = compute_all_indicators(df)
+    assert ind["core_pce_yoy_pct"].iloc[-1] == pytest.approx(3.0, abs=1e-4)
+    assert ind["core_pce_3m_ann_pct"].iloc[-1] == pytest.approx(3.0, abs=1e-4)
+    assert ind["indpro_yoy_pct"].iloc[-1] == pytest.approx(4.0, abs=1e-4)
+    assert ind["icsa_4w_ma"].iloc[-1] == pytest.approx(252.0, abs=1e-4)
+    assert ind["icsa_vs_52w_min_pct"].iloc[-1] == pytest.approx(20.0, abs=1e-4)
+
+
+def test_nan_handling_late_xlc_global_breadth_and_flat_minmax():
+    """Sectores con inicio tardío, amplitud global (12 ETFs), SPY/TLT y series planas operan sin errores."""
     market, fred = generate_synthetic_raw_data(n_days=900, seed=7, late_xlc=True)
     df = align_all_to_trading_calendar(market, fred)
     ind = compute_all_indicators(df)
 
-    # En día 250 (después del calentamiento SMA200, antes de que exista XLC en día 450):
-    # deben contarse 10 sectores válidos, nunca NaN
+    # En día 250 (antes de XLC): 10 sectores US válidos y los 12 mercados globales válidos
     assert ind["sectors_valid_count"].iloc[250] == len(SECTOR_ETFS) - 1
     assert pd.notna(ind["pct_sectors_above_sma200"].iloc[250])
+    assert ind["global_valid_count"].iloc[250] == len(GLOBAL_BREADTH_ETFS)
+    assert 0.0 <= ind["pct_global_above_sma200"].iloc[250] <= 100.0
 
-    # En día 700 (XLC ya tiene SMA200 válida): los 11 sectores participan
+    # En día 700: todos los sectores US y ratios BofA Positioning (SPY/TLT, EEM/SPY) válidos
     assert ind["sectors_valid_count"].iloc[700] == len(SECTOR_ETFS)
-    assert 0.0 <= ind["pct_sectors_above_sma200"].iloc[700] <= 100.0
+    assert 0.0 <= ind["spy_tlt_2y_pct"].iloc[700] <= 100.0
+    assert 0.0 <= ind["eem_spy_2y_pct"].iloc[700] <= 100.0
+    assert 0.0 <= ind["hyg_ief_2y_minmax"].iloc[700] <= 100.0
 
     # Ventana plana en rolling_minmax_0_100 debe devolver 50.0 (nunca NaN/inf)
     flat = pd.Series([10.0] * 200, index=pd.bdate_range("2024-01-02", periods=200))

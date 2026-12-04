@@ -18,10 +18,8 @@ import type { CreditSpreadCard, PriceOfRiskModuleData } from "@/lib/types";
 
 function SpreadMiniCard({
   card,
-  windowLabel,
 }: {
   card: CreditSpreadCard;
-  windowLabel: string;
 }) {
   const zoom = useChartZoom(card.series, ["3M", "6M", "1A", "Todo"], "Todo");
   const statusLevel = card.status.level;
@@ -44,33 +42,28 @@ function SpreadMiniCard({
       : "text-[#15803D]";
 
   return (
-    <div className="rounded-xl bg-[#F4F5F7] p-5">
-      {/* Cabecera de tarjeta con punto de estado (estilo The Price of Risk) */}
+    <div className="rounded-xl bg-[#F4F5F7] p-4">
       <div className="flex items-center gap-2">
         <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${dotColor}`} />
-        <h3 className="text-[13.5px] font-bold text-[#111827]">{card.label}</h3>
+        <h3 className="truncate text-[13px] font-bold text-[#111827]">{card.label}</h3>
       </div>
 
-      {/* KPI principal en negrita grande + deltas y percentil en línea */}
-      <div className="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="text-[30px] leading-none font-extrabold tracking-tight text-[#111827] tabular-nums">
+      <div className="mt-2 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+        <span className="text-[26px] leading-none font-extrabold tracking-tight text-[#111827] tabular-nums">
           {card.value_bp !== null ? `${card.value_bp.toFixed(0)} bp` : "N/D"}
         </span>
-        <span className="text-[11.5px] text-[#6B7280] tabular-nums">
-          {formatSigned(card.chg_1m_bp, " bp", 0)} en 1M ·{" "}
-          {formatSigned(card.chg_3m_bp, " bp", 0)} en 3M · percentil{" "}
-          {card.percentile !== null ? `${card.percentile.toFixed(0)}%` : "N/D"} (
-          {windowLabel})
+        <span className="text-[11px] text-[#6B7280] tabular-nums">
+          {formatSigned(card.chg_1m_bp, " bp", 0)} 1M ·{" "}
+          {formatSigned(card.chg_3m_bp, " bp", 0)} 3M · P
+          {card.percentile !== null ? `${card.percentile.toFixed(0)}%` : "N/D"}
         </span>
       </div>
 
-      {/* Etiqueta de estado directa */}
-      <div className={`mt-1.5 text-[12.5px] font-bold ${statusTextColor}`}>
+      <div className={`mt-1 text-[12px] font-bold ${statusTextColor}`}>
         {card.status.text}
       </div>
 
-      {/* Controles compactos de zoom + micro-leyenda */}
-      <div className="mt-3">
+      <div className="mt-2.5">
         <ChartZoomToolbar
           presets={zoom.presets}
           activePreset={zoom.activePreset}
@@ -84,16 +77,14 @@ function SpreadMiniCard({
         />
       </div>
 
-      <div className="flex items-center justify-between text-[10.5px] text-[#8B929E]">
-        <span>
-          sparkline · línea gris = mediana ({card.median_bp?.toFixed(0) ?? "—"} bp)
-        </span>
+      <div className="flex items-center justify-between text-[10px] text-[#8B929E]">
+        <span>mediana: {card.median_bp?.toFixed(0) ?? "—"} bp</span>
         <span className="text-[#15803D]">
-          compra prioritaria &gt; {card.buy_threshold_bp.toFixed(0)} bp
+          alerta &gt; {card.buy_threshold_bp.toFixed(0)} bp
         </span>
       </div>
 
-      <div className="mt-1 h-[115px] w-full cursor-crosshair select-none">
+      <div className="mt-1 h-[105px] w-full cursor-crosshair select-none">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart
             data={zoom.visibleData}
@@ -154,6 +145,10 @@ function SpreadMiniCard({
 }
 
 export function PriceOfRiskModule({ data }: { data: PriceOfRiskModuleData }) {
+  const stressSeries = data.stress_series ?? [];
+  const stressZoom = useChartZoom(stressSeries, ["3M", "6M", "1A", "2A", "Todo"], "Todo");
+  const kpis = data.kpis;
+
   return (
     <ChartCard
       id={data.id}
@@ -162,23 +157,246 @@ export function PriceOfRiskModule({ data }: { data: PriceOfRiskModuleData }) {
       subtitle={data.subtitle}
       weight={data.weight}
       score={data.score}
+      category={data.category}
+      categoryLabel={data.category_label}
+      pillar3p={data.pillar_3p}
       interpretation={data.interpretation}
       badge={
         data.priority_buy_alert ? (
           <span className="rounded-full border border-[#BBF7D0] bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-bold text-[#15803D]">
-            🟢 Alerta Prioritaria de Compra
-          </span>
-        ) : data.is_limited_csv_window ? (
-          <span className="rounded-full bg-[#F3F4F6] px-2.5 py-0.5 text-[11px] font-medium text-[#6B7280]">
-            Ventana FRED: {data.window_label}
+            🟢 Alerta Prioritaria de Estrés Crediticio
           </span>
         ) : undefined
       }
     >
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <SpreadMiniCard card={data.hy} windowLabel={data.window_label} />
-        <SpreadMiniCard card={data.bbb} windowLabel={data.window_label} />
+      {/* Fila 1: 3 tarjetas OAS (HY, BBB y CCC Distressed) */}
+      <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
+        <SpreadMiniCard card={data.hy} />
+        <SpreadMiniCard card={data.bbb} />
+        {data.ccc && <SpreadMiniCard card={data.ccc} />}
       </div>
+
+      {/* Fila 2: Estrés Financiero St. Louis Fed (STLFSI4) + SLOOS Bancos + BofA Credit Technicals */}
+      {stressSeries.length > 0 && (
+        <div className="mt-5 rounded-xl border border-[#EAECF0] bg-[#FAFBFD] p-4">
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+            <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-xs">
+              <span className="font-bold text-[#111827]">
+                Estrés Sistémico &amp; BofA Credit Technicals (5 años)
+              </span>
+              {kpis && (
+                <>
+                  <span className="text-[#4B5563] tabular-nums">
+                    STLFSI4:{" "}
+                    <strong className="text-[#111827]">
+                      {formatSigned(kpis.stlfsi4, "", 2)}
+                    </strong>
+                  </span>
+                  <span className="text-[#4B5563] tabular-nums">
+                    SLOOS Bancos C&amp;I:{" "}
+                    <strong className="text-[#111827]">
+                      {formatSigned(kpis.sloos_ci, "%", 1)}
+                    </strong>
+                  </span>
+                  <span className="text-[#4B5563] tabular-nums">
+                    HYG/IEF:{" "}
+                    <strong className="text-[#111827]">
+                      {kpis.hyg_ief_2y_minmax !== null ? `${kpis.hyg_ief_2y_minmax.toFixed(0)}/100` : "N/D"}
+                    </strong>
+                  </span>
+                  <span className="text-[#4B5563] tabular-nums">
+                    EMB/IEF:{" "}
+                    <strong className="text-[#111827]">
+                      {kpis.emb_ief_2y_minmax !== null ? `${kpis.emb_ief_2y_minmax.toFixed(0)}/100` : "N/D"}
+                    </strong>
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+
+          <ChartZoomToolbar
+            presets={stressZoom.presets}
+            activePreset={stressZoom.activePreset}
+            isZoomed={stressZoom.isZoomed}
+            rangeLabel={stressZoom.rangeLabel}
+            onSelectPreset={stressZoom.selectPreset}
+            onZoomIn={stressZoom.zoomIn}
+            onZoomOut={stressZoom.zoomOut}
+            onReset={stressZoom.resetZoom}
+            compact
+          />
+
+          <div className="grid grid-cols-1 gap-4 select-none lg:grid-cols-2">
+            {/* Izquierda: STLFSI4 + SLOOS C&I */}
+            <div>
+              <div className="mb-1 flex items-center justify-between text-[11px] text-[#6B7280]">
+                <span>St. Louis Fed Stress (STLFSI4) y SLOOS C&amp;I (% bancos · eje der.)</span>
+                <span className="flex items-center gap-2.5">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-0.5 w-3 bg-[#2573C2]" /> STLFSI4
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-0.5 w-3 bg-[#D97706]" /> SLOOS %
+                  </span>
+                </span>
+              </div>
+              <div className="h-[185px] w-full cursor-crosshair">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart
+                    data={stressZoom.visibleData}
+                    syncId="credit-stress-sync"
+                    margin={{ top: 6, right: 8, left: 0, bottom: 0 }}
+                    {...stressZoom.dragHandlers}
+                  >
+                    <CartesianGrid stroke="#EFEFEF" vertical={false} />
+                    <ReferenceLine yAxisId="left" y={0} stroke="#CBD5E1" strokeDasharray="3 3" />
+                    <ReferenceLine yAxisId="left" y={1.5} stroke="#16A34A" strokeOpacity={0.55} strokeDasharray="3 3" />
+                    <XAxis
+                      dataKey="date"
+                      ticks={stressZoom.ticks}
+                      tickFormatter={stressZoom.tickFormatter}
+                      tick={{ fill: "#8B929E", fontSize: 10.5 }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      yAxisId="left"
+                      width={38}
+                      domain={["auto", "auto"]}
+                      tick={{ fill: "#8B929E", fontSize: 10.5 }}
+                      tickFormatter={(v) => Number(v).toFixed(1)}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      yAxisId="right"
+                      orientation="right"
+                      width={40}
+                      domain={["auto", "auto"]}
+                      tick={{ fill: "#B45309", fontSize: 10.5 }}
+                      tickFormatter={(v) => `${Number(v).toFixed(0)}%`}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <Tooltip
+                      labelFormatter={(l) => formatDateES(String(l))}
+                      formatter={(value, name) => {
+                        const num = Number(value);
+                        if (name === "stlfsi4") return [num.toFixed(2), "STLFSI4"];
+                        return [`${num >= 0 ? "+" : ""}${num.toFixed(1)}%`, "SLOOS C&I"];
+                      }}
+                    />
+                    <Line
+                      yAxisId="left"
+                      type="monotone"
+                      dataKey="stlfsi4"
+                      stroke="#2573C2"
+                      strokeWidth={1.65}
+                      dot={false}
+                      isAnimationActive={false}
+                    />
+                    <Line
+                      yAxisId="right"
+                      type="stepAfter"
+                      dataKey="sloos_ci"
+                      stroke="#D97706"
+                      strokeWidth={1.35}
+                      dot={false}
+                      isAnimationActive={false}
+                    />
+                    {stressZoom.refAreaLeft && stressZoom.refAreaRight && (
+                      <ReferenceArea
+                        yAxisId="left"
+                        x1={stressZoom.refAreaLeft}
+                        x2={stressZoom.refAreaRight}
+                        fill="#2573C2"
+                        fillOpacity={0.14}
+                      />
+                    )}
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            {/* Derecha: BofA Credit Technicals (HYG/IEF y EMB/IEF 0-100 2A) */}
+            <div>
+              <div className="mb-1 flex items-center justify-between text-[11px] text-[#6B7280]">
+                <span>BofA Credit Technicals vs. Treasuries (rango 2A · 0–100)</span>
+                <span className="flex items-center gap-2.5">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-0.5 w-3 bg-[#1E3A5F]" /> HYG/IEF
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-0.5 w-3 bg-[#0F766E]" /> EMB/IEF
+                  </span>
+                </span>
+              </div>
+              <div className="h-[185px] w-full cursor-crosshair">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart
+                    data={stressZoom.visibleData}
+                    syncId="credit-stress-sync"
+                    margin={{ top: 6, right: 8, left: 0, bottom: 0 }}
+                    {...stressZoom.dragHandlers}
+                  >
+                    <CartesianGrid stroke="#EFEFEF" vertical={false} />
+                    <ReferenceArea y1={80} y2={100} fill="#DC2626" fillOpacity={0.075} />
+                    <ReferenceArea y1={0} y2={25} fill="#16A34A" fillOpacity={0.085} />
+                    <XAxis
+                      dataKey="date"
+                      ticks={stressZoom.ticks}
+                      tickFormatter={stressZoom.tickFormatter}
+                      tick={{ fill: "#8B929E", fontSize: 10.5 }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      width={34}
+                      domain={[0, 100]}
+                      ticks={[0, 25, 50, 80, 100]}
+                      tick={{ fill: "#8B929E", fontSize: 10.5 }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <Tooltip
+                      labelFormatter={(l) => formatDateES(String(l))}
+                      formatter={(value, name) => [
+                        `${Number(value).toFixed(0)} / 100`,
+                        name === "hyg_ief" ? "HYG / IEF (US HY vs Treasuries)" : "EMB / IEF (Deuda EM vs Treasuries)",
+                      ]}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="hyg_ief"
+                      stroke="#1E3A5F"
+                      strokeWidth={1.6}
+                      dot={false}
+                      isAnimationActive={false}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="emb_ief"
+                      stroke="#0F766E"
+                      strokeWidth={1.45}
+                      dot={false}
+                      isAnimationActive={false}
+                    />
+                    {stressZoom.refAreaLeft && stressZoom.refAreaRight && (
+                      <ReferenceArea
+                        x1={stressZoom.refAreaLeft}
+                        x2={stressZoom.refAreaRight}
+                        fill="#2573C2"
+                        fillOpacity={0.14}
+                      />
+                    )}
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </ChartCard>
   );
 }
