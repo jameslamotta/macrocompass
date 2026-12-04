@@ -2,8 +2,11 @@ name: MacroCompass Daily NY Close Alerts
 
 on:
   schedule:
-    # Lunes a viernes a las 21:30 UTC (después del cierre de NY en invierno 21:00 UTC y verano 20:00 UTC)
-    - cron: "30 21 * * 1-5"
+    # Minutos fuera de hora punta (evita throttling de GitHub Actions en :00/:30):
+    # 1) 22:17 UTC lun-vie (tras cierre de NY y publicación vespertina de FRED)
+    - cron: "17 22 * * 1-5"
+    # 2) 05:42 UTC mar-sáb (respaldo matutino antes de apertura europea; sin spam gracias al estado en caché)
+    - cron: "42 5 * * 2-6"
   workflow_dispatch:
     inputs:
       force:

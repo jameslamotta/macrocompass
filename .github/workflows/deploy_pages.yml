@@ -2,8 +2,10 @@ name: Deploy MacroCompass Dashboard (GitHub Pages)
 
 on:
   schedule:
-    # Lunes a viernes a las 21:35 UTC (5 min después de daily_alerts.yml, tras cierre de NY)
-    - cron: "35 21 * * 1-5"
+    # 1) 22:23 UTC lun-vie (tras cierre de NY y datos FRED diarios)
+    - cron: "23 22 * * 1-5"
+    # 2) 05:48 UTC mar-sáb (respaldo antes de las 07:00 CET + datos nocturnos de FRED)
+    - cron: "48 5 * * 2-6"
   push:
     branches: [main]
   workflow_dispatch:
@@ -68,7 +70,6 @@ jobs:
           path: frontend/out
 
   deploy:
-    if: github.event_name != 'push' || github.event.repository.private == false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

@@ -8,7 +8,7 @@ const BASE_PATH = (process.env.NEXT_PUBLIC_BASE_PATH || "").replace(/\/$/, "");
 
 export async function fetchDashboard(): Promise<DashboardPayload> {
   const url = IS_STATIC_MODE
-    ? `${BASE_PATH}/data/dashboard.json`
+    ? `${BASE_PATH}/data/dashboard.json?t=${Date.now()}`
     : `${API_BASE}/api/dashboard`;
   const res = await fetch(url, {
     cache: "no-store",
@@ -25,7 +25,7 @@ export async function fetchBacktest(
   years: number = 10
 ): Promise<BacktestPayload> {
   const url = IS_STATIC_MODE
-    ? `${BASE_PATH}/data/backtest-${ticker.toLowerCase()}.json`
+    ? `${BASE_PATH}/data/backtest-${ticker.toLowerCase()}.json?t=${Date.now()}`
     : `${API_BASE}/api/backtest?ticker=${encodeURIComponent(ticker)}&years=${years}`;
   const res = await fetch(url, { cache: "no-store" });
   if (!res.ok) {
