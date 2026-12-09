@@ -16,6 +16,7 @@ import html
 import logging
 import smtplib
 import sys
+from datetime import date, datetime, timezone
 from email.message import EmailMessage
 from pathlib import Path
 from typing import Any
@@ -209,8 +210,10 @@ def evaluate_alert_trigger(
     payload: dict[str, Any],
     last_alert: dict[str, Any] | None,
     force: bool = False,
+    weekly_summary: bool = False,
+    today_utc: date | None = None,
 ) -> tuple[bool, list[str]]:
-    """Determina si corresponde emitir alerta (cambio de régimen, Alerta Tech o aproximación a extremos)."""
+    """Determina si corresponde emitir alerta (cambio de régimen, Alerta Tech, aproximación o resumen semanal)."""
     summary = payload["summary"]
     score = float(summary["growth_macro_score"])
     regime_key = summary["regime"]["key"]
@@ -254,6 +257,19 @@ def evaluate_alert_trigger(
                 f"Aproximación a Capitulación ({score:.1f}/100 · a {score - cap_max:.1f} pts de <{cap_max:.0f})"
             )
 
+    # Resumen semanal único al cierre de viernes (o sábado si el viernes fue festivo en EE. UU.)
+    as_of_str = str(payload.get("as_of_date") or "")
+    last_as_of_str = str(last_alert.get("as_of_date") or "")
+    if weekly_summary and not reasons and as_of_str and as_of_str != last_as_of_str:
+        try:
+            as_of_dt = date.fromisoformat(as_of_str)
+        except ValueError:
+            as_of_dt = None
+        if as_of_dt is not None:
+            ref_dt = today_utc or datetime.now(timezone.utc).date()
+            if as_of_dt.weekday() == 4 or (ref_dt.weekday() == 5 and as_of_dt.weekday() < 5):
+                reasons.append("Resumen semanal (cierre de semana)")
+
     return len(reasons) > 0, reasons
 
 
@@ -278,6 +294,7 @@ def format_alert_message(
     delta_1m = summary.get("score_1m_delta")
     cap_max, euph_min, prox_pts = _get_zone_bounds(summary)
     date_es = _format_date_es(str(payload["as_of_date"]))
+    is_weekly = any(r.startswith("Resumen semanal") for r in reasons)
 
     color_dot = {
         "red": "🔴",
@@ -287,8 +304,13 @@ def format_alert_message(
         "green": "🟢",
     }.get(regime.get("color", "slate"), "⚪")
 
+    title_line = (
+        f"🧭 MacroCompass · Resumen semanal ({date_es})"
+        if is_weekly
+        else f"🧭 MacroCompass · Cierre {date_es}"
+    )
     lines = [
-        f"🧭 MacroCompass · Cierre {date_es}",
+        title_line,
         f"{color_dot} {str(regime['label']).upper()} — {score:.1f} / 100 ({bofa_0_10:.1f}/10 BofA)",
         f"[{_score_bar(score)}] 0 🟢{cap_max:.0f} ─── {euph_min:.0f}🔴 100",
         "",
@@ -424,6 +446,7 @@ def run_alert_check(
     dry_run: bool = False,
     force: bool = False,
     refresh_data: bool = True,
+    weekly_summary: bool = False,
     db: MacroDatabase | None = None,
 ) -> dict[str, Any]:
     """Ejecuta el ciclo completo de evaluación, decisión y despacho de alertas."""
@@ -438,7 +461,12 @@ def run_alert_check(
     payload = build_dashboard_payload(scored, metadata=metadata, config=cfg)
 
     last_alert = database.get_last_alert()
-    should_send, reasons = evaluate_alert_trigger(payload, last_alert=last_alert, force=force)
+    should_send, reasons = evaluate_alert_trigger(
+        payload,
+        last_alert=last_alert,
+        force=force,
+        weekly_summary=weekly_summary,
+    )
     message = format_alert_message(payload, reasons=reasons, last_alert=last_alert)
 
     summary = payload["summary"]
@@ -521,6 +549,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Fuerza el disparo aunque no haya cambiado el régimen.",
     )
     parser.add_argument(
+        "--weekly-summary",
+        action="store_true",
+        help="Envía un resumen semanal único al cierre de viernes (o sábado si el viernes fue festivo US).",
+    )
+    parser.add_argument(
         "--no-refresh",
         action="store_true",
         help="Usa únicamente la caché local SQLite sin descargar datos nuevos.",
@@ -532,6 +565,7 @@ def main(argv: list[str] | None = None) -> int:
         dry_run=args.dry_run,
         force=args.force,
         refresh_data=not args.no_refresh,
+        weekly_summary=args.weekly_summary,
     )
 
     print("=" * 72)
@@ -542,7 +576,7 @@ def main(argv: list[str] | None = None) -> int:
     if result["reasons"]:
         print("Motivos:", " | ".join(result["reasons"]))
     else:
-        print("Motivos: Sin cambio de régimen ni nueva activación de Alerta Temprana Tech.")
+        print("Motivos: Sin cambio de régimen, aproximación, Alerta Tech ni cierre semanal pendiente.")
     if result["channels_sent"]:
         print("Canales enviados:", ", ".join(result["channels_sent"]))
     print("-" * 72)

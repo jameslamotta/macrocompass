@@ -149,3 +149,44 @@ def test_proximity_pre_warnings_and_telegram_html_escaping():
     escaped = _plain_to_telegram_html("🧭 MacroCompass <76 & >25\n• Nota <segura>")
     assert escaped.startswith("<b>🧭 MacroCompass &lt;76 &amp; &gt;25</b>")
     assert "• Nota &lt;segura&gt;" in escaped
+
+
+def test_weekly_summary_friday_close_holiday_fallback_and_dedup():
+    from datetime import date
+
+    prev_tue = {
+        "as_of_date": "2026-12-08",
+        "score": 30.5,
+        "regime_key": "miedo_estres",
+        "regime_label": "Miedo / Estrés",
+        "tech_early_warning": 0,
+    }
+    # Miércoles normal -> no dispara resumen semanal
+    p_wed = _sample_payload(31.0, "miedo_estres", "Miedo / Estrés", ew_active=False)
+    p_wed["as_of_date"] = "2026-12-09"
+    should_wed, _ = evaluate_alert_trigger(p_wed, prev_tue, weekly_summary=True, today_utc=date(2026, 12, 9))
+    assert should_wed is False
+
+    # Cierre de viernes -> dispara una vez con cabecera de Resumen semanal
+    p_fri = _sample_payload(31.2, "miedo_estres", "Miedo / Estrés", ew_active=False)
+    p_fri["as_of_date"] = "2026-12-11"
+    should_fri, reasons_fri = evaluate_alert_trigger(p_fri, prev_tue, weekly_summary=True, today_utc=date(2026, 12, 11))
+    assert should_fri is True
+    assert any(r.startswith("Resumen semanal") for r in reasons_fri)
+    msg_fri = format_alert_message(p_fri, reasons_fri, prev_tue)
+    assert "Resumen semanal (11/12/2026)" in msg_fri
+
+    # Respaldo del sábado con el mismo cierre de viernes -> no duplica
+    prev_fri = dict(prev_tue, as_of_date="2026-12-11", score=31.2)
+    should_sat_dup, _ = evaluate_alert_trigger(p_fri, prev_fri, weekly_summary=True, today_utc=date(2026, 12, 12))
+    assert should_sat_dup is False
+
+    # Viernes festivo en EE. UU. (último cierre jueves 24/12) evaluado el sábado 26/12 -> dispara
+    prev_last_wk = dict(prev_tue, as_of_date="2026-12-18")
+    p_thu_hol = _sample_payload(31.5, "miedo_estres", "Miedo / Estrés", ew_active=False)
+    p_thu_hol["as_of_date"] = "2026-12-24"
+    should_hol, reasons_hol = evaluate_alert_trigger(
+        p_thu_hol, prev_last_wk, weekly_summary=True, today_utc=date(2026, 12, 26)
+    )
+    assert should_hol is True
+    assert any(r.startswith("Resumen semanal") for r in reasons_hol)
