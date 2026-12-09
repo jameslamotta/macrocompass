@@ -287,15 +287,31 @@ def compute_all_indicators(
     res["lqd_ief_ratio"] = lqd_ief_ratio
     res["lqd_ief_2y_minmax"] = rolling_minmax_0_100(lqd_ief_ratio, window=504, min_periods=126)
 
+    qqq = res["price_qqq"]
+    qqq_sma200 = qqq.rolling(window=200, min_periods=200).mean()
+    qqq_below_sma200 = qqq.notna() & qqq_sma200.notna() & (qqq < qqq_sma200)
+
     hy_buy_th = float(th.get("hy_priority_buy_bp", 500.0))
     bbb_buy_th = float(th.get("bbb_priority_buy_bp", 130.0))
     ccc_buy_th = float(th.get("ccc_priority_buy_bp", 1200.0))
     stlfsi_buy_th = float(th.get("stlfsi_stress_buy", 1.5))
+    hy_trig = hy_bp.notna() & (hy_bp > hy_buy_th)
+    bbb_trig = bbb_bp.notna() & (bbb_bp > bbb_buy_th)
+    ccc_trig = ccc_bp.notna() & (ccc_bp > ccc_buy_th)
+    stlfsi_trig = stlfsi4.notna() & (stlfsi4 > stlfsi_buy_th)
+    trig_count = (
+        hy_trig.astype(int)
+        + bbb_trig.astype(int)
+        + ccc_trig.astype(int)
+        + stlfsi_trig.astype(int)
+    )
+    # Simétrico al amortiguador bajista de M1/M2/M4: un cruce aislado en BBB o CCC con QQQ
+    # sobre su SMA 200 refleja dispersión de crédito (ya ponderada en M5), no capitulación sistémica.
     res["credit_priority_buy"] = (
-        (hy_bp.notna() & (hy_bp > hy_buy_th))
-        | (bbb_bp.notna() & (bbb_bp > bbb_buy_th))
-        | (ccc_bp.notna() & (ccc_bp > ccc_buy_th))
-        | (stlfsi4.notna() & (stlfsi4 > stlfsi_buy_th))
+        hy_trig
+        | stlfsi_trig
+        | (trig_count >= 2)
+        | ((bbb_trig | ccc_trig) & qqq_below_sma200)
     )
 
     # ==================================================================
@@ -305,12 +321,10 @@ def compute_all_indicators(
     # ------------------------------------------------------------------
     # Módulo 6: Sobreextensión Tech, Semis y Factor Growth (10%)
     # ------------------------------------------------------------------
-    qqq = res["price_qqq"]
     smh = res["price_smh"]
     iwf = _safe_col(df, "IWF")
     iwd = _safe_col(df, "IWD")
 
-    qqq_sma200 = qqq.rolling(window=200, min_periods=200).mean()
     smh_sma200 = smh.rolling(window=200, min_periods=200).mean()
 
     res["qqq_sma200"] = qqq_sma200

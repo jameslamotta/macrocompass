@@ -35,25 +35,42 @@ def test_net_liquidity_unit_unification():
 
 
 def test_credit_spread_bp_conversion_and_priority_buy():
-    """HY, BBB, CCC (x100 pb) y STLFSI4 disparan alerta prioritaria de estrés crediticio."""
-    idx = pd.bdate_range("2024-01-02", periods=6)
+    """HY>500, STLFSI4>1.5 o >=2 triggers disparan siempre; BBB/CCC aislado exige QQQ < SMA 200."""
+    n_warm = 200
+    idx = pd.bdate_range("2024-01-02", periods=n_warm + 8)
+    hy = [3.50] * n_warm + [3.50, 5.25, 4.10, 4.10, 4.10, 3.60, 4.10, 4.10]
+    bbb = [1.05] * n_warm + [1.05, 1.20, 1.35, 1.10, 1.35, 1.10, 1.35, 1.10]
+    ccc = [9.00] * n_warm + [9.00, 9.50, 9.50, 12.80, 12.80, 9.20, 9.50, 12.80]
+    stl = [-0.2] * n_warm + [-0.2, 0.1, 0.2, 0.3, 0.2, 1.75, 0.2, 0.3]
+    # Primeros 6 casos de evaluación sobre SMA 200 (420 > ~400); últimos 2 bajo SMA 200 (360 < ~400)
+    qqq = [400.0] * n_warm + [420.0, 420.0, 420.0, 420.0, 420.0, 420.0, 360.0, 360.0]
     df = pd.DataFrame(
         {
-            "BAMLH0A0HYM2": [3.50, 5.25, 4.10, 4.10, 3.60, 3.50],  # >500 bp en pos 1
-            "BAMLC0A4CBBB": [1.05, 1.20, 1.35, 1.10, 1.10, 1.05],  # >130 bp en pos 2
-            "BAMLH0A3HYC":  [9.00, 9.50, 9.50, 12.80, 9.20, 9.00], # >1200 bp en pos 3
-            "STLFSI4":      [-0.2, 0.1, 0.2, 0.3, 1.75, -0.1],     # >1.5 en pos 4
-            "QQQ": [400.0] * 6,
-            "SMH": [200.0] * 6,
-            "SPY": [500.0] * 6,
+            "BAMLH0A0HYM2": hy,
+            "BAMLC0A4CBBB": bbb,
+            "BAMLH0A3HYC": ccc,
+            "STLFSI4": stl,
+            "QQQ": qqq,
+            "SMH": [200.0] * (n_warm + 8),
+            "SPY": [500.0] * (n_warm + 8),
         },
         index=idx,
     )
     ind = compute_all_indicators(df)
-    assert np.allclose(ind["hy_oas_bp"], [350.0, 525.0, 410.0, 410.0, 360.0, 350.0])
-    assert np.allclose(ind["bbb_oas_bp"], [105.0, 120.0, 135.0, 110.0, 110.0, 105.0])
-    assert np.allclose(ind["ccc_oas_bp"], [900.0, 950.0, 950.0, 1280.0, 920.0, 900.0])
-    assert list(ind["credit_priority_buy"]) == [False, True, True, True, True, False]
+    tail = ind.iloc[n_warm:]
+    assert np.allclose(tail["hy_oas_bp"], [350.0, 525.0, 410.0, 410.0, 410.0, 360.0, 410.0, 410.0])
+    assert np.allclose(tail["bbb_oas_bp"], [105.0, 120.0, 135.0, 110.0, 135.0, 110.0, 135.0, 110.0])
+    assert np.allclose(tail["ccc_oas_bp"], [900.0, 950.0, 950.0, 1280.0, 1280.0, 920.0, 950.0, 1280.0])
+    assert list(tail["credit_priority_buy"]) == [
+        False,  # todo normal
+        True,   # HY > 500 (sistémico)
+        False,  # BBB aislado con QQQ > SMA 200
+        False,  # CCC aislado con QQQ > SMA 200 (caso oct 2026)
+        True,   # BBB + CCC simultáneos (>= 2 triggers)
+        True,   # STLFSI4 > 1.5 (sistémico)
+        True,   # BBB aislado confirmado por QQQ < SMA 200
+        True,   # CCC aislado confirmado por QQQ < SMA 200 (caso nov 2026)
+    ]
 
 
 def test_real_rates_policy_spread_and_cycle_labels():
