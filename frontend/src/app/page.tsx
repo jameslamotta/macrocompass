@@ -168,7 +168,7 @@ export default function MacroCompassPage() {
   const macroWeightPct = dashboard.summary.macro_weight_pct ?? 70;
   const marketWeightPct = dashboard.summary.market_weight_pct ?? 30;
   const capMax = dashboard.summary.zone_thresholds?.capitulation_max ?? 25;
-  const euphMin = dashboard.summary.zone_thresholds?.euphoria_min ?? 78;
+  const euphMin = dashboard.summary.zone_thresholds?.euphoria_min ?? 76;
 
   return (
     <div className="min-h-screen bg-white text-[#111827]">

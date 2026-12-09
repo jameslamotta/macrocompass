@@ -84,7 +84,7 @@ export function PlaybookBanner({ summary }: PlaybookBannerProps) {
   const style = REGIME_STYLES[regime.color] || REGIME_STYLES.slate;
   const bofaVal = bofa_scale_0_10 ?? Math.round((growth_macro_score / 10) * 10) / 10;
   const capMax = zone_thresholds?.capitulation_max ?? 25;
-  const euphMin = zone_thresholds?.euphoria_min ?? 78;
+  const euphMin = zone_thresholds?.euphoria_min ?? 76;
   const hasDivergence =
     macro_market_divergence !== null &&
     macro_market_divergence !== undefined &&

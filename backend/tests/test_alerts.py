@@ -97,6 +97,8 @@ def test_format_alert_message_and_sqlite_state(tmp_path):
     assert "Macro Puro (70%)" in msg
     assert "Mercado & BofA (30%)" in msg
     assert "ALERTA TEMPRANA TECH ACTIVA" in msg
+    assert "ACCIÓN TÁCTICA" in msg
+    assert "TENDENCIA Y PROXIMIDAD" in msg
 
     db.record_alert(
         as_of_date="2026-11-25",
@@ -113,3 +115,37 @@ def test_format_alert_message_and_sqlite_state(tmp_path):
     assert last is not None
     assert last["regime_key"] == "euforia_extrema"
     assert last["tech_early_warning"] == 1
+
+
+def test_proximity_pre_warnings_and_telegram_html_escaping():
+    from app.alerts import _plain_to_telegram_html
+
+    prev_warm = {"score": 68.0, "regime_key": "calentamiento", "regime_label": "Calentamiento", "tech_early_warning": 0}
+    p_near_euph = _sample_payload(73.2, "calentamiento", "Calentamiento", ew_active=False)
+    p_near_euph["summary"]["score_1w_delta"] = 3.8
+    p_near_euph["summary"]["score_1m_delta"] = 7.4
+    should, reasons = evaluate_alert_trigger(p_near_euph, last_alert=prev_warm)
+    assert should is True
+    assert any("Aproximación a Euforia" in r for r in reasons)
+
+    # Una vez avisado en pre-euforia (73.2), seguir en 74.5 no repite spam
+    prev_near = {"score": 73.2, "regime_key": "calentamiento", "regime_label": "Calentamiento", "tech_early_warning": 0}
+    p_still_near = _sample_payload(74.5, "calentamiento", "Calentamiento", ew_active=False)
+    should_repeat, _ = evaluate_alert_trigger(p_still_near, last_alert=prev_near)
+    assert should_repeat is False
+
+    # Al bajar hacia Capitulación (33 -> 27.5) salta una única aproximación de compra
+    prev_fear = {"score": 33.0, "regime_key": "miedo_estres", "regime_label": "Miedo / Estrés", "tech_early_warning": 0}
+    p_near_cap = _sample_payload(27.5, "miedo_estres", "Miedo / Estrés", ew_active=False)
+    should_cap, reasons_cap = evaluate_alert_trigger(p_near_cap, last_alert=prev_fear)
+    assert should_cap is True
+    assert any("Aproximación a Capitulación" in r for r in reasons_cap)
+
+    msg = format_alert_message(p_near_euph, reasons=reasons, last_alert=prev_warm)
+    assert "PREPARA VENTAS" in msg
+    assert "A solo 2.8 pts de Euforia" in msg
+    assert "+3.8 pts 1S" in msg
+
+    escaped = _plain_to_telegram_html("🧭 MacroCompass <76 & >25\n• Nota <segura>")
+    assert escaped.startswith("<b>🧭 MacroCompass &lt;76 &amp; &gt;25</b>")
+    assert "• Nota &lt;segura&gt;" in escaped

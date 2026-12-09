@@ -83,7 +83,7 @@ export function BacktestPanel({
   const zoom = useChartZoom(series, ["3M", "6M", "1A", "2A", "5A", "Todo"], "Todo");
 
   const capMax = data?.thresholds?.capitulation_max ?? 25;
-  const euphMin = data?.thresholds?.euphoria_min ?? 78;
+  const euphMin = data?.thresholds?.euphoria_min ?? 76;
 
   return (
     <section

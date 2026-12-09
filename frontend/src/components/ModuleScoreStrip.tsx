@@ -25,7 +25,7 @@ const SHORT_NAMES: Record<string, string> = {
 
 export function scoreColorClasses(score: number | null): string {
   if (score === null) return "bg-[#F3F4F6] text-[#6B7280]";
-  if (score >= 78) return "bg-[#FEF2F2] text-[#B91C1C]";
+  if (score >= 76) return "bg-[#FEF2F2] text-[#B91C1C]";
   if (score >= 65) return "bg-[#FFFBEB] text-[#B45309]";
   if (score < 25) return "bg-[#ECFDF5] text-[#15803D]";
   if (score < 40) return "bg-[#F0FDFA] text-[#0F766E]";

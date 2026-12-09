@@ -333,9 +333,9 @@ def test_backtest_decouples_euphoria_red_from_amber_tech_alert():
     df = pd.DataFrame(
         {
             "price_qqq": [500.0, 510.0, 505.0, 460.0],
-            "growth_macro_score": [55.0, 75.0, 79.5, 22.0],
-            "macro_subscore": [55.0, 72.0, 80.0, 20.0],
-            "market_subscore": [55.0, 82.0, 78.3, 26.7],
+            "growth_macro_score": [55.0, 74.0, 77.5, 22.0],
+            "macro_subscore": [55.0, 72.0, 78.0, 20.0],
+            "market_subscore": [55.0, 78.7, 76.3, 26.7],
             "tech_early_warning": [False, True, True, False],
         },
         index=dates,
@@ -354,10 +354,10 @@ def test_backtest_decouples_euphoria_red_from_amber_tech_alert():
 
 
 def test_regime_classification_and_playbook():
-    assert classify_regime(78.0)["label"] == "Euforia extrema"
+    assert classify_regime(76.0)["label"] == "Euforia extrema"
     assert classify_regime(85.0)["label"] == "Euforia extrema"
-    assert "FOMO" in classify_regime(79.0)["playbook"]
-    assert classify_regime(77.5)["label"] == "Calentamiento"
+    assert "FOMO" in classify_regime(77.0)["playbook"]
+    assert classify_regime(75.5)["label"] == "Calentamiento"
     assert classify_regime(65.0)["label"] == "Calentamiento"
     assert classify_regime(64.0)["label"] == "Neutral"
     assert classify_regime(40.0)["label"] == "Neutral"

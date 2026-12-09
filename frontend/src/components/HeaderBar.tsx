@@ -23,7 +23,7 @@ export function HeaderBar({
   macroWeightPct = 70,
   marketWeightPct = 30,
   capMax = 25,
-  euphMin = 78,
+  euphMin = 76,
 }: HeaderBarProps) {
   const isApiMode = metadata.fred_source_mode === "fred_api";
 

@@ -69,7 +69,7 @@ def _damp_hawkish_in_selloff(
 def classify_bofa_sentiment(
     score: float | None,
     cap_max: float = 25.0,
-    euph_min: float = 78.0,
+    euph_min: float = 76.0,
 ) -> dict[str, str]:
     """Clasifica un score 0-100 en una etiqueta de sentimiento estilo Table 1 de BofA."""
     if score is None or math.isnan(score):
@@ -638,7 +638,7 @@ def build_dashboard_payload(
     th = cfg.get("thresholds", {})
     zone_cfg = cfg.get("zone_thresholds", {})
     cap_max = float(zone_cfg.get("capitulation_max", 25.0))
-    euph_min = float(zone_cfg.get("euphoria_min", 78.0))
+    euph_min = float(zone_cfg.get("euphoria_min", 76.0))
 
     valid_scores = scored.dropna(subset=["growth_macro_score"])
     if valid_scores.empty:
@@ -1499,7 +1499,7 @@ def build_daily_macro_briefing(
     modules: list[dict[str, Any]],
     kpis: dict[str, Any],
     cap_max: float = 25.0,
-    euph_min: float = 78.0,
+    euph_min: float = 76.0,
 ) -> dict[str, Any]:
     """Genera un resumen editorial diario de 2 párrafos cortos: Macro Puro vs Mercado + contexto global."""
     d_parts = as_of_date.split("-")
@@ -1656,11 +1656,11 @@ def build_backtest_payload(
     years: int = 10,
     config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Genera la serie de backtest histórico (10 años) con señales rojas (>=78), ámbar (Alerta Tech) y verdes (<25)."""
+    """Genera la serie de backtest histórico (10 años) con señales rojas (>=76), ámbar (Alerta Tech) y verdes (<25)."""
     cfg = config or load_weights_config()
     zone_cfg = cfg.get("zone_thresholds", {})
     cap_max = float(zone_cfg.get("capitulation_max", 25.0))
-    euph_min = float(zone_cfg.get("euphoria_min", 78.0))
+    euph_min = float(zone_cfg.get("euphoria_min", 76.0))
 
     clean_ticker = ticker.upper().strip()
     if clean_ticker not in ("QQQ", "SMH", "SPY"):

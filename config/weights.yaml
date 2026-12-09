@@ -2,7 +2,7 @@
 # MacroCompass V2 (Macro-First 70% + Metodología BofA Bull & Bear 30%)
 # Todos los módulos se normalizan en [0, 100]:
 #   0   = Capitulación / Estrés / Estímulo (banda verde < 25)
-#   100 = Euforia / Sobrecalentamiento / Endurecimiento (banda roja >= 78)
+#   100 = Euforia / Sobrecalentamiento / Endurecimiento (banda roja >= 76)
 # ==============================================================================
 
 weights:
@@ -159,19 +159,20 @@ early_warning_tech:
 
 zone_thresholds:
   capitulation_max: 25.0
-  euphoria_min: 78.0
+  euphoria_min: 76.0
+  alert_proximity_pts: 4.0
 
 regimes:
   - key: euforia_extrema
     label: "Euforia extrema"
-    min_score: 78
+    min_score: 76
     max_score: 100
     color: "red"
     playbook: "Prohibido comprar por FOMO. Recortar 15–30% de posiciones de beta alta/semis, subir liquidez o rotar parcialmente a defensivos/renta fija corta."
   - key: calentamiento
     label: "Calentamiento"
     min_score: 65
-    max_score: 77.9999
+    max_score: 75.9999
     color: "amber"
     playbook: "Riesgo asimétrico a la baja en growth. No añadir capital nuevo; subir stops dinámicos en ganadoras extendidas."
   - key: neutral
