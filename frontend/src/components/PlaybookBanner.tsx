@@ -84,7 +84,7 @@ export function PlaybookBanner({ summary }: PlaybookBannerProps) {
   const style = REGIME_STYLES[regime.color] || REGIME_STYLES.slate;
   const bofaVal = bofa_scale_0_10 ?? Math.round((growth_macro_score / 10) * 10) / 10;
   const capMax = zone_thresholds?.capitulation_max ?? 25;
-  const euphMin = zone_thresholds?.euphoria_min ?? 80;
+  const euphMin = zone_thresholds?.euphoria_min ?? 78;
   const hasDivergence =
     macro_market_divergence !== null &&
     macro_market_divergence !== undefined &&
@@ -262,39 +262,44 @@ export function PlaybookBanner({ summary }: PlaybookBannerProps) {
         </div>
       </div>
 
-      {/* Franja inferior: Override táctico — Alerta Temprana Tech (3 de 4) */}
+      {/* Franja inferior: Alerta táctica — Alerta Temprana Tech (3 de 4 + filtro de régimen) */}
       <div
         id="early-warning-panel"
         className={`mt-5 rounded-xl border p-4 transition-colors ${
           early_warning_tech.active
-            ? "border-[#FCA5A5] bg-[#FEF2F2]"
+            ? "border-[#FCD34D] bg-[#FFFBEB]"
             : "border-[#E6E8EC] bg-white"
         }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             {early_warning_tech.active ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DC2626] px-3 py-1 text-xs font-bold text-white">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D97706] px-3 py-1 text-xs font-bold text-white">
                 <AlertTriangle className="h-3.5 w-3.5" />
                 ⚠️ {early_warning_tech.badge_label}
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F3F4F6] px-2.5 py-0.5 text-xs font-semibold text-[#374151]">
-                Alerta Temprana Tech (Override táctico)
+                Alerta Temprana Tech (Aviso táctico)
               </span>
             )}
             <span
               className={`text-xs font-medium tabular-nums ${
-                early_warning_tech.active ? "text-[#991B1B]" : "text-[#6B7280]"
+                early_warning_tech.active ? "text-[#92400E]" : "text-[#6B7280]"
               }`}
             >
               {early_warning_tech.conditions_met} de 4 condiciones activas (dispara con ≥{" "}
               {early_warning_tech.required})
+              {early_warning_tech.min_score !== undefined &&
+                early_warning_tech.conditions_met >= early_warning_tech.required &&
+                early_warning_tech.regime_gate_met === false &&
+                " · filtrada por régimen"}
             </span>
           </div>
 
-          <span className="text-[11px] text-[#6B7280]">
-            Independiente del score global · Protección contra techos tech abruptos
+          <span className="text-[11px] text-[#6B7280] tabular-nums">
+            Requiere Score ≥ {early_warning_tech.min_score ?? 72} y Macro ≥{" "}
+            {early_warning_tech.min_macro_score ?? 68} · Separada de Euforia roja
           </span>
         </div>
 
@@ -304,12 +309,12 @@ export function PlaybookBanner({ summary }: PlaybookBannerProps) {
               key={cond.id}
               className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${
                 cond.met
-                  ? "border-[#FECACA] bg-[#FEF2F2]/70 text-[#7F1D1D]"
+                  ? "border-[#FDE68A] bg-[#FFFBEB]/80 text-[#78350F]"
                   : "border-[#EDF0F3] bg-[#FAFBFD] text-[#4B5563]"
               }`}
             >
               {cond.met ? (
-                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#DC2626]" />
+                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#D97706]" />
               ) : (
                 <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#CBD5E1]" />
               )}

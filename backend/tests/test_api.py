@@ -56,7 +56,7 @@ def test_fastapi_endpoints_with_synthetic_data(synthetic_aligned_df, monkeypatch
     assert summary["market_weight_pct"] == 30
     assert len(summary["early_warning_tech"]["conditions"]) == 4
     assert summary["zone_thresholds"]["capitulation_max"] == 25.0
-    assert summary["zone_thresholds"]["euphoria_min"] == 80.0
+    assert summary["zone_thresholds"]["euphoria_min"] == 78.0
     assert len(summary["daily_briefing"]["paragraphs"]) == 2
 
     for ticker in ("QQQ", "SMH", "SPY"):
@@ -65,7 +65,8 @@ def test_fastapi_endpoints_with_synthetic_data(synthetic_aligned_df, monkeypatch
         bt = r_bt.json()
         assert bt["ticker"] == ticker
         assert bt["thresholds"]["capitulation_max"] == 25.0
-        assert bt["thresholds"]["euphoria_min"] == 80.0
+        assert bt["thresholds"]["euphoria_min"] == 78.0
         assert len(bt["series"]) > 50
         assert "macro_score" in bt["series"][-1]
         assert "market_score" in bt["series"][-1]
+        assert "amber_marker" in bt["series"][-1]

@@ -31,6 +31,9 @@ export interface EarlyWarningTech {
   active: boolean;
   conditions_met: number;
   required: number;
+  min_score?: number;
+  min_macro_score?: number;
+  regime_gate_met?: boolean;
   badge_label: string;
   conditions: EarlyWarningCondition[];
 }
@@ -362,8 +365,9 @@ export interface BacktestPoint {
   macro_score?: number | null;
   market_score?: number | null;
   tech_early_warning: boolean;
-  signal: "red" | "green" | null;
+  signal: "red" | "amber" | "green" | null;
   red_marker: number | null;
+  amber_marker?: number | null;
   green_marker: number | null;
 }
 

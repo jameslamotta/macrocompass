@@ -48,10 +48,28 @@ def _col_or_nan(df: pd.DataFrame, col: str) -> pd.Series:
     return pd.Series(np.nan, index=df.index, dtype=float, name=col)
 
 
+def _damp_hawkish_in_selloff(
+    series: pd.Series,
+    height_factor: pd.Series,
+    strength: float = 1.0,
+) -> pd.Series:
+    """Atenúa causalmente lecturas restrictivas (> 50) cuando QQQ corrige bajo su SMA 200."""
+    eff = (strength * height_factor + (1.0 - strength)).clip(0.0, 1.0)
+    return pd.Series(
+        np.where(
+            series.notna(),
+            np.where(height_factor.notna() & (series > 50.0), series * eff, series),
+            np.nan,
+        ),
+        index=series.index,
+        dtype=float,
+    ).clip(0.0, 100.0)
+
+
 def classify_bofa_sentiment(
     score: float | None,
     cap_max: float = 25.0,
-    euph_min: float = 80.0,
+    euph_min: float = 78.0,
 ) -> dict[str, str]:
     """Clasifica un score 0-100 en una etiqueta de sentimiento estilo Table 1 de BofA."""
     if score is None or math.isnan(score):
@@ -177,7 +195,15 @@ def compute_module_scores_and_composite(
         dfii10_max_shock >= float(th.get("real_rates_shock_bp", 35.0))
     )
     m2_adjusted = np.where(acute_rate_shock & ~sahm_recession, np.maximum(m2_adjusted, 78.0), m2_adjusted)
-    scored["score_real_rates"] = pd.Series(m2_adjusted, index=ind.index, dtype=float).clip(0.0, 100.0)
+    m2_raw = pd.Series(m2_adjusted, index=ind.index, dtype=float).clip(0.0, 100.0)
+    # Factor causal de amortiguación bajo SMA 200 (1.00 si QQQ >= +4% sobre SMA 200):
+    # evita que tipos reales o inflación rezagada marquen "euforia" durante un desplome bursátil.
+    selloff_height_factor = piecewise_score(
+        _col_or_nan(ind, "qqq_dist_sma200_pct"),
+        xp=[-15.0, -8.0, -2.0, 4.0],
+        fp=[15.0, 30.0, 62.0, 100.0],
+    ) / 100.0
+    scored["score_real_rates"] = _damp_hawkish_in_selloff(m2_raw, selloff_height_factor, strength=1.0)
 
     # ------------------------------------------------------------------
     # M3: Crecimiento Económico, Actividad y Empleo (3Ps: Profits) ★ NUEVO
@@ -249,7 +275,7 @@ def compute_module_scores_and_composite(
         xp=[-60.0, -30.0, -10.0, 0.0, 15.0, 35.0, 60.0],
         fp=[6.0, 20.0, 38.0, 50.0, 66.0, 82.0, 95.0],
     )
-    scored["score_inflation"] = _weighted_blend(
+    m4_raw = _weighted_blend(
         [
             (pce_yoy_score, 0.35),
             (pce_3m_score, 0.25),
@@ -257,6 +283,8 @@ def compute_module_scores_and_composite(
             (t5yie_mom_score, 0.15),
         ]
     )
+    # Atenuación parcial (85%) bajo SMA 200 para conservar cautela relativa en estanflación
+    scored["score_inflation"] = _damp_hawkish_in_selloff(m4_raw, selloff_height_factor, strength=0.85)
 
     # ------------------------------------------------------------------
     # M5: Estrés Crediticio y Financiero — "The Price of Risk" ★ AMPLIADO
@@ -353,13 +381,18 @@ def compute_module_scores_and_composite(
     us_breadth = _col_or_nan(ind, "pct_sectors_above_sma200").clip(0.0, 100.0)
     global_breadth = _col_or_nan(ind, "pct_global_above_sma200").clip(0.0, 100.0)
     breadth_base = _weighted_blend([(us_breadth, 0.60), (global_breadth, 0.40)])
+    breadth_scaled = piecewise_score(
+        breadth_base,
+        xp=[0.0, 15.0, 35.0, 55.0, 75.0, 90.0, 100.0],
+        fp=[0.0, 10.0, 28.0, 46.0, 66.0, 86.0, 98.0],
+    )
     div_flag = (
         ind["breadth_bearish_divergence"].fillna(False)
         if "breadth_bearish_divergence" in ind.columns
         else pd.Series(False, index=ind.index, dtype=bool)
     )
     scored["score_market_breadth"] = pd.Series(
-        np.where(breadth_base.notna(), np.clip(breadth_base + np.where(div_flag, 15.0, 0.0), 0.0, 100.0), np.nan),
+        np.where(breadth_scaled.notna(), np.clip(breadth_scaled + np.where(div_flag, 12.0, 0.0), 0.0, 100.0), np.nan),
         index=ind.index,
         dtype=float,
     )
@@ -462,7 +495,18 @@ def compute_module_scores_and_composite(
     scored["ew_conditions_met"] = (
         cond_1.astype(int) + cond_2.astype(int) + cond_3.astype(int) + cond_4.astype(int)
     )
-    scored["tech_early_warning"] = scored["ew_conditions_met"] >= int(ew_cfg.get("min_conditions", 3))
+    ew_min_score = float(ew_cfg.get("min_score", 0.0))
+    ew_min_macro = float(ew_cfg.get("min_macro_score", 0.0))
+    ew_regime_gate = (
+        scored["growth_macro_score"].notna()
+        & (scored["growth_macro_score"] >= ew_min_score)
+        & scored["macro_subscore"].notna()
+        & (scored["macro_subscore"] >= ew_min_macro)
+    )
+    scored["ew_regime_gate_met"] = ew_regime_gate
+    scored["tech_early_warning"] = (
+        scored["ew_conditions_met"] >= int(ew_cfg.get("min_conditions", 3))
+    ) & ew_regime_gate
 
     return scored
 
@@ -594,7 +638,7 @@ def build_dashboard_payload(
     th = cfg.get("thresholds", {})
     zone_cfg = cfg.get("zone_thresholds", {})
     cap_max = float(zone_cfg.get("capitulation_max", 25.0))
-    euph_min = float(zone_cfg.get("euphoria_min", 80.0))
+    euph_min = float(zone_cfg.get("euphoria_min", 78.0))
 
     valid_scores = scored.dropna(subset=["growth_macro_score"])
     if valid_scores.empty:
@@ -625,7 +669,7 @@ def build_dashboard_payload(
     sahm_now = _clean_float(latest.get("sahm"), 2)
     regime = classify_regime(score_now, sahm_value=sahm_now, config=cfg)
 
-    # Checklist de Alerta Temprana Tech (4 condiciones)
+    # Checklist de Alerta Temprana Tech (4 condiciones + filtro de régimen)
     qqq_dist = _clean_float(latest.get("qqq_dist_sma200_pct"), 1)
     smh_dist = _clean_float(latest.get("smh_dist_sma200_pct"), 1)
     vxn_now = _clean_float(latest.get("vxn"), 1)
@@ -633,11 +677,15 @@ def build_dashboard_payload(
     dfii10_shock = _clean_float(latest.get("dfii10_max_shock_bp"), 0)
     iwf_iwd_now = _clean_float(latest.get("iwf_iwd_2y_minmax"), 0)
     div_now = bool(latest["breadth_bearish_divergence"]) if pd.notna(latest.get("breadth_bearish_divergence")) else False
+    gate_met_now = bool(latest["ew_regime_gate_met"]) if pd.notna(latest.get("ew_regime_gate_met")) else True
 
     early_warning = {
         "active": bool(latest["tech_early_warning"]),
         "conditions_met": int(latest["ew_conditions_met"]),
         "required": int(ew_cfg.get("min_conditions", 3)),
+        "min_score": float(ew_cfg.get("min_score", 0.0)),
+        "min_macro_score": float(ew_cfg.get("min_macro_score", 0.0)),
+        "regime_gate_met": gate_met_now,
         "badge_label": "Riesgo de Techo Tech",
         "conditions": [
             {
@@ -654,7 +702,7 @@ def build_dashboard_payload(
             },
             {
                 "id": "liq_rates",
-                "label": f"Liquidez neta 3M < 0% o DFII10 > +{ew_cfg['dfii10_rise_bp']:.0f} pb (1-3M)",
+                "label": f"Liquidez neta 3M < {ew_cfg['net_liq_3m_below_pct']:.1f}% o DFII10 > +{ew_cfg['dfii10_rise_bp']:.0f} pb (1-3M)",
                 "met": bool(latest["ew_cond_3_liq_rates"]),
                 "reading": f"Liq 3M {_fmt_signed(liq_3m_pct, '%')} · DFII10 {_fmt_signed(dfii10_shock, ' pb', 0)}",
             },
@@ -1451,7 +1499,7 @@ def build_daily_macro_briefing(
     modules: list[dict[str, Any]],
     kpis: dict[str, Any],
     cap_max: float = 25.0,
-    euph_min: float = 80.0,
+    euph_min: float = 78.0,
 ) -> dict[str, Any]:
     """Genera un resumen editorial diario de 2 párrafos cortos: Macro Puro vs Mercado + contexto global."""
     d_parts = as_of_date.split("-")
@@ -1608,11 +1656,11 @@ def build_backtest_payload(
     years: int = 10,
     config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Genera la serie de backtest histórico (10 años) con señales rojas (>=80 o Alerta Tech) y verdes (<25)."""
+    """Genera la serie de backtest histórico (10 años) con señales rojas (>=78), ámbar (Alerta Tech) y verdes (<25)."""
     cfg = config or load_weights_config()
     zone_cfg = cfg.get("zone_thresholds", {})
     cap_max = float(zone_cfg.get("capitulation_max", 25.0))
-    euph_min = float(zone_cfg.get("euphoria_min", 80.0))
+    euph_min = float(zone_cfg.get("euphoria_min", 78.0))
 
     clean_ticker = ticker.upper().strip()
     if clean_ticker not in ("QQQ", "SMH", "SPY"):
@@ -1632,16 +1680,18 @@ def build_backtest_payload(
 
     is_red_score = window["growth_macro_score"] >= euph_min
     is_tech_alert = window["tech_early_warning"].fillna(False)
-    is_red = is_red_score | is_tech_alert
+    is_red = is_red_score
+    is_amber = is_tech_alert & ~is_red
     is_green = window["growth_macro_score"] < cap_max
 
-    signal_code = np.where(is_red, 2, np.where(is_green, 1, 0))
+    signal_code = np.where(is_red, 3, np.where(is_amber, 2, np.where(is_green, 1, 0)))
     sig_changed = pd.Series(signal_code, index=window.index).diff().fillna(0) != 0
     keep_mask = np.zeros(len(window), dtype=bool)
     keep_mask[::3] = True
     keep_mask[-1] = True
     keep_mask |= sig_changed.to_numpy()
     keep_mask |= (is_red.to_numpy() & (np.arange(len(window)) % 2 == 0))
+    keep_mask |= (is_amber.to_numpy() & (np.arange(len(window)) % 2 == 0))
     keep_mask |= (is_green.to_numpy() & (np.arange(len(window)) % 2 == 0))
 
     sampled = window.iloc[keep_mask]
@@ -1651,9 +1701,10 @@ def build_backtest_payload(
         macro_v = _clean_float(row.get("macro_subscore"), 1)
         market_v = _clean_float(row.get("market_subscore"), 1)
         price_v = _clean_float(row[price_col], 2)
-        tech_v = bool(row["tech_early_warning"]) if pd.notna(row["tech_early_warning"]) else False
-        red_v = (score_v is not None and score_v >= euph_min) or tech_v
-        green_v = score_v is not None and score_v < cap_max
+        tech_v = bool(is_tech_alert.loc[dt])
+        red_v = bool(is_red.loc[dt])
+        amber_v = bool(is_amber.loc[dt])
+        green_v = bool(is_green.loc[dt])
         points.append(
             {
                 "date": pd.Timestamp(dt).strftime("%Y-%m-%d"),
@@ -1662,8 +1713,9 @@ def build_backtest_payload(
                 "macro_score": macro_v,
                 "market_score": market_v,
                 "tech_early_warning": tech_v,
-                "signal": "red" if red_v else ("green" if green_v else None),
+                "signal": "red" if red_v else ("amber" if amber_v else ("green" if green_v else None)),
                 "red_marker": price_v if red_v else None,
+                "amber_marker": price_v if amber_v else None,
                 "green_marker": price_v if green_v else None,
             }
         )

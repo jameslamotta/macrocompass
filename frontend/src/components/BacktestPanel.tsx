@@ -43,7 +43,7 @@ function SignalDot({
   fill: string;
   r?: number;
   payload?: Record<string, unknown>;
-  field: "red_marker" | "green_marker";
+  field: "red_marker" | "amber_marker" | "green_marker";
 }) {
   const val = payload ? payload[field] : null;
   if (
@@ -83,7 +83,7 @@ export function BacktestPanel({
   const zoom = useChartZoom(series, ["3M", "6M", "1A", "2A", "5A", "Todo"], "Todo");
 
   const capMax = data?.thresholds?.capitulation_max ?? 25;
-  const euphMin = data?.thresholds?.euphoria_min ?? 80;
+  const euphMin = data?.thresholds?.euphoria_min ?? 78;
 
   return (
     <section
@@ -97,7 +97,7 @@ export function BacktestPanel({
               Backtest Histórico (10 años) · Señales Macro vs. {ticker}
             </h2>
             <span className="text-[12.5px] text-[#7B8494]">
-              cálculo estrictamente causal (sin look-ahead bias) · puntos rojos = Score ≥ {euphMin} o Alerta Temprana Tech · puntos verdes = Score &lt; {capMax}
+              cálculo estrictamente causal (sin look-ahead bias) · rojo = Euforia (Score ≥ {euphMin}) · ámbar = Alerta Tech · verde = Capitulación (Score &lt; {capMax})
             </span>
           </div>
         </div>
@@ -159,7 +159,7 @@ export function BacktestPanel({
 
           <div className="rounded-xl bg-[#FEF2F2]/80 px-4 py-3">
             <div className="text-[11px] font-semibold text-[#B91C1C]">
-              🔴 Euforia (≥ {euphMin}) o Alerta Tech
+              🔴 Zona Euforia (Score ≥ {euphMin})
             </div>
             <div className="mt-1 text-xl font-bold text-[#111827] tabular-nums">
               {fmtEpisodes(data.stats.red_zone.episodes)}
@@ -177,7 +177,7 @@ export function BacktestPanel({
 
           <div className="rounded-xl bg-[#FFFBEB]/80 px-4 py-3">
             <div className="text-[11px] font-semibold text-[#B45309]">
-              ⚠️ Solo Alerta Temprana Tech
+              ⚠️ Alerta Temprana Tech
             </div>
             <div className="mt-1 text-xl font-bold text-[#111827] tabular-nums">
               {fmtEpisodes(data.stats.tech_early_warning.episodes)}
@@ -238,12 +238,15 @@ export function BacktestPanel({
                 <span>
                   Precio ajustado de <strong className="text-[#111827]">{ticker}</strong> (USD) con marcadores de régimen extremo
                 </span>
-                <span className="flex items-center gap-3 text-[11px]">
+                <span className="flex flex-wrap items-center gap-3 text-[11px]">
                   <span className="inline-flex items-center gap-1 text-[#B91C1C]">
-                    <span className="h-2 w-2 rounded-full bg-[#DC2626]" /> Score ≥ {euphMin} / Alerta Tech
+                    <span className="h-2 w-2 rounded-full bg-[#DC2626]" /> Euforia (≥ {euphMin})
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[#B45309]">
+                    <span className="h-2 w-2 rounded-full bg-[#D97706]" /> Alerta Tech
                   </span>
                   <span className="inline-flex items-center gap-1 text-[#15803D]">
-                    <span className="h-2 w-2 rounded-full bg-[#16A34A]" /> Score &lt; {capMax}
+                    <span className="h-2 w-2 rounded-full bg-[#16A34A]" /> Capitulación (&lt; {capMax})
                   </span>
                 </span>
               </div>
@@ -279,8 +282,9 @@ export function BacktestPanel({
                       formatter={(value, name) => {
                         if (value === null || value === undefined || name === "date") return [null, ""];
                         if (name === "price") return [`$${Number(value).toFixed(2)}`, ticker];
-                        if (name === "red_marker") return [`$${Number(value).toFixed(2)}`, "Señal Roja (Euforia / Tech)"];
-                        if (name === "green_marker") return [`$${Number(value).toFixed(2)}`, "Señal Verde (Capitulación)"];
+                        if (name === "red_marker") return [`$${Number(value).toFixed(2)}`, `Euforia (Score ≥ ${euphMin})`];
+                        if (name === "amber_marker") return [`$${Number(value).toFixed(2)}`, "Alerta Tech (Táctica)"];
+                        if (name === "green_marker") return [`$${Number(value).toFixed(2)}`, `Capitulación (Score < ${capMax})`];
                         return [String(value), String(name)];
                       }}
                     />
@@ -293,15 +297,21 @@ export function BacktestPanel({
                       isAnimationActive={false}
                     />
                     <Scatter
+                      dataKey="amber_marker"
+                      fill="#D97706"
+                      shape={<SignalDot fill="#D97706" r={3.2} field="amber_marker" />}
+                      isAnimationActive={false}
+                    />
+                    <Scatter
                       dataKey="red_marker"
                       fill="#DC2626"
-                      shape={<SignalDot fill="#DC2626" r={3.2} field="red_marker" />}
+                      shape={<SignalDot fill="#DC2626" r={4.0} field="red_marker" />}
                       isAnimationActive={false}
                     />
                     <Scatter
                       dataKey="green_marker"
                       fill="#16A34A"
-                      shape={<SignalDot fill="#16A34A" r={4.4} field="green_marker" />}
+                      shape={<SignalDot fill="#16A34A" r={4.0} field="green_marker" />}
                       isAnimationActive={false}
                     />
                     {zoom.refAreaLeft && zoom.refAreaRight && (

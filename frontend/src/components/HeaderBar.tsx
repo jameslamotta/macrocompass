@@ -9,6 +9,10 @@ interface HeaderBarProps {
   metadata: DashboardMetadata;
   refreshing: boolean;
   onRefresh: () => void;
+  macroWeightPct?: number;
+  marketWeightPct?: number;
+  capMax?: number;
+  euphMin?: number;
 }
 
 export function HeaderBar({
@@ -16,6 +20,10 @@ export function HeaderBar({
   metadata,
   refreshing,
   onRefresh,
+  macroWeightPct = 70,
+  marketWeightPct = 30,
+  capMax = 25,
+  euphMin = 78,
 }: HeaderBarProps) {
   const isApiMode = metadata.fred_source_mode === "fred_api";
 
@@ -36,7 +44,7 @@ export function HeaderBar({
               </span>
             </div>
             <p className="text-[12px] text-[#6B7280]">
-              70% Macroeconomía Pura · 30% Mercado &amp; Posicionamiento BofA · &lt;25 Capitulación · ≥80 Euforia
+              {macroWeightPct}% Macroeconomía Pura · {marketWeightPct}% Mercado &amp; Posicionamiento BofA · &lt;{capMax} Capitulación · ≥{euphMin} Euforia
             </p>
           </div>
         </div>

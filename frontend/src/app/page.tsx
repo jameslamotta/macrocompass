@@ -167,6 +167,8 @@ export default function MacroCompassPage() {
   const marketModules = dashboard.modules.filter((m) => m.category === "market");
   const macroWeightPct = dashboard.summary.macro_weight_pct ?? 70;
   const marketWeightPct = dashboard.summary.market_weight_pct ?? 30;
+  const capMax = dashboard.summary.zone_thresholds?.capitulation_max ?? 25;
+  const euphMin = dashboard.summary.zone_thresholds?.euphoria_min ?? 78;
 
   return (
     <div className="min-h-screen bg-white text-[#111827]">
@@ -175,6 +177,10 @@ export default function MacroCompassPage() {
         metadata={dashboard.metadata}
         refreshing={refreshing}
         onRefresh={handleRefresh}
+        macroWeightPct={macroWeightPct}
+        marketWeightPct={marketWeightPct}
+        capMax={capMax}
+        euphMin={euphMin}
       />
 
       <main className="mx-auto max-w-[1260px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
@@ -327,7 +333,7 @@ export default function MacroCompassPage() {
         <footer className="border-t border-[#E6E8EC] pt-5 pb-8 text-[11.5px] text-[#7B8494]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span>
-              MacroCompass V2 · Macro-First (70% Macro Puro / 30% Mercado BofA) · Pesos configurables en{" "}
+              MacroCompass V2 · Macro-First ({macroWeightPct}% Macro Puro / {marketWeightPct}% Mercado BofA) · Pesos configurables en{" "}
               <code className="rounded bg-[#F3F4F6] px-1 py-0.5 font-mono text-[11px] text-[#374151]">
                 config/weights.yaml
               </code>

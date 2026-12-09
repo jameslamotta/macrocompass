@@ -44,7 +44,7 @@ export function BofAGauge({
   score,
   bofaScale,
   capMax = 25,
-  euphMin = 80,
+  euphMin = 78,
   anchors = [],
 }: BofAGaugeProps) {
   const clamped = Math.max(0, Math.min(100, score));

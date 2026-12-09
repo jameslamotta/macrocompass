@@ -2,7 +2,7 @@
 # MacroCompass V2 (Macro-First 70% + Metodología BofA Bull & Bear 30%)
 # Todos los módulos se normalizan en [0, 100]:
 #   0   = Capitulación / Estrés / Estímulo (banda verde < 25)
-#   100 = Euforia / Sobrecalentamiento / Endurecimiento (banda roja >= 80)
+#   100 = Euforia / Sobrecalentamiento / Endurecimiento (banda roja >= 78)
 # ==============================================================================
 
 weights:
@@ -148,28 +148,30 @@ thresholds:
 
 early_warning_tech:
   min_conditions: 3
-  qqq_sma200_pct: 15.0
-  smh_sma200_pct: 22.0
-  vxn_below: 17.5
-  net_liq_3m_below_pct: 0.0
-  dfii10_rise_bp: 30.0
-  iwf_iwd_above: 85.0
+  min_score: 72.0
+  min_macro_score: 68.0
+  qqq_sma200_pct: 18.0
+  smh_sma200_pct: 28.0
+  vxn_below: 16.5
+  net_liq_3m_below_pct: -2.5
+  dfii10_rise_bp: 40.0
+  iwf_iwd_above: 92.0
 
 zone_thresholds:
   capitulation_max: 25.0
-  euphoria_min: 80.0
+  euphoria_min: 78.0
 
 regimes:
   - key: euforia_extrema
     label: "Euforia extrema"
-    min_score: 80
+    min_score: 78
     max_score: 100
     color: "red"
     playbook: "Prohibido comprar por FOMO. Recortar 15–30% de posiciones de beta alta/semis, subir liquidez o rotar parcialmente a defensivos/renta fija corta."
   - key: calentamiento
     label: "Calentamiento"
     min_score: 65
-    max_score: 79.9999
+    max_score: 77.9999
     color: "amber"
     playbook: "Riesgo asimétrico a la baja en growth. No añadir capital nuevo; subir stops dinámicos en ganadoras extendidas."
   - key: neutral

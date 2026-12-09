@@ -210,47 +210,154 @@ def test_credit_priority_buy_and_growth_recession_asymmetry():
     assert compute_module_scores_and_composite(row_hot_infl)["score_inflation"].iloc[0] >= 80.0
 
 
-def test_early_warning_tech_exact_3_of_4_combinations():
-    """Alerta Temprana Tech se activa exactamente con >= 3 de 4 condiciones y nunca con <= 2."""
+def test_selloff_damping_on_rates_and_inflation_and_breadth_scaling():
+    """M2 y M4 se atenúan bajo SMA 200 (sin afectar >= +4%); M7 reescala amplitud alcista."""
+    hot_uptrend = _make_single_row_indicators(
+        qqq_dist_sma200_pct=8.0,
+        dfii10_max_shock_bp=50.0,
+        core_pce_yoy_pct=4.0,
+        core_pce_3m_ann_pct=4.2,
+        t5yie=2.9,
+        t5yie_chg_3m_bp=35.0,
+        pct_sectors_above_sma200=75.0,
+        pct_global_above_sma200=75.0,
+    )
+    hot_crash = _make_single_row_indicators(
+        qqq_dist_sma200_pct=-15.0,
+        dfii10_max_shock_bp=50.0,
+        core_pce_yoy_pct=4.0,
+        core_pce_3m_ann_pct=4.2,
+        t5yie=2.9,
+        t5yie_chg_3m_bp=35.0,
+        pct_sectors_above_sma200=75.0,
+        pct_global_above_sma200=75.0,
+    )
+    s_up = compute_module_scores_and_composite(hot_uptrend).iloc[0]
+    s_down = compute_module_scores_and_composite(hot_crash).iloc[0]
+
+    assert s_up["score_real_rates"] >= 78.0
+    assert s_down["score_real_rates"] < 20.0
+    assert s_up["score_inflation"] >= 80.0
+    assert s_down["score_inflation"] < 30.0
+    assert pytest.approx(s_up["score_market_breadth"], abs=1e-6) == 66.0
+
+
+def test_early_warning_tech_exact_3_of_4_combinations_and_regime_gate():
+    """Alerta Temprana Tech exige >= 3/4 condiciones Y puerta de régimen (Score >= 72 y Macro >= 68)."""
+    hot_regime = {
+        "net_liq_roc_3m_pct": 0.5,
+        "nfci": -0.75,
+        "dfii10": 2.4,
+        "dfii10_max_shock_bp": 25.0,
+        "policy_spread_bp": 70.0,
+        "cfnai": 0.55,
+        "indpro_yoy_pct": 4.0,
+        "icsa_vs_52w_min_pct": 2.0,
+        "permit_yoy_pct": 12.0,
+        "core_pce_yoy_pct": 3.1,
+        "core_pce_3m_ann_pct": 3.2,
+        "t5yie": 2.6,
+        "t5yie_chg_3m_bp": 15.0,
+        "hy_oas_bp": 290.0,
+        "bbb_oas_bp": 90.0,
+        "ccc_oas_bp": 720.0,
+        "stlfsi4": -0.65,
+        "sloos_ci": -12.0,
+        "hyg_ief_2y_minmax": 88.0,
+        "emb_ief_2y_minmax": 84.0,
+        "qqq_dist_sma200_pct": 12.0,
+        "smh_dist_sma200_pct": 18.0,
+        "iwf_iwd_2y_minmax": 80.0,
+        "pct_sectors_above_sma200": 92.0,
+        "pct_global_above_sma200": 90.0,
+        "vxn": 18.0,
+        "vix_term_ratio": 0.84,
+        "cyc_def_ma5": 88.0,
+        "spy_tlt_2y_pct": 86.0,
+        "eem_spy_2y_pct": 80.0,
+        "xlk_xlp_2y_pct": 85.0,
+    }
     cond_overrides = {
-        "c1": {"qqq_dist_sma200_pct": 17.5},          # QQQ > +15%
-        "c2": {"vxn": 15.8},                          # ^VXN < 17.5
-        "c3": {"dfii10_max_shock_bp": 38.0},          # DFII10 > +30 bp
+        "c1": {"qqq_dist_sma200_pct": 19.5},          # QQQ > +18%
+        "c2": {"vxn": 15.8},                          # ^VXN < 16.5
+        "c3": {"dfii10_max_shock_bp": 45.0},          # DFII10 > +40 bp
         "c4": {"breadth_bearish_divergence": True},   # Divergencia QQQE/QQQ
     }
 
     keys = list(cond_overrides.keys())
     for k in range(0, 5):
         for combo in itertools.combinations(keys, k):
-            merged = {}
+            merged = dict(hot_regime)
             for key in combo:
                 merged.update(cond_overrides[key])
             row = _make_single_row_indicators(**merged)
             scored = compute_module_scores_and_composite(row)
+            assert bool(scored["ew_regime_gate_met"].iloc[0]) is True
             assert int(scored["ew_conditions_met"].iloc[0]) == k
             assert bool(scored["tech_early_warning"].iloc[0]) is (k >= 3), (
                 f"Falló combinación {combo} (k={k})"
             )
 
-    alt_row = _make_single_row_indicators(
-        qqq_dist_sma200_pct=10.0,
-        smh_dist_sma200_pct=24.0,
-        vxn=16.5,
-        net_liq_roc_3m_pct=-1.2,
-        dfii10_max_shock_bp=5.0,
-        breadth_bearish_divergence=False,
-        iwf_iwd_2y_minmax=89.0,
+    # Con las 4 condiciones técnicas activas pero régimen macro neutro -> filtrada (False)
+    gated_out = _make_single_row_indicators(
+        qqq_dist_sma200_pct=20.0,
+        vxn=15.5,
+        net_liq_roc_3m_pct=-3.5,
+        breadth_bearish_divergence=True,
+        iwf_iwd_2y_minmax=95.0,
     )
-    alt_scored = compute_module_scores_and_composite(alt_row)
+    s_gated = compute_module_scores_and_composite(gated_out)
+    assert int(s_gated["ew_conditions_met"].iloc[0]) == 4
+    assert bool(s_gated["ew_regime_gate_met"].iloc[0]) is False
+    assert bool(s_gated["tech_early_warning"].iloc[0]) is False
+
+    # Rama alternativa (SMH > +28%, Liq < -2.5%, IWF/IWD > 92) dentro de régimen caliente
+    alt_merged = dict(hot_regime)
+    alt_merged.update(
+        smh_dist_sma200_pct=30.0,
+        vxn=16.0,
+        net_liq_roc_3m_pct=-3.0,
+        breadth_bearish_divergence=False,
+        iwf_iwd_2y_minmax=95.0,
+    )
+    alt_scored = compute_module_scores_and_composite(_make_single_row_indicators(**alt_merged))
     assert int(alt_scored["ew_conditions_met"].iloc[0]) == 4
     assert bool(alt_scored["tech_early_warning"].iloc[0]) is True
 
 
+def test_backtest_decouples_euphoria_red_from_amber_tech_alert():
+    """build_backtest_payload separa puntos rojos (Score >= 78) de puntos ámbar (solo Alerta Tech)."""
+    from app.scoring import build_backtest_payload
+
+    dates = pd.bdate_range("2026-01-02", periods=4)
+    df = pd.DataFrame(
+        {
+            "price_qqq": [500.0, 510.0, 505.0, 460.0],
+            "growth_macro_score": [55.0, 75.0, 79.5, 22.0],
+            "macro_subscore": [55.0, 72.0, 80.0, 20.0],
+            "market_subscore": [55.0, 82.0, 78.3, 26.7],
+            "tech_early_warning": [False, True, True, False],
+        },
+        index=dates,
+    )
+    bt = build_backtest_payload(df, ticker="QQQ", years=10)
+    assert bt["stats"]["red_zone"]["days"] == 1
+    assert bt["stats"]["euphoria_score_only"]["days"] == 1
+    assert bt["stats"]["tech_early_warning"]["days"] == 2
+    assert bt["stats"]["green_zone"]["days"] == 1
+    by_sig = [p["signal"] for p in bt["series"]]
+    assert by_sig == [None, "amber", "red", "green"]
+    assert bt["series"][1]["amber_marker"] == 510.0
+    assert bt["series"][1]["red_marker"] is None
+    assert bt["series"][2]["red_marker"] == 505.0
+    assert bt["series"][2]["amber_marker"] is None
+
+
 def test_regime_classification_and_playbook():
-    assert classify_regime(80.0)["label"] == "Euforia extrema"
+    assert classify_regime(78.0)["label"] == "Euforia extrema"
     assert classify_regime(85.0)["label"] == "Euforia extrema"
-    assert "FOMO" in classify_regime(81.0)["playbook"]
-    assert classify_regime(79.0)["label"] == "Calentamiento"
+    assert "FOMO" in classify_regime(79.0)["playbook"]
+    assert classify_regime(77.5)["label"] == "Calentamiento"
     assert classify_regime(65.0)["label"] == "Calentamiento"
     assert classify_regime(64.0)["label"] == "Neutral"
     assert classify_regime(40.0)["label"] == "Neutral"
