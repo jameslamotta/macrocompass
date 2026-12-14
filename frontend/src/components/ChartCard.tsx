@@ -58,7 +58,7 @@ export function ChartCard({
       ? categoryLabel
       : isMacro
       ? "Macro"
-      : "Mercado";
+      : "Mercado & Posicionamiento";
   const dimensionText =
     pillarLabel || (pillar3p ? PILLAR_ES[pillar3p] || pillar3p : undefined);
   const analysisText = sectionAnalysis?.paragraph || interpretation;

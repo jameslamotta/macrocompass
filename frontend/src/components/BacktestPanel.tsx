@@ -329,7 +329,7 @@ export function BacktestPanel({
 
             <div>
               <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6B7280]">
-                <span>MacroCompass Score compuesto (0–100) vs. Sub-Scores Macro (70%) y Mercado (30%)</span>
+                <span>MacroCompass Score compuesto (0–100) vs. Macro (70%) y Mercado &amp; Posicionamiento (30%)</span>
                 <span className="flex flex-wrap items-center gap-3 text-[11px]">
                   <span className="inline-flex items-center gap-1">
                     <span className="h-0.5 w-3 bg-[#2573C2]" /> Compuesto
@@ -338,7 +338,7 @@ export function BacktestPanel({
                     <span className="h-0.5 w-3 border-t border-dashed border-[#1E3A5F]" /> Macro 70%
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <span className="h-0.5 w-3 border-t border-dotted border-[#94A3B8]" /> Mercado 30%
+                    <span className="h-0.5 w-3 border-t border-dotted border-[#94A3B8]" /> Mercado &amp; Posicionamiento 30%
                   </span>
                   <span className="text-[#B91C1C]">≥ {euphMin}</span>
                   <span className="text-[#15803D]">&lt; {capMax}</span>
@@ -377,7 +377,7 @@ export function BacktestPanel({
                         const labels: Record<string, string> = {
                           score: "MacroCompass Score",
                           macro_score: "Score Macro (70%)",
-                          market_score: "Score Mercado (30%)",
+                          market_score: "Score Mercado & Posicionamiento (30%)",
                         };
                         return [`${Number(value).toFixed(1)} / 100`, labels[String(name)] || String(name)];
                       }}
@@ -424,7 +424,7 @@ export function BacktestPanel({
 
           <div className="mt-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-[13px] leading-relaxed text-[#334155]">
             <strong className="font-semibold text-[#111827]">Cómo leer el backtest:</strong>{" "}
-            compara el comportamiento histórico de {ticker} con las señales generadas en tiempo real por el score 0–100 (70% Macro / 30% Mercado). Históricamente, las zonas de capitulación (&lt; {capMax}) han precedido retornos medios más altos a 3 y 6 meses que la media general, mientras que las zonas de euforia (≥ {euphMin}) y las alertas tech suelen concentrar fases de mayor riesgo y menor rentabilidad esperada.
+            compara el comportamiento histórico de {ticker} con las señales generadas en tiempo real por el score 0–100 (70% Macro / 30% Mercado &amp; Posicionamiento). Históricamente, las zonas de capitulación (&lt; {capMax}) han precedido retornos medios más altos a 3 y 6 meses que la media general, mientras que las zonas de euforia (≥ {euphMin}) y las alertas tech suelen concentrar fases de mayor riesgo y menor rentabilidad esperada.
           </div>
 
           <div className="mt-2.5 rounded-xl border border-[#EEF0F4] bg-white px-4 py-3">

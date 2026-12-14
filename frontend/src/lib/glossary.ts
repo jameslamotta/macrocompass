@@ -162,8 +162,8 @@ export const MODULE_GLOSSARY: Record<string, GlossaryEntry[]> = {
       meaning: "Porcentaje de los 11 sectores del S&P 500 en tendencia alcista sobre su media de 200 sesiones.",
     },
     {
-      term: "Global > SMA 200",
-      meaning: "Porcentaje de los 12 grandes mercados bursátiles internacionales por encima de su media de 200 días.",
+      term: "Global BofA > SMA 200",
+      meaning: "Porcentaje de los 12 grandes mercados bursátiles internacionales (regla global BofA) por encima de su media de 200 días.",
     },
   ],
   volatility: [

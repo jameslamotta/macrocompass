@@ -15,9 +15,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "MacroCompass · Brújula Macroeconómica y de Mercado",
+  title: "MacroCompass · Macro y Mercado & Posicionamiento",
   description:
-    "Panel de control macroeconómico y de mercado (70% Macro / 30% Mercado) con puntuación 0–100, análisis histórico en 9 módulos y backtest de 10 años.",
+    "Panel de control macroeconómico y financiero (70% Macro / 30% Mercado & Posicionamiento) con puntuación 0–100, análisis histórico en 9 módulos y backtest de 10 años.",
 };
 
 export default function RootLayout({

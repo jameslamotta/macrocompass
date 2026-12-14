@@ -18,7 +18,7 @@ const SHORT_NAMES: Record<string, string> = {
   inflation: "Inflación (Core PCE) y Expectativas",
   price_of_risk: "Estrés Crediticio y Financiero",
   tech_extension: "Sobreextensión Tech, Semis y Growth",
-  market_breadth: "Amplitud US y Global",
+  market_breadth: "Amplitud US y Global BofA",
   volatility: "Volatilidad Nasdaq y Curva VIX",
   cyclicals_defensives: "Rotación Cíclicos vs. Defensivos",
 };
@@ -158,7 +158,7 @@ export function ModuleScoreStrip({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-baseline gap-2">
           <h2 className="text-[13px] font-bold tracking-wide text-[#111827] uppercase">
-            Resumen por Sección · Macro vs. Mercado (Score 0–100)
+            Resumen por Sección · Macro vs. Mercado &amp; Posicionamiento (Score 0–100)
           </h2>
           <span className="text-[11.5px] text-[#6B7280]">
             clic en cualquier fila para ir al detalle
@@ -184,7 +184,7 @@ export function ModuleScoreStrip({
         />
 
         <ComponentTable
-          title="Bloque Mercado"
+          title="Bloque Mercado & Posicionamiento"
           weightPct={marketWeightPct}
           subscore={marketSubscore}
           icon={<TrendingUp className="h-3.5 w-3.5" />}

@@ -180,7 +180,7 @@ export function MarketBreadthModule({ data }: { data: MarketBreadthModuleData })
               {kpis.pct_global_above_sma200 !== null && kpis.pct_global_above_sma200 !== undefined && (
                 <>
                   {" "}
-                  · Global:{" "}
+                  · Global BofA:{" "}
                   <strong className="font-semibold text-[#0F766E] tabular-nums">
                     {kpis.pct_global_above_sma200.toFixed(0)}%
                   </strong>{" "}
@@ -193,7 +193,7 @@ export function MarketBreadthModule({ data }: { data: MarketBreadthModuleData })
                 <span className="h-0.5 w-3 bg-[#2573C2]" /> US (11 sectores)
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="h-0.5 w-3 bg-[#0F766E]" /> Global (12 mercados)
+                <span className="h-0.5 w-3 bg-[#0F766E]" /> Global BofA (12 mercados)
               </span>
             </span>
           </div>
@@ -235,7 +235,7 @@ export function MarketBreadthModule({ data }: { data: MarketBreadthModuleData })
                   labelFormatter={(l) => formatDateES(String(l))}
                   formatter={(value, name) => [
                     `${Number(value).toFixed(0)}%`,
-                    name === "pct_sectors" ? "Sectores US > SMA 200" : "Mercados Globales (12 ETFs) > SMA 200",
+                    name === "pct_sectors" ? "Sectores US > SMA 200" : "Global BofA (12 ETFs) > SMA 200",
                   ]}
                 />
                 <Line

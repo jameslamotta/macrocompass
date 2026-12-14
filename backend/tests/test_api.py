@@ -47,9 +47,14 @@ def test_fastapi_endpoints_with_synthetic_data(synthetic_aligned_df, monkeypatch
     assert len(market_mods) == 4
     assert all("sentiment" in m and "pillar_3p" in m and "pillar_label" in m for m in dash["modules"])
     assert all("section_analysis" in m and m["section_analysis"]["paragraph"] for m in dash["modules"])
+    assert all(m["category_label"] == "Mercado & Posicionamiento" for m in market_mods)
     for mod in dash["modules"]:
-        for field in ("title", "subtitle", "category_label", "interpretation"):
-            assert "bofa" not in str(mod[field]).lower()
+        if mod["id"] == "market_breadth":
+            assert "bofa" in mod["title"].lower()
+            assert "bofa" not in str(mod["category_label"]).lower()
+        else:
+            for field in ("title", "subtitle", "category_label", "interpretation"):
+                assert "bofa" not in str(mod[field]).lower()
 
     summary = dash["summary"]
     assert 0.0 <= summary["growth_macro_score"] <= 100.0

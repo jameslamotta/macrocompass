@@ -189,12 +189,12 @@ export function PlaybookBanner({ summary }: PlaybookBannerProps) {
               id="subscore-market"
               className="rounded-xl border border-[#E5E7EB] bg-white p-3"
             >
-              <div className="flex items-center justify-between gap-1 text-[10.5px] font-bold tracking-wide text-[#374151] uppercase">
-                <span className="inline-flex items-center gap-1">
-                  <TrendingUp className="h-3 w-3" />
-                  Mercado
+              <div className="flex items-start justify-between gap-1 text-[9.5px] leading-tight font-bold tracking-wide text-[#374151] uppercase">
+                <span className="inline-flex items-start gap-1">
+                  <TrendingUp className="mt-0.5 h-3 w-3 shrink-0" />
+                  <span>Mercado &amp; Posicionamiento</span>
                 </span>
-                <span className="tabular-nums">{market_weight_pct}%</span>
+                <span className="shrink-0 tabular-nums">{market_weight_pct}%</span>
               </div>
               <div className="mt-1.5 flex items-baseline justify-between gap-1">
                 <span className="text-[22px] leading-none font-extrabold text-[#111827] tabular-nums">

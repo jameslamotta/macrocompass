@@ -257,7 +257,7 @@ export default function MacroCompassPage() {
               }`}
             >
               <TrendingUp className="h-3.5 w-3.5" />
-              Solo Mercado ({marketModules.length} · {marketWeightPct}%)
+              Solo Mercado &amp; Posicionamiento ({marketModules.length} · {marketWeightPct}%)
             </button>
           </div>
         </div>
@@ -292,7 +292,7 @@ export default function MacroCompassPage() {
           </div>
         )}
 
-        {/* Sección II: Bloque Mercado (30%) */}
+        {/* Sección II: Bloque Mercado & Posicionamiento (30%) */}
         {(filter === "all" || filter === "market") && (
           <div id="section-mercado" className="space-y-4 pt-2">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#D1D5DB] bg-[#F3F4F6]/80 px-4 py-3">
@@ -302,7 +302,7 @@ export default function MacroCompassPage() {
                 </span>
                 <div>
                   <h2 className="text-[14px] font-bold tracking-tight text-[#1E293B]">
-                    Sección II · Indicadores de Mercado y Posicionamiento ({marketWeightPct}%)
+                    Sección II · Mercado &amp; Posicionamiento ({marketWeightPct}%)
                   </h2>
                   <p className="text-[12px] text-[#475569]">
                     Sobreextensión en tecnología y semiconductores, amplitud bursátil, volatilidad y rotación entre activos
@@ -311,7 +311,7 @@ export default function MacroCompassPage() {
               </div>
               {dashboard.summary.market_subscore !== null && dashboard.summary.market_subscore !== undefined && (
                 <span className="rounded-lg bg-white px-3 py-1 text-xs font-extrabold text-[#1E293B] ring-1 ring-[#CBD5E1] tabular-nums">
-                  Score Mercado: {dashboard.summary.market_subscore.toFixed(1)} / 100
+                  Score Mercado &amp; Posicionamiento: {dashboard.summary.market_subscore.toFixed(1)} / 100
                 </span>
               )}
             </div>
@@ -333,7 +333,7 @@ export default function MacroCompassPage() {
         <footer className="border-t border-[#E6E8EC] pt-5 pb-8 text-[11.5px] text-[#7B8494]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span>
-              MacroCompass · {macroWeightPct}% Macro / {marketWeightPct}% Mercado · Escala 0–100 · Pesos en{" "}
+              MacroCompass · {macroWeightPct}% Macro / {marketWeightPct}% Mercado &amp; Posicionamiento · Escala 0–100 · Pesos en{" "}
               <code className="rounded bg-[#F3F4F6] px-1 py-0.5 font-mono text-[11px] text-[#374151]">
                 config/weights.yaml
               </code>

@@ -40,11 +40,11 @@ export function HeaderBar({
                 MacroCompass
               </h1>
               <span className="text-xs font-semibold tracking-wide text-[#2573C2]">
-                Macro &amp; Mercado
+                Macro · Mercado &amp; Posicionamiento
               </span>
             </div>
             <p className="text-[12px] text-[#6B7280]">
-              {macroWeightPct}% Macroeconomía · {marketWeightPct}% Mercado · Escala 0–100 (&lt;{capMax} Capitulación · ≥{euphMin} Euforia)
+              {macroWeightPct}% Macro · {marketWeightPct}% Mercado &amp; Posicionamiento · Escala 0–100 (&lt;{capMax} Capitulación · ≥{euphMin} Euforia)
             </p>
           </div>
         </div>

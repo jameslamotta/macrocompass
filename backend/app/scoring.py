@@ -815,7 +815,7 @@ def build_dashboard_payload(
         cat = module_groups.get(mod_id, "macro")
         return {
             "category": cat,
-            "category_label": "Macro" if cat == "macro" else "Mercado",
+            "category_label": "Macro" if cat == "macro" else "Mercado & Posicionamiento",
             "pillar_3p": pillar_3p,
             "pillar_label": pillar_label,
             "sentiment": classify_bofa_sentiment(score_val, cap_max=cap_max, euph_min=euph_min),
@@ -1517,7 +1517,7 @@ def build_dashboard_payload(
     breadth_hist = _historical_stats(_col_or_nan(scored, "pct_sectors_above_sma200"), years=5)
 
     if pct_sec_now is not None:
-        glb_part = f" y el {pct_glb_now:.0f}% de las grandes bolsas internacionales ({glb_above_n}/{glb_valid_n})" if pct_glb_now is not None else ""
+        glb_part = f" y el {pct_glb_now:.0f}% de la amplitud global BofA ({glb_above_n}/{glb_valid_n} mercados)" if pct_glb_now is not None else ""
         if div_now:
             m7_sit = (
                 f"Alerta de divergencia bajista: el Nasdaq se acerca a máximos pero la acción media pierde fuerza frente a las megacaps "
@@ -1562,8 +1562,8 @@ def build_dashboard_payload(
     module_7 = {
         "id": "market_breadth",
         "number": 7,
-        "title": "Amplitud de Mercado US y Global",
-        "subtitle": "Cuántas acciones, sectores de EE. UU. y mercados internacionales acompañan realmente la tendencia del índice",
+        "title": "Amplitud de Mercado US y Global BofA",
+        "subtitle": "Cuántas acciones, sectores de EE. UU. y mercados globales (BofA · 12 mercados) acompañan realmente la tendencia del índice",
         "weight": weights["market_breadth"],
         "score": m7_score,
         **_meta_tags("market_breadth", "Positioning", "Posicionamiento", m7_score),
@@ -1962,23 +1962,23 @@ def build_daily_macro_briefing(
     else:
         headline = "Escenario equilibrado en zona neutral: sin señales de euforia excesiva ni de estrés sistémico"
 
-    # Párrafo 1: Contexto general, tendencia de fondo, posición histórica y balance Macro vs. Mercado
+    # Párrafo 1: Contexto general, tendencia de fondo, posición histórica y balance Macro vs. Mercado & Posicionamiento
     if macro_subscore is not None and market_subscore is not None:
         if div_pts >= 12.0:
             balance_clause = (
-                f"Existe una divergencia relevante entre ambos bloques: el mercado ({market_subscore:.0f}/100, peso {market_weight_pct}%) "
+                f"Existe una divergencia relevante entre ambos bloques: Mercado & Posicionamiento ({market_subscore:.0f}/100, peso {market_weight_pct}%) "
                 f"cotiza bastante más caliente que los datos macroeconómicos ({macro_subscore:.0f}/100, peso {macro_weight_pct}%), "
                 "lo que suele reducir el margen de error si los datos económicos decepcionan."
             )
         elif div_pts <= -12.0:
             balance_clause = (
-                f"Se observa una divergencia constructiva a vigilar: el bloque de mercado ({market_subscore:.0f}/100, peso {market_weight_pct}%) "
+                f"Se observa una divergencia constructiva a vigilar: el bloque de Mercado & Posicionamiento ({market_subscore:.0f}/100, peso {market_weight_pct}%) "
                 f"descuenta bastante más miedo que los fundamentos macroeconómicos ({macro_subscore:.0f}/100, peso {macro_weight_pct}%), "
                 "algo habitual en correcciones técnicas donde el sentimiento cae más rápido que la economía real."
             )
         else:
             balance_clause = (
-                f"Tanto los fundamentos macroeconómicos ({macro_subscore:.0f}/100, peso {macro_weight_pct}%) como los indicadores de mercado "
+                f"Tanto el bloque Macro ({macro_subscore:.0f}/100, peso {macro_weight_pct}%) como Mercado & Posicionamiento "
                 f"({market_subscore:.0f}/100, peso {market_weight_pct}%) apuntan en una dirección coherente, sin grandes desconexiones entre economía y precios."
             )
     else:
