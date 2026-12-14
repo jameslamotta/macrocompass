@@ -3,10 +3,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { Landmark, Layers, TrendingUp } from "lucide-react";
 import { BacktestPanel } from "@/components/BacktestPanel";
+import { GlobalContextPanel } from "@/components/GlobalContextPanel";
 import { HeaderBar } from "@/components/HeaderBar";
 import { MacroBriefingCard } from "@/components/MacroBriefingCard";
 import { ModuleScoreStrip } from "@/components/ModuleScoreStrip";
 import { PlaybookBanner } from "@/components/PlaybookBanner";
+import { StrategyMatrixPanel } from "@/components/StrategyMatrixPanel";
+import { TacticalRadarPanel } from "@/components/TacticalRadarPanel";
 import { CyclicalsDefensivesModule } from "@/components/modules/CyclicalsDefensivesModule";
 import { EconomicGrowthModule } from "@/components/modules/EconomicGrowthModule";
 import { InflationModule } from "@/components/modules/InflationModule";
@@ -199,12 +202,31 @@ export default function MacroCompassPage() {
 
         <PlaybookBanner summary={dashboard.summary} />
 
+        {dashboard.summary.tactical_radar && (
+          <TacticalRadarPanel
+            score={dashboard.summary.growth_macro_score}
+            capMax={capMax}
+            euphMin={euphMin}
+            radar={dashboard.summary.tactical_radar}
+          />
+        )}
+
+        {(dashboard.summary.macro_quadrant ||
+          (dashboard.summary.asset_allocation_biases &&
+            dashboard.summary.asset_allocation_biases.length > 0)) && (
+          <StrategyMatrixPanel
+            quadrant={dashboard.summary.macro_quadrant}
+            biases={dashboard.summary.asset_allocation_biases}
+          />
+        )}
+
         <ModuleScoreStrip
           modules={dashboard.modules}
           macroSubscore={dashboard.summary.macro_subscore}
           marketSubscore={dashboard.summary.market_subscore}
           macroWeightPct={macroWeightPct}
           marketWeightPct={marketWeightPct}
+          topMovers1m={dashboard.summary.top_movers_1m}
         />
 
         {/* Barra de filtro interactivo por categoría (Macro vs Mercado) */}
@@ -320,6 +342,11 @@ export default function MacroCompassPage() {
               {marketModules.map((mod) => renderModule(mod))}
             </div>
           </div>
+        )}
+
+        {/* Contexto Global Diario (informativo · peso 0% en el Score) */}
+        {dashboard.summary.global_context && (
+          <GlobalContextPanel data={dashboard.summary.global_context} />
         )}
 
         {/* Backtest Histórico 10 años */}

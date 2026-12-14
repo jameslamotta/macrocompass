@@ -38,6 +38,7 @@ export function EconomicGrowthModule({ data }: { data: EconomicGrowthModuleData 
       sentiment={data.sentiment}
       interpretation={data.interpretation}
       sectionAnalysis={data.section_analysis}
+      freshness={data.freshness}
       badge={
         isRecession ? (
           <span className="rounded-full border border-[#BBF7D0] bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-semibold text-[#15803D]">

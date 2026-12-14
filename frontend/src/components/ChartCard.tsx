@@ -1,9 +1,10 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { BookOpen, History, TrendingUp } from "lucide-react";
+import { BookOpen, Clock, History, TrendingUp } from "lucide-react";
+import { formatDateES } from "@/lib/api";
 import { MODULE_GLOSSARY, type GlossaryEntry } from "@/lib/glossary";
-import type { BofASentiment, SectionAnalysis } from "@/lib/types";
+import type { BofASentiment, ModuleFreshness, SectionAnalysis } from "@/lib/types";
 import { scoreColorClasses } from "./ModuleScoreStrip";
 
 const PILLAR_ES: Record<string, string> = {
@@ -25,6 +26,7 @@ interface ChartCardProps {
   pillar3p?: string;
   pillarLabel?: string;
   sentiment?: BofASentiment;
+  freshness?: ModuleFreshness;
   interpretation: string;
   sectionAnalysis?: SectionAnalysis;
   glossary?: GlossaryEntry[];
@@ -45,6 +47,7 @@ export function ChartCard({
   pillar3p,
   pillarLabel,
   sentiment,
+  freshness,
   interpretation,
   sectionAnalysis,
   glossary,
@@ -69,7 +72,7 @@ export function ChartCard({
       id={`module-${id}`}
       className="scroll-mt-20 border-t border-[#E6E8EC] pt-7 pb-4"
     >
-      {/* Cabecera editorial: bloque Macro/Mercado + dimensión + título + subtítulo + score/100 */}
+      {/* Cabecera editorial: bloque Macro/Mercado + dimensión + frescura + título + score/100 */}
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -90,6 +93,20 @@ export function ChartCard({
             <span className="text-[11px] font-medium text-[#7B8494] tabular-nums">
               M{number} · Peso {Math.round(weight * 100)}%
             </span>
+            {freshness && (
+              <span
+                title={freshness.lag_note}
+                className="inline-flex items-center gap-1 rounded-md bg-[#F8FAFC] px-2 py-0.5 text-[10.5px] font-medium text-[#64748B] ring-1 ring-[#E2E8F0]"
+              >
+                <Clock className="h-3 w-3 text-[#94A3B8]" />
+                {freshness.frequency}
+                {freshness.frequency.includes("Mensual") && freshness.last_update_date && (
+                  <span className="tabular-nums opacity-80">
+                    · últ. cambio {formatDateES(freshness.last_update_date)}
+                  </span>
+                )}
+              </span>
+            )}
           </div>
 
           <h3 className="text-[19px] leading-snug font-bold tracking-[-0.02em] text-[#111827]">

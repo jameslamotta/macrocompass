@@ -11,6 +11,15 @@ import numpy as np
 import pandas as pd
 
 from app.config import load_weights_config
+from app.insights import (
+    build_asset_allocation_biases,
+    build_global_context,
+    build_macro_quadrant,
+    build_tactical_radar,
+    compute_forward_max_drawdown,
+    enrich_modules_with_deltas_and_freshness,
+    extract_backtest_episodes,
+)
 
 
 def piecewise_score(
@@ -1842,8 +1851,38 @@ def build_dashboard_payload(
         euph_min=euph_min,
     )
 
+    as_of_iso = pd.Timestamp(last_dt).strftime("%Y-%m-%d")
+    top_movers_1m = enrich_modules_with_deltas_and_freshness(scored, all_modules, as_of_iso)
+    macro_quadrant = build_macro_quadrant(scored, latest)
+    asset_biases = build_asset_allocation_biases(
+        score_now=score_now,
+        macro_sub=macro_sub_now,
+        market_sub=market_sub_now,
+        quadrant=macro_quadrant,
+        ew_active=bool(early_warning["active"]),
+        credit_buy=credit_buy_now,
+        sahm_now=sahm_now,
+        dfii10_now=dfii10_now,
+        pce_yoy_now=pce_yoy_now,
+        cap_max=cap_max,
+        euph_min=euph_min,
+    )
+    tactical_radar = build_tactical_radar(
+        scored=scored,
+        latest=latest,
+        score_now=score_now,
+        regime=regime,
+        early_warning=early_warning,
+        credit_buy=credit_buy_now,
+        credit_triggers=credit_triggers,
+        cap_max=cap_max,
+        euph_min=euph_min,
+        cfg=cfg,
+    )
+    global_context = build_global_context(scored, latest)
+
     return {
-        "as_of_date": pd.Timestamp(last_dt).strftime("%Y-%m-%d"),
+        "as_of_date": as_of_iso,
         "metadata": metadata,
         "summary": {
             "growth_macro_score": score_now,
@@ -1868,6 +1907,11 @@ def build_dashboard_payload(
                 "euphoria_min": euph_min,
             },
             "daily_briefing": daily_briefing,
+            "macro_quadrant": macro_quadrant,
+            "asset_allocation_biases": asset_biases,
+            "tactical_radar": tactical_radar,
+            "top_movers_1m": top_movers_1m,
+            "global_context": global_context,
         },
         "modules": all_modules,
     }
@@ -2127,9 +2171,10 @@ def build_backtest_payload(
     if df.empty:
         raise ValueError(f"No hay historial disponible para {clean_ticker}.")
 
-    # Retornos futuros descriptivos (solo para estadísticas de evaluación ex-post, nunca usados en el score)
+    # Retornos futuros y drawdown máximo descriptivos (solo para evaluación ex-post, nunca usados en el score)
     df["fwd_3m_pct"] = (df[price_col].shift(-63) / df[price_col] - 1.0) * 100.0
     df["fwd_6m_pct"] = (df[price_col].shift(-126) / df[price_col] - 1.0) * 100.0
+    df["fwd_max_dd_3m_pct"] = compute_forward_max_drawdown(df[price_col], horizon=63)
 
     cutoff = df.index[-1] - pd.DateOffset(years=years)
     window = df[df.index >= cutoff].copy()
@@ -2185,12 +2230,26 @@ def build_backtest_payload(
             if pos - last_idx >= 15:
                 episodes += 1
             last_idx = int(pos)
+        f3 = sub["fwd_3m_pct"].dropna()
+        f6 = sub["fwd_6m_pct"].dropna()
+        dd3 = sub["fwd_max_dd_3m_pct"].dropna()
         return {
             "days": int(mask.sum()),
             "episodes": episodes,
-            "avg_fwd_3m_pct": _clean_float(sub["fwd_3m_pct"].mean(), 1) if not sub["fwd_3m_pct"].dropna().empty else None,
-            "avg_fwd_6m_pct": _clean_float(sub["fwd_6m_pct"].mean(), 1) if not sub["fwd_6m_pct"].dropna().empty else None,
+            "avg_fwd_3m_pct": _clean_float(f3.mean(), 1) if not f3.empty else None,
+            "avg_fwd_6m_pct": _clean_float(f6.mean(), 1) if not f6.empty else None,
+            "hit_rate_3m_pct": _clean_float(float((f3 > 0).mean() * 100.0), 0) if not f3.empty else None,
+            "hit_rate_6m_pct": _clean_float(float((f6 > 0).mean() * 100.0), 0) if not f6.empty else None,
+            "avg_max_dd_3m_pct": _clean_float(dd3.mean(), 1) if not dd3.empty else None,
         }
+
+    episodes_list = extract_backtest_episodes(
+        window=window,
+        price_col=price_col,
+        is_red=is_red,
+        is_amber=is_amber,
+        is_green=is_green,
+    )
 
     return {
         "ticker": clean_ticker,
@@ -2208,5 +2267,6 @@ def build_backtest_payload(
             "green_zone": _zone_stats(is_green),
             "baseline": _zone_stats(pd.Series(True, index=window.index)),
         },
+        "episodes": episodes_list,
         "series": points,
     }

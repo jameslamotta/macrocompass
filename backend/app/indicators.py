@@ -422,4 +422,27 @@ def compute_all_indicators(
     res["eem_spy_ratio"] = eem_spy_ratio
     res["eem_spy_2y_pct"] = eem_spy_2y_pct
 
-    return res
+    # ------------------------------------------------------------------
+    # Contexto Global Diario (informativo): Dólar (UUP) y Cobre/Oro (CPER/GLD)
+    # ------------------------------------------------------------------
+    uup = _safe_col(df, "UUP")
+    cper = _safe_col(df, "CPER")
+    gld = _safe_col(df, "GLD")
+
+    uup_sma200 = uup.rolling(window=200, min_periods=126).mean()
+    copper_gold_ratio = cper / gld.replace(0.0, np.nan)
+    global_ctx = pd.DataFrame(
+        {
+            "uup_price": uup,
+            "uup_dist_sma200_pct": (uup / uup_sma200.replace(0.0, np.nan) - 1.0) * 100.0,
+            "uup_roc_3m_pct": (uup / uup.shift(63).replace(0.0, np.nan) - 1.0) * 100.0,
+            "uup_2y_pct": rolling_percentile_0_100(uup, window=504, min_periods=126),
+            "gld_price": gld,
+            "cper_price": cper,
+            "copper_gold_ratio": copper_gold_ratio,
+            "copper_gold_roc_3m_pct": (copper_gold_ratio / copper_gold_ratio.shift(63).replace(0.0, np.nan) - 1.0) * 100.0,
+            "copper_gold_2y_pct": rolling_percentile_0_100(copper_gold_ratio, window=504, min_periods=126),
+        },
+        index=df.index,
+    )
+    return pd.concat([res, global_ctx], axis=1)

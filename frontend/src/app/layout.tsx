@@ -15,7 +15,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "MacroCompass · Macro y Mercado & Posicionamiento",
+  title: "MacroCompass · Indicadores Macro y de Mercado",
   description:
     "Panel de control macroeconómico y financiero (70% Macro / 30% Mercado & Posicionamiento) con puntuación 0–100, análisis histórico en 9 módulos y backtest de 10 años.",
 };

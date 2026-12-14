@@ -71,6 +71,20 @@ def test_fastapi_endpoints_with_synthetic_data(synthetic_aligned_df, monkeypatch
     assert "bofa" not in summary["daily_briefing"]["headline"].lower()
     assert all("bofa" not in p.lower() for p in summary["daily_briefing"]["paragraphs"])
 
+    # Bloque 1: Cuadrante macro, sesgos estratégicos, radar táctico y motores 1M
+    assert summary["macro_quadrant"]["key"] in ("goldilocks", "reflation", "stagflation", "disinflation")
+    assert len(summary["asset_allocation_biases"]) == 5
+    assert summary["tactical_radar"]["consecutive_days_in_regime"] >= 1
+    assert len(summary["tactical_radar"]["tranche_plan"]["steps"]) >= 3
+    assert "rising" in summary["top_movers_1m"] and "falling" in summary["top_movers_1m"]
+    assert all("freshness" in m and "weighted_contribution" in m for m in dash["modules"])
+
+    # Bloque 2: Contexto global diario (Dólar UUP y Cobre/Oro)
+    assert summary["global_context"] is not None
+    assert summary["global_context"]["kpis"]["uup_price"] is not None
+    assert summary["global_context"]["kpis"]["copper_gold_ratio"] is not None
+    assert len(summary["global_context"]["series"]) > 50
+
     for ticker in ("QQQ", "SMH", "SPY"):
         r_bt = client.get(f"/api/backtest?ticker={ticker}&years=5")
         assert r_bt.status_code == 200
@@ -82,3 +96,6 @@ def test_fastapi_endpoints_with_synthetic_data(synthetic_aligned_df, monkeypatch
         assert "macro_score" in bt["series"][-1]
         assert "market_score" in bt["series"][-1]
         assert "amber_marker" in bt["series"][-1]
+        assert "hit_rate_6m_pct" in bt["stats"]["baseline"]
+        assert "avg_max_dd_3m_pct" in bt["stats"]["baseline"]
+        assert isinstance(bt["episodes"], list)

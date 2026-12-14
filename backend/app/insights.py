@@ -1,0 +1,879 @@
+"""Analítica estratégica y táctica para MacroCompass (Bloques 1 y 2).
+
+Genera de forma estrictamente causal (salvo estadísticas ex-post del backtest):
+  1. Matriz de 4 regímenes macro (Crecimiento × Inflación).
+  2. Mapa de sesgos estratégicos por clase de activo.
+  3. Radar táctico: momentum de señal, proximidad a umbrales, freno monetario y plan de tramos.
+  4. Contexto global diario: Dólar EE. UU. (UUP) y ratio Cobre/Oro (CPER / GLD).
+  5. Δ 1M, contribución ponderada y frescura de datos por módulo.
+  6. Métricas de riesgo real en backtest (Hit Rate, Max Drawdown 3M y tabla de episodios).
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+
+def _clean_float(val: Any, digits: int = 2) -> float | None:
+    if val is None:
+        return None
+    try:
+        f = float(val)
+    except (TypeError, ValueError):
+        return None
+    if math.isnan(f) or math.isinf(f):
+        return None
+    return round(f, digits)
+
+
+def _col_or_nan(df: pd.DataFrame, col: str) -> pd.Series:
+    if col in df.columns:
+        return pd.to_numeric(df[col], errors="coerce").astype(float)
+    return pd.Series(np.nan, index=df.index, dtype=float, name=col)
+
+
+def _delta_days_ago(series: pd.Series, days: int) -> float | None:
+    s = pd.to_numeric(series, errors="coerce").dropna()
+    if len(s) < 2:
+        return None
+    last_dt = s.index[-1]
+    prior = s[s.index <= last_dt - pd.Timedelta(days=days)]
+    if prior.empty:
+        return None
+    return float(s.iloc[-1] - prior.iloc[-1])
+
+
+def _last_change_date(series: pd.Series) -> str | None:
+    """Devuelve la fecha más reciente en que cambió el valor de una serie (útil para series con ffill)."""
+    s = pd.to_numeric(series, errors="coerce").dropna()
+    if s.empty:
+        return None
+    changed = s[s.diff().abs().fillna(1.0) > 1e-12]
+    if changed.empty:
+        return pd.Timestamp(s.index[-1]).strftime("%Y-%m-%d")
+    return pd.Timestamp(changed.index[-1]).strftime("%Y-%m-%d")
+
+
+# ======================================================================
+# 1. CUADRANTE MACRO (CRECIMIENTO × INFLACIÓN)
+# ======================================================================
+
+def build_macro_quadrant(scored: pd.DataFrame, latest: pd.Series) -> dict[str, Any]:
+    """Clasifica el entorno económico en uno de 4 cuadrantes causales (Crecimiento × Inflación)."""
+    cfnai = _clean_float(latest.get("cfnai"), 2)
+    cfnai_3m = _delta_days_ago(_col_or_nan(scored, "cfnai"), 90)
+    indpro_yoy = _clean_float(latest.get("indpro_yoy_pct"), 1)
+    sahm = _clean_float(latest.get("sahm"), 2)
+
+    pce_yoy = _clean_float(latest.get("core_pce_yoy_pct"), 2)
+    pce_3m = _clean_float(latest.get("core_pce_3m_ann_pct"), 2)
+    t5yie = _clean_float(latest.get("t5yie"), 2)
+    t5yie_3m_bp = _clean_float(latest.get("t5yie_chg_3m_bp"), 0)
+
+    # Eje Crecimiento: expansión estable/acelerando vs desaceleración/contracción
+    if sahm is not None and sahm >= 0.50:
+        growth_up = False
+    elif cfnai is not None:
+        growth_up = (cfnai >= -0.15) or (cfnai >= -0.35 and cfnai_3m is not None and cfnai_3m >= 0.15)
+    elif indpro_yoy is not None:
+        growth_up = indpro_yoy >= 0.0
+    else:
+        growth_up = True
+
+    # Eje Inflación: alta/reacelerando vs controlada/desinflando
+    if pce_yoy is not None:
+        sticky_high = pce_yoy >= 2.6
+        reaccelerating = (pce_3m is not None and pce_3m >= 2.8 and pce_3m > pce_yoy + 0.15)
+        breakeven_hot = (t5yie is not None and t5yie >= 2.55) or (t5yie_3m_bp is not None and t5yie_3m_bp >= 25)
+        inflation_up = sticky_high or reaccelerating or breakeven_hot
+    elif t5yie is not None:
+        inflation_up = t5yie >= 2.50
+    else:
+        inflation_up = False
+
+    if growth_up and not inflation_up:
+        key = "goldilocks"
+        label = "Goldilocks"
+        tone = "green"
+        summary = (
+            "Crecimiento económico resistente combinado con inflación controlada: el entorno históricamente más favorable "
+            "para activos de crecimiento, tecnología y expansión de múltiplos."
+        )
+        leaders = ["Tech y Semiconductores (QQQ, SMH)", "Bolsa EE. UU. (SPY)", "Crédito Corporativo"]
+        laggards = ["Exceso de liquidez", "Defensivos puros"]
+    elif growth_up and inflation_up:
+        key = "reflation"
+        label = "Reflación"
+        tone = "amber"
+        summary = (
+            "La economía crece pero las presiones de precios siguen altas o repuntando: la Fed tiene menos margen para bajar tipos, "
+            "lo que favorece rotación cíclica y penaliza la duración larga en bonos."
+        )
+        leaders = ["Cíclicos e Industria (XLI, XLF)", "Semiconductores / Energía", "Activos reales / Materias primas"]
+        laggards = ["Bonos largos del Tesoro (TLT)", "Growth muy caro en múltiplos"]
+    elif (not growth_up) and inflation_up:
+        key = "stagflation"
+        label = "Estanflación"
+        tone = "red"
+        summary = (
+            "Combinación incómoda de enfriamiento económico con inflación pegajosa: los márgenes se estrechan y la Fed tarda más en rescatar. "
+            "Priorizar liquidez, calidad defensiva y compras muy pacientes."
+        )
+        leaders = ["Liquidez / Renta fija corta", "Oro (GLD) y Defensivos de calidad (XLP, XLV)"]
+        laggards = ["Beta alta sin beneficios", "Bonos largos (TLT)", "Cíclicos apalancados"]
+    else:
+        key = "disinflation"
+        label = "Desinflación / Enfriamiento"
+        tone = "teal"
+        summary = (
+            "La actividad se enfría mientras la inflación cede: la Fed recupera capacidad para recortar tipos. "
+            "Los bonos del Tesoro vuelven a actuar como cobertura y conviene preparar compras escalonadas en calidad tech."
+        )
+        leaders = ["Bonos del Tesoro (IEF, TLT)", "Calidad defensiva (XLV, XLU)", "Compras escalonadas en QQQ si Score <25"]
+        laggards = ["Cíclicos sensibles al crédito", "Small caps apalancadas"]
+
+    g_parts = []
+    if cfnai is not None:
+        g_parts.append(f"CFNAI {cfnai:+.2f}")
+    if indpro_yoy is not None:
+        g_parts.append(f"INDPRO {indpro_yoy:+.1f}%")
+    if sahm is not None:
+        g_parts.append(f"Sahm {sahm:.2f}")
+
+    i_parts = []
+    if pce_yoy is not None:
+        i_parts.append(f"Core PCE {pce_yoy:.2f}%")
+    if pce_3m is not None:
+        i_parts.append(f"3M anual. {pce_3m:.2f}%")
+    if t5yie is not None:
+        i_parts.append(f"Breakeven 5A {t5yie:.2f}%")
+
+    return {
+        "key": key,
+        "label": label,
+        "tone": tone,
+        "growth_up": growth_up,
+        "growth_state": "Expansión / Estable" if growth_up else "Desaceleración / Contracción",
+        "inflation_up": inflation_up,
+        "inflation_state": "Alta / Pegajosa" if inflation_up else "Controlada / Bajando",
+        "summary": summary,
+        "leaders": leaders,
+        "laggards": laggards,
+        "growth_metrics": " · ".join(g_parts) if g_parts else "N/D",
+        "inflation_metrics": " · ".join(i_parts) if i_parts else "N/D",
+    }
+
+
+# ======================================================================
+# 2. MAPA DE SESGOS ESTRATÉGICOS POR CLASE DE ACTIVO
+# ======================================================================
+
+def build_asset_allocation_biases(
+    score_now: float,
+    macro_sub: float | None,
+    market_sub: float | None,
+    quadrant: dict[str, Any],
+    ew_active: bool,
+    credit_buy: bool,
+    sahm_now: float | None,
+    dfii10_now: float | None,
+    pce_yoy_now: float | None,
+    cap_max: float = 25.0,
+    euph_min: float = 76.0,
+) -> list[dict[str, str]]:
+    """Traduce Score 0-100 + Cuadrante Macro + Señales tácticas en sesgos concretos por activo."""
+    q_key = quadrant["key"]
+    sahm_alert = sahm_now is not None and sahm_now >= 0.50
+    div = (market_sub - macro_sub) if (macro_sub is not None and market_sub is not None) else 0.0
+
+    # 1) Tech y Semiconductores (QQQ / SMH)
+    if score_now >= euph_min or ew_active:
+        tech_stance = "infraponderar"
+        tech_why = (
+            "Zona de euforia o Alerta Tech activa: recortar 15–30% en ganadoras extendidas y evitar nuevas entradas por FOMO."
+        )
+    elif score_now < cap_max or credit_buy:
+        tech_stance = "sobreponderar"
+        tech_why = (
+            "Ventana contrarian de acumulación escalonada en líderes tech"
+            + (" (espaciar tramos varias semanas por cautela recesiva/estanflación)." if (sahm_alert or q_key == "stagflation") else " en 3–4 tramos.")
+        )
+    elif score_now >= 65.0 or q_key == "stagflation":
+        tech_stance = "infraponderar" if q_key == "stagflation" else "neutral"
+        tech_why = (
+            "Entorno estanflacionario o de calentamiento: mantener solo calidad de balance fuerte y ajustar stops dinámicos."
+        )
+    elif q_key == "goldilocks" and score_now < 60.0:
+        tech_stance = "sobreponderar"
+        tech_why = "Cuadrante Goldilocks sin sobrecompra extrema: viento de cola estructural para crecimiento y semiconductores."
+    else:
+        tech_stance = "neutral"
+        tech_why = "Mantener posición núcleo sin perseguir subidas; reservar liquidez para retrocesos o compras selectivas."
+
+    # 2) Renta Variable Amplia y Cíclicos (SPY / RSP / XLI)
+    if score_now >= euph_min:
+        eq_stance = "infraponderar"
+        eq_why = "Posicionamiento y ciclo en niveles exigentes: priorizar protección de beneficios sobre beta cíclica."
+    elif score_now < cap_max:
+        eq_stance = "sobreponderar"
+        eq_why = "Sentimiento lavado en mínimos históricos: empezar a construir exposición amplia (SPY/RSP) de forma gradual."
+    elif q_key in ("goldilocks", "reflation") and score_now < 68.0:
+        eq_stance = "sobreponderar" if div <= 10 else "neutral"
+        eq_why = (
+            "Actividad económica en expansión apoya beneficios empresariales; preferir participación amplia (RSP/cíclicos) frente a concentración."
+        )
+    elif q_key == "stagflation":
+        eq_stance = "infraponderar"
+        eq_why = "Menor crecimiento con inflación resistente presiona márgenes cíclicos; reducir sensibilidad económica."
+    else:
+        eq_stance = "neutral"
+        eq_why = "Mantener exposición diversificada en cartera núcleo sin sobreapalancarse en sectores cíclicos."
+
+    # 3) Defensivos y Calidad (XLP / XLV / XLU)
+    if score_now >= 68.0 or ew_active or q_key == "stagflation":
+        def_stance = "sobreponderar"
+        def_why = "Refugio útil ante valoraciones tensas, alerta tech o desaceleración con inflación pegajosa."
+    elif score_now < cap_max and q_key != "stagflation":
+        def_stance = "infraponderar"
+        def_why = "En zonas de capitulación conviene rotar progresivamente desde defensivos hacia activos de mayor recuperación."
+    else:
+        def_stance = "neutral"
+        def_why = "Conservar un bloque estable de calidad/salud como amortiguador natural de volatilidad."
+
+    # 4) Bonos del Tesoro / Duración (IEF / TLT)
+    infl_high = pce_yoy_now is not None and pce_yoy_now >= 2.8
+    real_yield_attractive = dfii10_now is not None and dfii10_now >= 1.8
+    if q_key == "disinflation" and not infl_high:
+        bond_stance = "sobreponderar"
+        bond_why = "Desaceleración con inflación a la baja: los bonos del Tesoro ofrecen carry atractivo y protección si la Fed recorta."
+    elif q_key in ("reflation", "stagflation") and infl_high:
+        bond_stance = "infraponderar"
+        bond_why = "Inflación resistente sobre 2,8% penaliza la duración larga; priorizar tramos cortos frente a TLT."
+    elif real_yield_attractive and score_now >= 65.0:
+        bond_stance = "sobreponderar"
+        bond_why = f"Tipos reales atractivos ({dfii10_now:.2f}%) en un entorno bursátil exigente: buen refugio con rentabilidad real positiva."
+    else:
+        bond_stance = "neutral"
+        bond_why = "Mantener duración intermedia (IEF) como diversificador sin asumir apuestas direccionales extremas en tipos."
+
+    # 5) Liquidez / Renta Fija Corta (Caja)
+    if score_now >= euph_min or ew_active:
+        cash_stance = "sobreponderar"
+        cash_why = "Acumular caja remunerada (letras/monetarios) tras tomas parciales para tener pólvora seca en futuras correcciones."
+    elif score_now >= 65.0 or q_key == "stagflation":
+        cash_stance = "sobreponderar"
+        cash_why = "No desplegar capital nuevo todavía; mantener colchón táctico remunerado esperando mejores precios."
+    elif score_now < cap_max:
+        cash_stance = "infraponderar"
+        cash_why = "Momento de desplegar liquidez acumulada en tramos disciplinados hacia renta variable de calidad."
+    else:
+        cash_stance = "neutral"
+        cash_why = "Conservar reserva táctica habitual para oportunidades puntuales o retrocesos hacia <25."
+
+    labels = {
+        "sobreponderar": "Sobreponderar",
+        "neutral": "Neutral",
+        "infraponderar": "Infraponderar",
+    }
+
+    return [
+        {
+            "id": "tech",
+            "asset": "Tech y Semiconductores",
+            "tickers": "QQQ · SMH",
+            "stance": tech_stance,
+            "stance_label": labels[tech_stance],
+            "rationale": tech_why,
+        },
+        {
+            "id": "broad_equity",
+            "asset": "Bolsa Amplia y Cíclicos",
+            "tickers": "SPY · RSP · XLI",
+            "stance": eq_stance,
+            "stance_label": labels[eq_stance],
+            "rationale": eq_why,
+        },
+        {
+            "id": "defensives",
+            "asset": "Defensivos y Calidad",
+            "tickers": "XLP · XLV · XLU",
+            "stance": def_stance,
+            "stance_label": labels[def_stance],
+            "rationale": def_why,
+        },
+        {
+            "id": "bonds",
+            "asset": "Bonos del Tesoro / Duración",
+            "tickers": "IEF · TLT",
+            "stance": bond_stance,
+            "stance_label": labels[bond_stance],
+            "rationale": bond_why,
+        },
+        {
+            "id": "cash",
+            "asset": "Liquidez / Renta Fija Corta",
+            "tickers": "Caja · T-Bills",
+            "stance": cash_stance,
+            "stance_label": labels[cash_stance],
+            "rationale": cash_why,
+        },
+    ]
+
+
+# ======================================================================
+# 3. RADAR TÁCTICO: MOMENTUM, PROXIMIDAD, FRENO MONETARIO Y PLAN DE TRAMOS
+# ======================================================================
+
+def build_tactical_radar(
+    scored: pd.DataFrame,
+    latest: pd.Series,
+    score_now: float,
+    regime: dict[str, Any],
+    early_warning: dict[str, Any],
+    credit_buy: bool,
+    credit_triggers: list[str],
+    cap_max: float = 25.0,
+    euph_min: float = 76.0,
+    cfg: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Calcula momentum del score, proximidad a umbrales, aviso de freno monetario y checklist de tramos."""
+    th = (cfg or {}).get("thresholds", {})
+    s = scored["growth_macro_score"].dropna()
+
+    # Días consecutivos en el régimen actual
+    def _regime_key_for(val: float) -> str:
+        if val >= euph_min:
+            return "euforia_extrema"
+        if val >= 65.0:
+            return "calentamiento"
+        if val >= 40.0:
+            return "neutral"
+        if val >= cap_max:
+            return "miedo_estres"
+        return "capitulacion"
+
+    cur_key = _regime_key_for(score_now)
+    consec_days = 0
+    for v in reversed(s.to_numpy(dtype=float)):
+        if _regime_key_for(float(v)) == cur_key:
+            consec_days += 1
+        else:
+            break
+
+    score_5d = _clean_float(score_now - float(s.iloc[-6]), 1) if len(s) >= 6 else None
+    score_1m = _clean_float(score_now - float(s.iloc[-22]), 1) if len(s) >= 22 else None
+    recent_1m = s.iloc[-22:] if len(s) >= 22 else s
+    min_1m = _clean_float(float(recent_1m.min()), 1) if not recent_1m.empty else score_now
+    max_1m = _clean_float(float(recent_1m.max()), 1) if not recent_1m.empty else score_now
+    rebound_from_low = round(score_now - (min_1m or score_now), 1)
+    pullback_from_high = round((max_1m or score_now) - score_now, 1)
+
+    # Fase táctica de la señal (evitar atrapar cuchillos cayendo o vender demasiado pronto)
+    if score_now < cap_max:
+        if rebound_from_low >= 3.0 and (score_5d is not None and score_5d > 0.5):
+            phase = {
+                "key": "turning_up",
+                "label": "Girando al alza (confirmación)",
+                "tone": "green",
+                "guidance": f"El score rebota +{rebound_from_low:.1f} pts desde su mínimo del último mes ({min_1m:.1f}): mejor ventana para ejecutar tramos 2–3.",
+            }
+        elif score_5d is not None and score_5d <= -2.0:
+            phase = {
+                "key": "falling_knife",
+                "label": "Aún en caída (no apresurarse)",
+                "tone": "amber",
+                "guidance": f"El score sigue cayendo ({score_5d:+.1f} pts en 5 sesiones): empezar solo con tramo inicial pequeño y esperar estabilización.",
+            }
+        else:
+            phase = {
+                "key": "stabilizing",
+                "label": "Estabilizándose en suelo",
+                "tone": "teal",
+                "guidance": "La presión vendedora frena en zona de capitulación: buen punto para desplegar compras escalonadas con disciplina.",
+            }
+    elif score_now >= euph_min:
+        if pullback_from_high >= 2.5 and (score_5d is not None and score_5d < -0.5):
+            phase = {
+                "key": "rolling_over",
+                "label": "Perdiendo impulso en techo",
+                "tone": "red",
+                "guidance": f"El score cede -{pullback_from_high:.1f} pts desde su pico reciente ({max_1m:.1f}): prioridad alta a consolidar beneficios y ajustar stops.",
+            }
+        else:
+            phase = {
+                "key": "accelerating",
+                "label": "Euforia con inercia alcista",
+                "tone": "amber",
+                "guidance": "El impulso sigue caliente en zona roja: recortar de forma escalonada (10–15% por tramo) sin intentar adivinar el máximo exacto.",
+            }
+    elif score_now >= 65.0:
+        if score_5d is not None and score_5d >= 1.5:
+            phase = {
+                "key": "approaching_euphoria",
+                "label": "Acercándose a Euforia",
+                "tone": "amber",
+                "guidance": "Temperatura en ascenso hacia zona roja: preparar lista de posiciones extendidas a recortar si cruza 76.",
+            }
+        else:
+            phase = {
+                "key": "cooling_from_warm",
+                "label": "Enfriándose desde zona alta",
+                "tone": "slate",
+                "guidance": "Digestión saludable tras calentamiento; mantener stops dinámicos sin añadir capital nuevo.",
+            }
+    elif score_now < 40.0:
+        if score_5d is not None and score_5d <= -1.5:
+            phase = {
+                "key": "approaching_capitulation",
+                "label": "Acercándose a Capitulación",
+                "tone": "teal",
+                "guidance": "El mercado sigue enfriándose hacia zona de compra (<25): preparar liquidez y niveles límite sin vender por pánico.",
+            }
+        else:
+            phase = {
+                "key": "recovering_from_fear",
+                "label": "Estabilizándose en miedo",
+                "tone": "teal",
+                "guidance": "El estrés empieza a moderarse sin llegar a pánico extremo; vigilar oportunidades selectivas en calidad.",
+            }
+    else:
+        phase = {
+            "key": "neutral_drift",
+            "label": "Régimen estable",
+            "tone": "slate",
+            "guidance": "Sin señales extremas activas: mantener cartera núcleo y dejar trabajar las tesis de largo plazo.",
+        }
+
+    # Aviso de Freno Monetario / Estanflación (hermano de Sahm)
+    pce_yoy = _clean_float(latest.get("core_pce_yoy_pct"), 2)
+    pol_bp = _clean_float(latest.get("policy_spread_bp"), 0)
+    dfii_shock = _clean_float(latest.get("dfii10_max_shock_bp"), 0)
+    hawkish_reasons: list[str] = []
+    if pce_yoy is not None and pce_yoy >= float(th.get("core_pce_hot_pct", 2.8)):
+        hawkish_reasons.append(f"Core PCE {pce_yoy:.2f}% (≥2,8%)")
+    if pol_bp is not None and pol_bp >= float(th.get("policy_hawkish_bp", 40.0)):
+        hawkish_reasons.append(f"Fed restrictiva (DGS2−EFFR {pol_bp:+.0f} pb)")
+    if dfii_shock is not None and dfii_shock >= float(th.get("real_rates_shock_bp", 35.0)):
+        hawkish_reasons.append(f"repunte tipos reales ({dfii_shock:+.0f} pb)")
+
+    monetary_headwind_active = bool(score_now < 40.0 and len(hawkish_reasons) > 0)
+    monetary_headwind = {
+        "active": monetary_headwind_active,
+        "label": "Freno monetario activo: riesgo de rebote falso",
+        "reason": (
+            f"Con {', '.join(hawkish_reasons)}, la Fed tiene poco margen para rescatar rápido: espaciar las compras como en mercados bajistas estanflacionarios."
+            if monetary_headwind_active
+            else "Sin freno monetario agudo en contra de las compras tácticas."
+        ),
+    }
+
+    # Proximidad a umbrales de acción
+    hy_now = _clean_float(latest.get("hy_oas_bp"), 0)
+    hy_th = float(th.get("hy_priority_buy_bp", 500.0))
+    hy_dist = max(0.0, round(hy_th - hy_now, 0)) if hy_now is not None else None
+    to_cap = max(0.0, round(score_now - cap_max, 1))
+    to_euph = max(0.0, round(euph_min - score_now, 1))
+
+    if score_now < cap_max:
+        next_watch = f"Ya en zona de Capitulación ({score_now:.1f} < {cap_max:.0f}): ejecutar plan de tramos de compra."
+    elif score_now >= euph_min:
+        next_watch = f"Ya en zona de Euforia ({score_now:.1f} ≥ {euph_min:.0f}): ejecutar plan escalonado de recorte."
+    elif to_euph <= to_cap:
+        next_watch = f"A {to_euph:.1f} pts de Euforia (≥{euph_min:.0f}) · Alerta Tech en {early_warning['conditions_met']}/4 condiciones."
+    else:
+        hy_txt = f" · HY OAS a {hy_dist:.0f} pb de alerta crédito" if hy_dist is not None else ""
+        next_watch = f"A {to_cap:.1f} pts de Capitulación (<{cap_max:.0f}){hy_txt}."
+
+    # Hoja de ruta de ejecución por tramos
+    vxn_now = _clean_float(latest.get("vxn"), 1)
+    vix_term_now = _clean_float(latest.get("vix_term_ratio"), 2)
+    vix_term_5d = _delta_days_ago(_col_or_nan(scored, "vix_term_ratio"), 7)
+    hy_5d = _delta_days_ago(_col_or_nan(scored, "hy_oas_bp"), 7)
+    pct_sec = _clean_float(latest.get("pct_sectors_above_sma200"), 0)
+    qqq_dist = _clean_float(latest.get("qqq_dist_sma200_pct"), 1)
+    sahm_now = _clean_float(latest.get("sahm"), 2)
+
+    if score_now < 40.0 or credit_buy:
+        step2_met = bool(
+            (vix_term_5d is not None and vix_term_5d <= 0.0 and vix_term_now is not None and vix_term_now <= 1.05)
+            or (hy_5d is not None and hy_5d <= 5.0)
+        )
+        tranche_plan = {
+            "mode": "buy",
+            "title": "Plan táctico de compras escalonadas (3–4 tramos)",
+            "steps": [
+                {
+                    "id": "t1",
+                    "title": "Tramo 1 (25–30%): Entrada en zona de estrés",
+                    "detail": f"Score < {cap_max:.0f}, amplitud < 25% o alerta prioritaria de crédito.",
+                    "met": bool(score_now < cap_max or credit_buy or (pct_sec is not None and pct_sec < 25)),
+                    "reading": f"Score {score_now:.1f} · Sectores US {pct_sec:.0f}%" if pct_sec is not None else f"Score {score_now:.1f}",
+                },
+                {
+                    "id": "t2",
+                    "title": "Tramo 2 (30%): Estabilización de pánico y crédito",
+                    "detail": "La curva del VIX deja de empeorar o el crédito HY frena su ensanchamiento semanal.",
+                    "met": step2_met,
+                    "reading": (
+                        f"VIX/VIX3M {vix_term_now:.2f} · HY 1S {hy_5d:+.0f} pb"
+                        if (vix_term_now is not None and hy_5d is not None)
+                        else f"VIX/VIX3M {vix_term_now:.2f}" if vix_term_now is not None else "N/D"
+                    ),
+                },
+                {
+                    "id": "t3",
+                    "title": "Tramo 3 (40%): Confirmación de giro",
+                    "detail": "El score rebota ≥ +3 pts desde su mínimo mensual (evita atrapar el cuchillo).",
+                    "met": bool(rebound_from_low >= 3.0 and (score_5d is not None and score_5d > 0)),
+                    "reading": f"Rebote desde mín. 1M: +{rebound_from_low:.1f} pts (5D: {score_5d:+.1f})" if score_5d is not None else f"+{rebound_from_low:.1f} pts",
+                },
+                {
+                    "id": "t4",
+                    "title": "Regla de espaciado (control recesión / Fed)",
+                    "detail": "Si Regla de Sahm ≥ 0,50 o Freno Monetario activo, separar cada tramo 3–4 semanas.",
+                    "met": bool((sahm_now is not None and sahm_now >= 0.50) or monetary_headwind_active),
+                    "reading": (
+                        "ACTIVA: espaciar compras"
+                        if ((sahm_now is not None and sahm_now >= 0.50) or monetary_headwind_active)
+                        else "Normal (sin freno recesivo ni monetario)"
+                    ),
+                },
+            ],
+        }
+    elif score_now >= 65.0 or early_warning.get("active"):
+        tranche_plan = {
+            "mode": "sell",
+            "title": "Plan táctico de gestión de beneficios y riesgo",
+            "steps": [
+                {
+                    "id": "s1",
+                    "title": "Paso 1: Frenar compras por FOMO y subir stops",
+                    "detail": "Score en Calentamiento (≥65): no añadir capital nuevo en beta alta.",
+                    "met": bool(score_now >= 65.0),
+                    "reading": f"Score {score_now:.1f} / 100",
+                },
+                {
+                    "id": "s2",
+                    "title": "Paso 2: Recorte táctico 10–15% en tech extendido",
+                    "detail": "Disparado por Alerta Temprana Tech activa o Score ≥ 76.",
+                    "met": bool(early_warning.get("active") or score_now >= euph_min),
+                    "reading": f"Alerta Tech {early_warning['conditions_met']}/4 · QQQ {qqq_dist:+.1f}% vs SMA200" if qqq_dist is not None else f"Alerta Tech {early_warning['conditions_met']}/4",
+                },
+                {
+                    "id": "s3",
+                    "title": "Paso 3: Rotación defensiva / liquidez (15–30%)",
+                    "detail": "Si Score ≥ 80 o gira a la baja desde euforia con complacencia (^VXN < 17).",
+                    "met": bool(score_now >= 80.0 or (score_now >= euph_min and pullback_from_high >= 2.0)),
+                    "reading": f"^VXN {vxn_now:.1f} · Desde pico 1M: -{pullback_from_high:.1f} pts" if vxn_now is not None else "N/D",
+                },
+            ],
+        }
+    else:
+        tranche_plan = {
+            "mode": "hold",
+            "title": "Disciplina en régimen neutral (sin extremos)",
+            "steps": [
+                {
+                    "id": "h1",
+                    "title": "Mantener núcleo invertido",
+                    "detail": "Entre 40 y 65 no hay asimetría extrema: evitar sobreoperar por ruido semanal.",
+                    "met": True,
+                    "reading": f"Score {score_now:.1f} · {consec_days} ses. en {regime['label']}",
+                },
+                {
+                    "id": "h2",
+                    "title": "Preparar compras si perfora < 25",
+                    "detail": "Definir lista de líderes de calidad y tramos antes de que llegue una corrección.",
+                    "met": False,
+                    "reading": f"A {to_cap:.1f} pts de Capitulación",
+                },
+                {
+                    "id": "h3",
+                    "title": "Preparar recortes si supera ≥ 76",
+                    "detail": "Identificar posiciones más extendidas para consolidar beneficios en euforia.",
+                    "met": False,
+                    "reading": f"A {to_euph:.1f} pts de Euforia",
+                },
+            ],
+        }
+
+    return {
+        "consecutive_days_in_regime": consec_days,
+        "score_5d_delta": score_5d,
+        "score_1m_delta": score_1m,
+        "min_1m_score": min_1m,
+        "max_1m_score": max_1m,
+        "signal_phase": phase,
+        "monetary_headwind": monetary_headwind,
+        "proximity": {
+            "to_capitulation_pts": to_cap,
+            "to_euphoria_pts": to_euph,
+            "hy_to_alert_bp": hy_dist,
+            "hy_alert_threshold_bp": hy_th,
+            "ew_conditions_met": int(early_warning["conditions_met"]),
+            "ew_required": int(early_warning["required"]),
+            "next_watch": next_watch,
+            "credit_triggers": credit_triggers,
+        },
+        "tranche_plan": tranche_plan,
+    }
+
+
+# ======================================================================
+# 4. CONTEXTO GLOBAL DIARIO: DÓLAR (UUP) Y COBRE/ORO (CPER / GLD)
+# ======================================================================
+
+def build_global_context(scored: pd.DataFrame, latest: pd.Series) -> dict[str, Any] | None:
+    """Construye el panel informativo de contexto global diario (Dólar UUP y Cobre/Oro)."""
+    uup = _clean_float(latest.get("uup_price"), 2)
+    uup_3m = _clean_float(latest.get("uup_roc_3m_pct"), 1)
+    uup_dist = _clean_float(latest.get("uup_dist_sma200_pct"), 1)
+    uup_pct = _clean_float(latest.get("uup_2y_pct"), 0)
+
+    cg_ratio = _clean_float(latest.get("copper_gold_ratio"), 4)
+    cg_3m = _clean_float(latest.get("copper_gold_roc_3m_pct"), 1)
+    cg_pct = _clean_float(latest.get("copper_gold_2y_pct"), 0)
+
+    if uup is None and cg_ratio is None:
+        return None
+
+    # Diagnóstico del Dólar
+    if uup_3m is not None and uup_3m >= 3.0:
+        usd_label = "Dólar fuerte (viento en contra)"
+        usd_tone = "red"
+        usd_text = f"El dólar (UUP) sube {uup_3m:+.1f}% en 3 meses, endureciendo las condiciones financieras globales y presionando beneficios exteriores de megacaps y emergentes."
+    elif uup_3m is not None and uup_3m <= -3.0:
+        usd_label = "Dólar débil (viento de cola)"
+        usd_tone = "green"
+        usd_text = f"El dólar (UUP) cede {uup_3m:+.1f}% en 3 meses, relajando la presión financiera global y apoyando a tecnología, emergentes y materias primas."
+    else:
+        usd_label = "Dólar estable"
+        usd_tone = "slate"
+        usd_text = f"El dólar (UUP) se mueve estable ({uup_3m:+.1f}% en 3 meses)" if uup_3m is not None else "Dólar en rango estable"
+        usd_text += ", sin generar distorsiones cambiarias relevantes sobre los activos de riesgo."
+
+    # Diagnóstico Cobre/Oro
+    if cg_3m is not None and cg_3m >= 5.0:
+        cg_label = "Cobre/Oro al alza (apetito cíclico)"
+        cg_tone = "green"
+        cg_text = f"El ratio Cobre/Oro avanza {cg_3m:+.1f}% en 3 meses, señal diaria de tracción industrial y demanda real por encima del miedo."
+    elif cg_3m is not None and cg_3m <= -5.0:
+        cg_label = "Cobre/Oro a la baja (cautela / refugio)"
+        cg_tone = "amber"
+        cg_text = f"El ratio Cobre/Oro cae {cg_3m:+.1f}% en 3 meses, reflejando mayor demanda de refugio (oro) o enfriamiento industrial antes de que aparezca en los datos mensuales."
+    else:
+        cg_label = "Cobre/Oro equilibrado"
+        cg_tone = "slate"
+        cg_text = (
+            f"El ratio Cobre/Oro permanece equilibrado ({cg_3m:+.1f}% en 3 meses), sin señales extremas de recesión ni de boom industrial."
+            if cg_3m is not None
+            else "Ratio Cobre/Oro en rango equilibrado."
+        )
+
+    # Serie 5 años normalizada a base 100 para visualizar ambos juntos con claridad
+    cutoff = scored.index[-1] - pd.DateOffset(years=5)
+    sub = scored[scored.index >= cutoff].copy()
+    uup_s = _col_or_nan(sub, "uup_price")
+    cg_s = _col_or_nan(sub, "copper_gold_ratio")
+    if not uup_s.dropna().empty:
+        sub["uup_base100"] = (uup_s / uup_s.dropna().iloc[0]) * 100.0
+    if not cg_s.dropna().empty:
+        sub["cg_base100"] = (cg_s / cg_s.dropna().iloc[0]) * 100.0
+
+    # Stride 3 para JSON ligero
+    idx_pos = list(range(0, len(sub), 3))
+    if idx_pos and idx_pos[-1] != len(sub) - 1:
+        idx_pos.append(len(sub) - 1)
+    sampled = sub.iloc[idx_pos] if idx_pos else sub
+
+    series: list[dict[str, Any]] = []
+    for dt, row in sampled.iterrows():
+        u_v = _clean_float(row.get("uup_base100"), 1)
+        c_v = _clean_float(row.get("cg_base100"), 1)
+        if u_v is not None or c_v is not None:
+            series.append(
+                {
+                    "date": pd.Timestamp(dt).strftime("%Y-%m-%d"),
+                    "uup_base100": u_v,
+                    "copper_gold_base100": c_v,
+                }
+            )
+
+    return {
+        "kpis": {
+            "uup_price": uup,
+            "uup_roc_3m_pct": uup_3m,
+            "uup_dist_sma200_pct": uup_dist,
+            "uup_2y_pct": uup_pct,
+            "copper_gold_ratio": cg_ratio,
+            "copper_gold_roc_3m_pct": cg_3m,
+            "copper_gold_2y_pct": cg_pct,
+        },
+        "dollar_signal": {"label": usd_label, "tone": usd_tone},
+        "copper_gold_signal": {"label": cg_label, "tone": cg_tone},
+        "narrative": f"{usd_text} {cg_text}".strip(),
+        "series": series,
+    }
+
+
+# ======================================================================
+# 5. Δ 1M, CONTRIBUCIÓN PONDERADA Y FRESCURA DE DATOS POR MÓDULO
+# ======================================================================
+
+_MODULE_SCORE_COL: dict[str, str] = {
+    "liquidity": "score_liquidity",
+    "real_rates": "score_real_rates",
+    "economic_growth": "score_economic_growth",
+    "inflation": "score_inflation",
+    "price_of_risk": "score_price_of_risk",
+    "tech_extension": "score_tech_extension",
+    "market_breadth": "score_market_breadth",
+    "volatility": "score_volatility",
+    "cyclicals_defensives": "score_cyclicals_defensives",
+}
+
+_MODULE_FRESHNESS_SPEC: dict[str, tuple[str, str, str | None]] = {
+    "liquidity": ("Semanal", "Balance Fed y NFCI con publicación semanal", "walcl_bn"),
+    "real_rates": ("Diario", "Tipos reales TIPS y bonos actualizados a cierre diario", None),
+    "economic_growth": ("Mensual + Semanal", "CFNAI/INDPRO con retardo ~45–55d · paro ICSA semanal", "cfnai"),
+    "inflation": ("Mensual + Diario", "Core PCE mensual (~58d lag) · breakevens T5YIE diarios", "core_pce_yoy_pct"),
+    "price_of_risk": ("Diario + Semanal", "Spreads OAS diarios · STLFSI4 semanal · SLOOS trimestral", None),
+    "tech_extension": ("Diario", "Precios y medias móviles al último cierre de NY", None),
+    "market_breadth": ("Diario", "Sectores US y 12 mercados globales al último cierre", None),
+    "volatility": ("Diario", "Volatilidad implícita ^VXN y curva VIX al cierre diario", None),
+    "cyclicals_defensives": ("Diario", "Flujos sectoriales y cross-asset al último cierre", None),
+}
+
+
+def enrich_modules_with_deltas_and_freshness(
+    scored: pd.DataFrame,
+    modules: list[dict[str, Any]],
+    as_of_date: str,
+) -> dict[str, list[dict[str, Any]]]:
+    """Añade score_1m_delta, weighted_contribution y freshness a cada módulo; devuelve top_movers_1m."""
+    movers: list[dict[str, Any]] = []
+
+    for mod in modules:
+        mod_id = str(mod["id"])
+        score_col = _MODULE_SCORE_COL.get(mod_id)
+        score_now = mod.get("score")
+        weight = float(mod.get("weight", 0.0))
+
+        delta_1m: float | None = None
+        if score_col and score_col in scored.columns:
+            s = pd.to_numeric(scored[score_col], errors="coerce").dropna()
+            if len(s) >= 22:
+                delta_1m = _clean_float(float(s.iloc[-1] - s.iloc[-22]), 1)
+            elif len(s) >= 2:
+                delta_1m = _clean_float(float(s.iloc[-1] - s.iloc[0]), 1)
+
+        weighted_pts = _clean_float(float(score_now) * weight, 1) if score_now is not None else None
+        weighted_delta_1m = _clean_float(float(delta_1m) * weight, 2) if delta_1m is not None else None
+
+        freq, lag_note, slow_col = _MODULE_FRESHNESS_SPEC.get(mod_id, ("Diario", "Actualizado al cierre", None))
+        last_update = _last_change_date(_col_or_nan(scored, slow_col)) if slow_col else as_of_date
+
+        mod["score_1m_delta"] = delta_1m
+        mod["weighted_contribution"] = weighted_pts
+        mod["freshness"] = {
+            "frequency": freq,
+            "lag_note": lag_note,
+            "last_update_date": last_update or as_of_date,
+        }
+
+        if delta_1m is not None and weighted_delta_1m is not None:
+            movers.append(
+                {
+                    "id": mod_id,
+                    "number": mod["number"],
+                    "title": mod["title"],
+                    "category": mod.get("category", "macro"),
+                    "delta_1m": delta_1m,
+                    "weighted_impact_1m": weighted_delta_1m,
+                }
+            )
+
+    rising = sorted([m for m in movers if m["weighted_impact_1m"] > 0.15], key=lambda x: x["weighted_impact_1m"], reverse=True)[:3]
+    falling = sorted([m for m in movers if m["weighted_impact_1m"] < -0.15], key=lambda x: x["weighted_impact_1m"])[:3]
+    return {"rising": rising, "falling": falling}
+
+
+# ======================================================================
+# 6. MÉTRICAS DE RIESGO REAL Y EPISODIOS HISTÓRICOS EN BACKTEST
+# ======================================================================
+
+def compute_forward_max_drawdown(prices: pd.Series, horizon: int = 63) -> pd.Series:
+    """Calcula ex-post la caída máxima (%) desde el precio en t dentro de las siguientes `horizon` sesiones."""
+    arr = pd.to_numeric(prices, errors="coerce").to_numpy(dtype=float)
+    n = len(arr)
+    out = np.full(n, np.nan, dtype=float)
+    for i in range(n - 5):
+        p0 = arr[i]
+        if np.isnan(p0) or p0 <= 0.0:
+            continue
+        future = arr[i + 1 : min(n, i + 1 + horizon)]
+        valid = future[~np.isnan(future)]
+        if valid.size < 5:
+            continue
+        min_p = float(np.min(valid))
+        out[i] = min(0.0, (min_p / p0 - 1.0) * 100.0)
+    return pd.Series(out, index=prices.index, dtype=float)
+
+
+def extract_backtest_episodes(
+    window: pd.DataFrame,
+    price_col: str,
+    is_red: pd.Series,
+    is_amber: pd.Series,
+    is_green: pd.Series,
+    gap_sessions: int = 15,
+) -> list[dict[str, Any]]:
+    """Agrupa sesiones extremas contiguas en episodios discretos para tabla histórica del backtest."""
+    episodes: list[dict[str, Any]] = []
+    specs = (
+        ("green", "Capitulación", is_green),
+        ("red", "Euforia", is_red),
+        ("amber", "Alerta Tech", is_amber),
+    )
+
+    for ep_type, ep_label, mask in specs:
+        positions = np.flatnonzero(mask.to_numpy())
+        if positions.size == 0:
+            continue
+
+        groups: list[list[int]] = [[int(positions[0])]]
+        for pos in positions[1:]:
+            p = int(pos)
+            if p - groups[-1][-1] >= gap_sessions:
+                groups.append([p])
+            else:
+                groups[-1].append(p)
+
+        for grp in groups:
+            start_i = grp[0]
+            end_i = grp[-1]
+            start_dt = window.index[start_i]
+            end_dt = window.index[end_i]
+            start_row = window.iloc[start_i]
+            episodes.append(
+                {
+                    "id": f"{ep_type}-{pd.Timestamp(start_dt).strftime('%Y-%m-%d')}",
+                    "type": ep_type,
+                    "type_label": ep_label,
+                    "start_date": pd.Timestamp(start_dt).strftime("%Y-%m-%d"),
+                    "end_date": pd.Timestamp(end_dt).strftime("%Y-%m-%d"),
+                    "sessions": len(grp),
+                    "entry_score": _clean_float(start_row.get("growth_macro_score"), 1),
+                    "entry_price": _clean_float(start_row.get(price_col), 2),
+                    "max_dd_3m_pct": _clean_float(start_row.get("fwd_max_dd_3m_pct"), 1),
+                    "fwd_3m_pct": _clean_float(start_row.get("fwd_3m_pct"), 1),
+                    "fwd_6m_pct": _clean_float(start_row.get("fwd_6m_pct"), 1),
+                }
+            )
+
+    episodes.sort(key=lambda e: e["start_date"], reverse=True)
+    return episodes

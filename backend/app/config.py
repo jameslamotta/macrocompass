@@ -87,6 +87,9 @@ GLOBAL_BREADTH_ETFS: tuple[str, ...] = (
     "INDA",
 )
 
+# Contexto global en tiempo real: Dólar EE. UU. (UUP) y ratio Cobre/Oro (CPER / GLD)
+GLOBAL_CONTEXT_ETFS: tuple[str, ...] = ("UUP", "CPER", "GLD")
+
 # Lista deduplicada de todos los ETFs ajustados por dividendos
 EQUITY_ETFS: tuple[str, ...] = tuple(
     dict.fromkeys(
@@ -101,6 +104,7 @@ EQUITY_ETFS: tuple[str, ...] = tuple(
             *SECTOR_ETFS,
             *CREDIT_AND_BOND_ETFS,
             *GLOBAL_BREADTH_ETFS,
+            *GLOBAL_CONTEXT_ETFS,
         )
     )
 )

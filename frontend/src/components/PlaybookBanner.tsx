@@ -280,7 +280,7 @@ export function PlaybookBanner({ summary }: PlaybookBannerProps) {
             {early_warning_tech.active ? (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D97706] px-3 py-1 text-xs font-bold text-white">
                 <AlertTriangle className="h-3.5 w-3.5" />
-                ⚠️ {early_warning_tech.badge_label}
+                {early_warning_tech.badge_label}
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F3F4F6] px-2.5 py-0.5 text-xs font-semibold text-[#374151]">

@@ -37,6 +37,7 @@ export function MarketBreadthModule({ data }: { data: MarketBreadthModuleData })
       sentiment={data.sentiment}
       interpretation={data.interpretation}
       sectionAnalysis={data.section_analysis}
+      freshness={data.freshness}
       badge={
         bearish_divergence ? (
           <span className="inline-flex items-center gap-1 rounded-full border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-0.5 text-[11px] font-semibold text-[#B91C1C]">

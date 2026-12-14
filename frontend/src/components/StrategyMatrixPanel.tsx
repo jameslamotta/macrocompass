@@ -1,0 +1,203 @@
+"use client";
+
+import { ArrowDownRight, ArrowUpRight, Compass, Minus, PieChart } from "lucide-react";
+import type { AssetBias, MacroQuadrant } from "@/lib/types";
+
+interface StrategyMatrixPanelProps {
+  quadrant?: MacroQuadrant;
+  biases?: AssetBias[];
+}
+
+const QUADRANTS = [
+  {
+    key: "stagflation",
+    title: "Estanflación",
+    subtitle: "Crecimiento ↓ · Inflación ↑",
+    activeClass: "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] ring-1 ring-[#FCA5A5]",
+  },
+  {
+    key: "reflation",
+    title: "Reflación",
+    subtitle: "Crecimiento ↑ · Inflación ↑",
+    activeClass: "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E] ring-1 ring-[#FCD34D]",
+  },
+  {
+    key: "disinflation",
+    title: "Desinflación / Enfriamiento",
+    subtitle: "Crecimiento ↓ · Inflación ↓",
+    activeClass: "border-[#99F6E4] bg-[#F0FDFA] text-[#115E59] ring-1 ring-[#5EEAD4]",
+  },
+  {
+    key: "goldilocks",
+    title: "Goldilocks",
+    subtitle: "Crecimiento ↑ · Inflación ↓",
+    activeClass: "border-[#BBF7D0] bg-[#ECFDF5] text-[#166534] ring-1 ring-[#86EFAC]",
+  },
+];
+
+function stanceClasses(stance: string): { badge: string; icon: React.ReactNode } {
+  switch (stance) {
+    case "sobreponderar":
+      return {
+        badge: "border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D]",
+        icon: <ArrowUpRight className="h-3.5 w-3.5" />,
+      };
+    case "infraponderar":
+      return {
+        badge: "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]",
+        icon: <ArrowDownRight className="h-3.5 w-3.5" />,
+      };
+    default:
+      return {
+        badge: "border-[#E5E7EB] bg-[#F3F4F6] text-[#374151]",
+        icon: <Minus className="h-3.5 w-3.5" />,
+      };
+  }
+}
+
+export function StrategyMatrixPanel({
+  quadrant,
+  biases = [],
+}: StrategyMatrixPanelProps) {
+  if (!quadrant && biases.length === 0) return null;
+
+  return (
+    <section
+      id="strategy-matrix-panel"
+      aria-label="Estrategia: Matriz de 4 regímenes macro y mapa de sesgos por clase de activo"
+      className="grid grid-cols-1 gap-4 lg:grid-cols-12"
+    >
+      {/* Izquierda: Cuadrante Macro (Crecimiento × Inflación) */}
+      {quadrant && (
+        <div className="rounded-2xl border border-[#E6E8EC] bg-white p-5 lg:col-span-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#162C4E] text-white">
+                <Compass className="h-3.5 w-3.5" />
+              </span>
+              <span className="text-[11px] font-bold tracking-[0.07em] text-[#162C4E] uppercase">
+                Estrategia · Régimen Macro (4 Cuadrantes)
+              </span>
+            </div>
+            <span className="rounded-md bg-[#F3F4F6] px-2 py-0.5 text-[11px] font-bold text-[#111827]">
+              {quadrant.label}
+            </span>
+          </div>
+
+          {/* Matriz visual 2x2 */}
+          <div className="mt-3.5">
+            <div className="mb-1 flex items-center justify-between text-[10px] font-semibold text-[#64748B] uppercase">
+              <span>← Crecimiento débil</span>
+              <span>Inflación ↑ arriba · ↓ abajo</span>
+              <span>Crecimiento sólido →</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {QUADRANTS.map((q) => {
+                const isActive = quadrant.key === q.key;
+                return (
+                  <div
+                    key={q.key}
+                    className={`rounded-xl border px-3 py-2.5 transition ${
+                      isActive
+                        ? q.activeClass
+                        : "border-[#EDF0F3] bg-[#FAFBFD] text-[#64748B] opacity-70"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[12px] font-bold leading-tight">
+                        {q.title}
+                      </span>
+                      {isActive && (
+                        <span className="rounded-full bg-current/15 px-1.5 py-0.5 text-[9.5px] font-extrabold uppercase">
+                          Actual
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-0.5 text-[10.5px] opacity-85">
+                      {q.subtitle}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <p className="mt-3 text-[12.5px] leading-relaxed text-[#334155]">
+            {quadrant.summary}
+          </p>
+
+          <div className="mt-3 space-y-1.5 border-t border-[#F1F5F9] pt-2.5 text-[11.5px]">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-semibold text-[#15803D]">Suelen liderar:</span>
+              <span className="text-[#374151]">{quadrant.leaders.join(" · ")}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-semibold text-[#B91C1C]">Suelen sufrir:</span>
+              <span className="text-[#4B5563]">{quadrant.laggards.join(" · ")}</span>
+            </div>
+          </div>
+
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg bg-[#F8FAFC] px-3 py-1.5 text-[10.5px] text-[#64748B] tabular-nums">
+            <span>
+              <strong className="text-[#334155]">Crecimiento:</strong> {quadrant.growth_metrics}
+            </span>
+            <span>
+              <strong className="text-[#334155]">Inflación:</strong> {quadrant.inflation_metrics}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Derecha: Mapa de Sesgos Estratégicos por Clase de Activo */}
+      {biases.length > 0 && (
+        <div className="rounded-2xl border border-[#E6E8EC] bg-white p-5 lg:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#334155] text-white">
+                <PieChart className="h-3.5 w-3.5" />
+              </span>
+              <span className="text-[11px] font-bold tracking-[0.07em] text-[#1E293B] uppercase">
+                Mapa de Posicionamiento Estratégico (Sesgos de Cartera)
+              </span>
+            </div>
+            <span className="text-[11px] text-[#64748B]">
+              Cruce de Score 0–100 + Cuadrante Macro
+            </span>
+          </div>
+
+          <div className="mt-3.5 divide-y divide-[#F1F5F9]">
+            {biases.map((row) => {
+              const st = stanceClasses(row.stance);
+              return (
+                <div
+                  key={row.id}
+                  className="grid grid-cols-1 gap-1.5 py-2.5 first:pt-0 last:pb-0 sm:grid-cols-12 sm:items-center sm:gap-3"
+                >
+                  <div className="sm:col-span-4">
+                    <div className="text-[13px] font-bold text-[#111827]">
+                      {row.asset}
+                    </div>
+                    <div className="font-mono text-[10.5px] text-[#64748B]">
+                      {row.tickers}
+                    </div>
+                  </div>
+                  <div className="sm:col-span-3">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${st.badge}`}
+                    >
+                      {st.icon}
+                      {row.stance_label}
+                    </span>
+                  </div>
+                  <p className="text-[12px] leading-snug text-[#4B5563] sm:col-span-5">
+                    {row.rationale}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

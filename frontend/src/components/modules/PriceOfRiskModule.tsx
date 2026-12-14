@@ -162,6 +162,7 @@ export function PriceOfRiskModule({ data }: { data: PriceOfRiskModuleData }) {
       pillar3p={data.pillar_3p}
       pillarLabel={data.pillar_label}
       sentiment={data.sentiment}
+      freshness={data.freshness}
       interpretation={data.interpretation}
       sectionAnalysis={data.section_analysis}
       badge={
@@ -172,6 +173,14 @@ export function PriceOfRiskModule({ data }: { data: PriceOfRiskModuleData }) {
         ) : undefined
       }
     >
+      {data.is_limited_csv_window && (
+        <div className="mb-3 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3.5 py-2 text-[11.5px] leading-snug text-[#92400E]">
+          <strong className="font-semibold">Nota de ventana histórica ({data.window_label}):</strong>{" "}
+          los percentiles y medianas de HY/BBB/CCC OAS comparan contra los últimos 3 años (sin los shocks de 2020 ni 2022). Contrasta siempre con{" "}
+          <strong>STLFSI4</strong> y <strong>HYG/IEF</strong> abajo, que sí cubren el ciclo completo de 5–10 años.
+        </div>
+      )}
+
       {/* Fila 1: 3 tarjetas OAS (HY, BBB y CCC Distressed) */}
       <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
         <SpreadMiniCard card={data.hy} />

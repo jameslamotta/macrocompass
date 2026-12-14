@@ -75,6 +75,122 @@ export interface SectionAnalysis {
   history_label: string;
 }
 
+export interface MacroQuadrant {
+  key: "goldilocks" | "reflation" | "stagflation" | "disinflation" | string;
+  label: string;
+  tone: "green" | "amber" | "red" | "teal" | string;
+  growth_up: boolean;
+  growth_state: string;
+  inflation_up: boolean;
+  inflation_state: string;
+  summary: string;
+  leaders: string[];
+  laggards: string[];
+  growth_metrics: string;
+  inflation_metrics: string;
+}
+
+export interface AssetBias {
+  id: string;
+  asset: string;
+  tickers: string;
+  stance: "sobreponderar" | "neutral" | "infraponderar" | string;
+  stance_label: string;
+  rationale: string;
+}
+
+export interface TacticalSignalPhase {
+  key: string;
+  label: string;
+  tone: string;
+  guidance: string;
+}
+
+export interface MonetaryHeadwind {
+  active: boolean;
+  label: string;
+  reason: string;
+}
+
+export interface TacticalProximity {
+  to_capitulation_pts: number;
+  to_euphoria_pts: number;
+  hy_to_alert_bp: number | null;
+  hy_alert_threshold_bp: number;
+  ew_conditions_met: number;
+  ew_required: number;
+  next_watch: string;
+  credit_triggers: string[];
+}
+
+export interface TrancheStep {
+  id: string;
+  title: string;
+  detail: string;
+  met: boolean;
+  reading: string;
+}
+
+export interface TranchePlan {
+  mode: "buy" | "sell" | "hold" | string;
+  title: string;
+  steps: TrancheStep[];
+}
+
+export interface TacticalRadar {
+  consecutive_days_in_regime: number;
+  score_5d_delta: number | null;
+  score_1m_delta: number | null;
+  min_1m_score: number | null;
+  max_1m_score: number | null;
+  signal_phase: TacticalSignalPhase;
+  monetary_headwind: MonetaryHeadwind;
+  proximity: TacticalProximity;
+  tranche_plan: TranchePlan;
+}
+
+export interface ModuleMover {
+  id: string;
+  number: number;
+  title: string;
+  category: "macro" | "market" | string;
+  delta_1m: number;
+  weighted_impact_1m: number;
+}
+
+export interface TopMovers1M {
+  rising: ModuleMover[];
+  falling: ModuleMover[];
+}
+
+export interface GlobalContextPoint {
+  date: string;
+  uup_base100: number | null;
+  copper_gold_base100: number | null;
+}
+
+export interface GlobalContext {
+  kpis: {
+    uup_price: number | null;
+    uup_roc_3m_pct: number | null;
+    uup_dist_sma200_pct: number | null;
+    uup_2y_pct: number | null;
+    copper_gold_ratio: number | null;
+    copper_gold_roc_3m_pct: number | null;
+    copper_gold_2y_pct: number | null;
+  };
+  dollar_signal: { label: string; tone: string };
+  copper_gold_signal: { label: string; tone: string };
+  narrative: string;
+  series: GlobalContextPoint[];
+}
+
+export interface ModuleFreshness {
+  frequency: string;
+  lag_note: string;
+  last_update_date: string | null;
+}
+
 export interface DashboardSummary {
   growth_macro_score: number;
   bofa_scale_0_10?: number;
@@ -95,6 +211,11 @@ export interface DashboardSummary {
   sahm: number | null;
   zone_thresholds?: ZoneThresholds;
   daily_briefing?: DailyBriefing;
+  macro_quadrant?: MacroQuadrant;
+  asset_allocation_biases?: AssetBias[];
+  tactical_radar?: TacticalRadar;
+  top_movers_1m?: TopMovers1M;
+  global_context?: GlobalContext | null;
 }
 
 export interface BaseModule {
@@ -104,6 +225,9 @@ export interface BaseModule {
   subtitle: string;
   weight: number;
   score: number | null;
+  score_1m_delta?: number | null;
+  weighted_contribution?: number | null;
+  freshness?: ModuleFreshness;
   category?: "macro" | "market";
   category_label?: string;
   pillar_3p?: string;
@@ -371,6 +495,23 @@ export interface BacktestZoneStats {
   episodes: number;
   avg_fwd_3m_pct: number | null;
   avg_fwd_6m_pct: number | null;
+  hit_rate_3m_pct?: number | null;
+  hit_rate_6m_pct?: number | null;
+  avg_max_dd_3m_pct?: number | null;
+}
+
+export interface BacktestEpisode {
+  id: string;
+  type: "green" | "red" | "amber" | string;
+  type_label: string;
+  start_date: string;
+  end_date: string;
+  sessions: number;
+  entry_score: number | null;
+  entry_price: number | null;
+  max_dd_3m_pct: number | null;
+  fwd_3m_pct: number | null;
+  fwd_6m_pct: number | null;
 }
 
 export interface BacktestPoint {
@@ -399,5 +540,6 @@ export interface BacktestPayload {
     green_zone: BacktestZoneStats;
     baseline: BacktestZoneStats;
   };
+  episodes?: BacktestEpisode[];
   series: BacktestPoint[];
 }

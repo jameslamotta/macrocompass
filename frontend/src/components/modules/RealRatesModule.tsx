@@ -47,6 +47,7 @@ export function RealRatesModule({ data }: { data: RealRatesModuleData }) {
       sentiment={data.sentiment}
       interpretation={data.interpretation}
       sectionAnalysis={data.section_analysis}
+      freshness={data.freshness}
       badge={
         <span
           className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${cycleBadgeClass}`}

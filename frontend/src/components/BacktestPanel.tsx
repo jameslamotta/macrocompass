@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import {
   CartesianGrid,
   ComposedChart,
@@ -79,11 +80,16 @@ export function BacktestPanel({
   onSelectTicker,
 }: BacktestPanelProps) {
   const [logScale, setLogScale] = useState(true);
+  const [showEpisodes, setShowEpisodes] = useState(false);
+  const [epFilter, setEpFilter] = useState<"all" | "green" | "red" | "amber">("all");
   const series = data?.series ?? [];
   const zoom = useChartZoom(series, ["3M", "6M", "1A", "2A", "5A", "Todo"], "Todo");
 
   const capMax = data?.thresholds?.capitulation_max ?? 25;
   const euphMin = data?.thresholds?.euphoria_min ?? 76;
+  const allEpisodes = data?.episodes ?? [];
+  const filteredEpisodes =
+    epFilter === "all" ? allEpisodes : allEpisodes.filter((e) => e.type === epFilter);
 
   return (
     <section
@@ -136,9 +142,9 @@ export function BacktestPanel({
         </div>
       </div>
 
-      {/* Tarjetas de estadísticas descriptivas de señales */}
+      {/* Tarjetas de estadísticas descriptivas de señales (incluye Hit Rate y Max Drawdown 3M) */}
       {data && (
-        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-xl bg-[#ECFDF5]/70 px-4 py-3">
             <div className="text-[11px] font-semibold text-[#15803D]">
               🟢 Zona Capitulación (&lt; {capMax})
@@ -150,10 +156,24 @@ export function BacktestPanel({
               </span>
             </div>
             <div className="mt-1 text-[11.5px] text-[#374151] tabular-nums">
-              Retorno medio +3M:{" "}
+              Retorno +3M:{" "}
               <strong>{formatSigned(data.stats.green_zone.avg_fwd_3m_pct, "%")}</strong>{" "}
               · +6M:{" "}
               <strong>{formatSigned(data.stats.green_zone.avg_fwd_6m_pct, "%")}</strong>
+            </div>
+            <div className="mt-0.5 text-[11px] text-[#4B5563] tabular-nums">
+              Positivos +6M:{" "}
+              <strong>
+                {data.stats.green_zone.hit_rate_6m_pct != null
+                  ? `${data.stats.green_zone.hit_rate_6m_pct.toFixed(0)}%`
+                  : "N/D"}
+              </strong>{" "}
+              · Max DD 3M:{" "}
+              <strong className="text-[#B91C1C]">
+                {data.stats.green_zone.avg_max_dd_3m_pct != null
+                  ? `${data.stats.green_zone.avg_max_dd_3m_pct.toFixed(1)}%`
+                  : "N/D"}
+              </strong>
             </div>
           </div>
 
@@ -168,10 +188,24 @@ export function BacktestPanel({
               </span>
             </div>
             <div className="mt-1 text-[11.5px] text-[#374151] tabular-nums">
-              Retorno medio +3M:{" "}
+              Retorno +3M:{" "}
               <strong>{formatSigned(data.stats.red_zone.avg_fwd_3m_pct, "%")}</strong>{" "}
               · +6M:{" "}
               <strong>{formatSigned(data.stats.red_zone.avg_fwd_6m_pct, "%")}</strong>
+            </div>
+            <div className="mt-0.5 text-[11px] text-[#4B5563] tabular-nums">
+              Positivos +6M:{" "}
+              <strong>
+                {data.stats.red_zone.hit_rate_6m_pct != null
+                  ? `${data.stats.red_zone.hit_rate_6m_pct.toFixed(0)}%`
+                  : "N/D"}
+              </strong>{" "}
+              · Max DD 3M:{" "}
+              <strong className="text-[#B91C1C]">
+                {data.stats.red_zone.avg_max_dd_3m_pct != null
+                  ? `${data.stats.red_zone.avg_max_dd_3m_pct.toFixed(1)}%`
+                  : "N/D"}
+              </strong>
             </div>
           </div>
 
@@ -186,13 +220,27 @@ export function BacktestPanel({
               </span>
             </div>
             <div className="mt-1 text-[11.5px] text-[#374151] tabular-nums">
-              Retorno medio +3M:{" "}
+              Retorno +3M:{" "}
               <strong>
                 {formatSigned(data.stats.tech_early_warning.avg_fwd_3m_pct, "%")}
               </strong>{" "}
               · +6M:{" "}
               <strong>
                 {formatSigned(data.stats.tech_early_warning.avg_fwd_6m_pct, "%")}
+              </strong>
+            </div>
+            <div className="mt-0.5 text-[11px] text-[#4B5563] tabular-nums">
+              Positivos +6M:{" "}
+              <strong>
+                {data.stats.tech_early_warning.hit_rate_6m_pct != null
+                  ? `${data.stats.tech_early_warning.hit_rate_6m_pct.toFixed(0)}%`
+                  : "N/D"}
+              </strong>{" "}
+              · Max DD 3M:{" "}
+              <strong className="text-[#B91C1C]">
+                {data.stats.tech_early_warning.avg_max_dd_3m_pct != null
+                  ? `${data.stats.tech_early_warning.avg_max_dd_3m_pct.toFixed(1)}%`
+                  : "N/D"}
               </strong>
             </div>
           </div>
@@ -209,6 +257,20 @@ export function BacktestPanel({
               <strong>{formatSigned(data.stats.baseline.avg_fwd_3m_pct, "%")}</strong>{" "}
               · +6M:{" "}
               <strong>{formatSigned(data.stats.baseline.avg_fwd_6m_pct, "%")}</strong>
+            </div>
+            <div className="mt-0.5 text-[11px] text-[#4B5563] tabular-nums">
+              Positivos +6M:{" "}
+              <strong>
+                {data.stats.baseline.hit_rate_6m_pct != null
+                  ? `${data.stats.baseline.hit_rate_6m_pct.toFixed(0)}%`
+                  : "N/D"}
+              </strong>{" "}
+              · Max DD 3M:{" "}
+              <strong>
+                {data.stats.baseline.avg_max_dd_3m_pct != null
+                  ? `${data.stats.baseline.avg_max_dd_3m_pct.toFixed(1)}%`
+                  : "N/D"}
+              </strong>
             </div>
           </div>
         </div>
@@ -278,14 +340,54 @@ export function BacktestPanel({
                       tickLine={false}
                     />
                     <Tooltip
-                      labelFormatter={(l) => formatDateES(String(l))}
-                      formatter={(value, name) => {
-                        if (value === null || value === undefined || name === "date") return [null, ""];
-                        if (name === "price") return [`$${Number(value).toFixed(2)}`, ticker];
-                        if (name === "red_marker") return [`$${Number(value).toFixed(2)}`, `Euforia (Score ≥ ${euphMin})`];
-                        if (name === "amber_marker") return [`$${Number(value).toFixed(2)}`, "Alerta Tech (Táctica)"];
-                        if (name === "green_marker") return [`$${Number(value).toFixed(2)}`, `Capitulación (Score < ${capMax})`];
-                        return [String(value), String(name)];
+                      content={({ active, label, payload }) => {
+                        if (!active || !payload || payload.length === 0) return null;
+                        const pt = payload[0]?.payload as
+                          | {
+                              price?: number | null;
+                              red_marker?: number | null;
+                              amber_marker?: number | null;
+                              green_marker?: number | null;
+                              score?: number | null;
+                            }
+                          | undefined;
+                        if (!pt || pt.price == null) return null;
+                        return (
+                          <div className="rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs shadow-md">
+                            <div className="font-semibold text-[#111827]">
+                              {formatDateES(String(label ?? ""))}
+                            </div>
+                            <div className="mt-1 flex items-center justify-between gap-4 tabular-nums">
+                              <span className="text-[#4B5563]">{ticker}</span>
+                              <span className="font-bold text-[#111827]">
+                                ${Number(pt.price).toFixed(2)}
+                              </span>
+                            </div>
+                            {pt.score != null && (
+                              <div className="flex items-center justify-between gap-4 tabular-nums">
+                                <span className="text-[#4B5563]">Score</span>
+                                <span className="font-semibold text-[#2573C2]">
+                                  {Number(pt.score).toFixed(1)} / 100
+                                </span>
+                              </div>
+                            )}
+                            {pt.red_marker != null && (
+                              <div className="mt-1 font-semibold text-[#B91C1C]">
+                                ● Euforia (Score ≥ {euphMin})
+                              </div>
+                            )}
+                            {pt.amber_marker != null && (
+                              <div className="mt-1 font-semibold text-[#B45309]">
+                                ● Alerta Tech (Táctica)
+                              </div>
+                            )}
+                            {pt.green_marker != null && (
+                              <div className="mt-1 font-semibold text-[#15803D]">
+                                ● Capitulación (Score &lt; {capMax})
+                              </div>
+                            )}
+                          </div>
+                        );
                       }}
                     />
                     <Line
@@ -422,6 +524,175 @@ export function BacktestPanel({
             </div>
           </div>
 
+          {/* Tabla desplegable de episodios históricos */}
+          {allEpisodes.length > 0 && (
+            <div className="mt-4 rounded-xl border border-[#E6E8EC] bg-white">
+              <button
+                id="btn-toggle-episodes"
+                type="button"
+                onClick={() => setShowEpisodes((v) => !v)}
+                className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-[#F9FAFB]"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[13px] font-bold text-[#111827]">
+                    Episodios históricos detallados ({allEpisodes.length})
+                  </span>
+                  <span className="text-[11.5px] text-[#6B7280]">
+                    Desglose fecha a fecha de cada señal en {ticker} (duración, Max DD 3M y retorno posterior)
+                  </span>
+                </div>
+                <span className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-semibold text-[#374151]">
+                  {showEpisodes ? (
+                    <>
+                      Ocultar tabla <ChevronUp className="h-3.5 w-3.5" />
+                    </>
+                  ) : (
+                    <>
+                      Ver episodios <ChevronDown className="h-3.5 w-3.5" />
+                    </>
+                  )}
+                </span>
+              </button>
+
+              {showEpisodes && (
+                <div className="border-t border-[#EAECF0] px-4 py-3.5">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div
+                      className="inline-flex flex-wrap items-center gap-1.5"
+                      role="group"
+                      aria-label="Filtrar episodios históricos por tipo"
+                    >
+                      {(
+                        [
+                          { id: "all", label: `Todos (${allEpisodes.length})` },
+                          {
+                            id: "green",
+                            label: `Capitulación (${allEpisodes.filter((e) => e.type === "green").length})`,
+                          },
+                          {
+                            id: "red",
+                            label: `Euforia (${allEpisodes.filter((e) => e.type === "red").length})`,
+                          },
+                          {
+                            id: "amber",
+                            label: `Alerta Tech (${allEpisodes.filter((e) => e.type === "amber").length})`,
+                          },
+                        ] as const
+                      ).map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setEpFilter(tab.id)}
+                          className={`cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
+                            epFilter === tab.id
+                              ? "bg-[#111827] text-white"
+                              : "bg-[#F3F4F6] text-[#4B5563] hover:bg-[#E5E7EB]"
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                    <span className="text-[11px] text-[#6B7280]">
+                      Ordenado del episodio más reciente al más antiguo
+                    </span>
+                  </div>
+
+                  {filteredEpisodes.length === 0 ? (
+                    <div className="rounded-lg bg-[#F9FAFB] px-3 py-4 text-center text-xs text-[#6B7280]">
+                      No hay episodios registrados para este filtro en la ventana de 10 años.
+                    </div>
+                  ) : (
+                    <div className="max-h-[340px] overflow-auto rounded-lg border border-[#EEF0F4]">
+                      <table className="w-full min-w-[700px] border-collapse text-left text-[12px]">
+                        <thead className="sticky top-0 bg-[#F8FAFC] text-[10.5px] font-semibold tracking-[0.04em] text-[#64748B] uppercase">
+                          <tr className="border-b border-[#E5E7EB]">
+                            <th className="px-3 py-2">Señal</th>
+                            <th className="px-3 py-2">Inicio</th>
+                            <th className="px-3 py-2">Fin</th>
+                            <th className="px-3 py-2 text-right">Ses.</th>
+                            <th className="px-3 py-2 text-right">Score</th>
+                            <th className="px-3 py-2 text-right">Precio {ticker}</th>
+                            <th className="px-3 py-2 text-right">Max DD 3M</th>
+                            <th className="px-3 py-2 text-right">Ret. +3M</th>
+                            <th className="px-3 py-2 text-right">Ret. +6M</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#F1F5F9] tabular-nums">
+                          {filteredEpisodes.map((ep) => {
+                            const badgeCls =
+                              ep.type === "green"
+                                ? "bg-[#ECFDF5] text-[#15803D] border-[#BBF7D0]"
+                                : ep.type === "red"
+                                ? "bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]"
+                                : "bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]";
+                            return (
+                              <tr key={ep.id} className="hover:bg-[#FAFBFD]">
+                                <td className="px-3 py-2">
+                                  <span
+                                    className={`inline-flex rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${badgeCls}`}
+                                  >
+                                    {ep.type_label}
+                                  </span>
+                                </td>
+                                <td className="px-3 py-2 text-[#111827]">
+                                  {formatDateES(ep.start_date)}
+                                </td>
+                                <td className="px-3 py-2 text-[#4B5563]">
+                                  {formatDateES(ep.end_date)}
+                                </td>
+                                <td className="px-3 py-2 text-right text-[#4B5563]">
+                                  {ep.sessions}
+                                </td>
+                                <td className="px-3 py-2 text-right font-semibold text-[#111827]">
+                                  {ep.entry_score !== null ? ep.entry_score.toFixed(1) : "—"}
+                                </td>
+                                <td className="px-3 py-2 text-right text-[#374151]">
+                                  {ep.entry_price !== null ? `$${ep.entry_price.toFixed(2)}` : "—"}
+                                </td>
+                                <td className="px-3 py-2 text-right font-semibold text-[#B91C1C]">
+                                  {ep.max_dd_3m_pct !== null
+                                    ? `${ep.max_dd_3m_pct.toFixed(1)}%`
+                                    : "—"}
+                                </td>
+                                <td
+                                  className={`px-3 py-2 text-right font-semibold ${
+                                    ep.fwd_3m_pct === null
+                                      ? "text-[#9CA3AF]"
+                                      : ep.fwd_3m_pct >= 0
+                                      ? "text-[#15803D]"
+                                      : "text-[#B91C1C]"
+                                  }`}
+                                >
+                                  {ep.fwd_3m_pct !== null
+                                    ? formatSigned(ep.fwd_3m_pct, "%", 1)
+                                    : "En curso"}
+                                </td>
+                                <td
+                                  className={`px-3 py-2 text-right font-semibold ${
+                                    ep.fwd_6m_pct === null
+                                      ? "text-[#9CA3AF]"
+                                      : ep.fwd_6m_pct >= 0
+                                      ? "text-[#15803D]"
+                                      : "text-[#B91C1C]"
+                                  }`}
+                                >
+                                  {ep.fwd_6m_pct !== null
+                                    ? formatSigned(ep.fwd_6m_pct, "%", 1)
+                                    : "En curso"}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="mt-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-[13px] leading-relaxed text-[#334155]">
             <strong className="font-semibold text-[#111827]">Cómo leer el backtest:</strong>{" "}
             compara el comportamiento histórico de {ticker} con las señales generadas en tiempo real por el score 0–100 (70% Macro / 30% Mercado &amp; Posicionamiento). Históricamente, las zonas de capitulación (&lt; {capMax}) han precedido retornos medios más altos a 3 y 6 meses que la media general, mientras que las zonas de euforia (≥ {euphMin}) y las alertas tech suelen concentrar fases de mayor riesgo y menor rentabilidad esperada.
@@ -431,7 +702,7 @@ export function BacktestPanel({
             <div className="mb-1.5 text-[10.5px] font-bold tracking-[0.06em] text-[#64748B] uppercase">
               Leyenda de siglas y términos
             </div>
-            <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 text-[12px] leading-snug text-[#4B5563] sm:grid-cols-2 lg:grid-cols-4">
+            <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 text-[12px] leading-snug text-[#4B5563] sm:grid-cols-2 lg:grid-cols-3">
               <div>
                 <dt className="inline font-semibold text-[#111827]">Sin look-ahead bias: </dt>
                 <dd className="inline">cada fecha usa solo datos ya publicados ese día.</dd>
@@ -439,6 +710,14 @@ export function BacktestPanel({
               <div>
                 <dt className="inline font-semibold text-[#111827]">Retorno +3M / +6M: </dt>
                 <dd className="inline">rentabilidad media del activo 3 y 6 meses después de la señal.</dd>
+              </div>
+              <div>
+                <dt className="inline font-semibold text-[#111827]">Positivos +6M (Hit Rate): </dt>
+                <dd className="inline">porcentaje de señales cuyo retorno a 6 meses fue superior a 0%.</dd>
+              </div>
+              <div>
+                <dt className="inline font-semibold text-[#111827]">Max DD 3M: </dt>
+                <dd className="inline">caída máxima sufrida desde el precio de señal durante los 3 meses siguientes.</dd>
               </div>
               <div>
                 <dt className="inline font-semibold text-[#111827]">Escala Log: </dt>
