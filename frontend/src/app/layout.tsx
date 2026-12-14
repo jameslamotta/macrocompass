@@ -15,9 +15,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "MacroCompass V2 · Macro-First & BofA Bull & Bear",
+  title: "MacroCompass · Brújula Macroeconómica y de Mercado",
   description:
-    "Brújula macroeconómica (70% Macroeconomía Pura / 30% Mercado & Posicionamiento BofA) con termómetro Bull & Bear, 9 módulos y backtest 10A.",
+    "Panel de control macroeconómico y de mercado (70% Macro / 30% Mercado) con puntuación 0–100, análisis histórico en 9 módulos y backtest de 10 años.",
 };
 
 export default function RootLayout({

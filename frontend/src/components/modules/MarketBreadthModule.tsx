@@ -33,7 +33,10 @@ export function MarketBreadthModule({ data }: { data: MarketBreadthModuleData })
       category={data.category}
       categoryLabel={data.category_label}
       pillar3p={data.pillar_3p}
+      pillarLabel={data.pillar_label}
+      sentiment={data.sentiment}
       interpretation={data.interpretation}
+      sectionAnalysis={data.section_analysis}
       badge={
         bearish_divergence ? (
           <span className="inline-flex items-center gap-1 rounded-full border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-0.5 text-[11px] font-semibold text-[#B91C1C]">
@@ -163,7 +166,7 @@ export function MarketBreadthModule({ data }: { data: MarketBreadthModuleData })
           </div>
         </div>
 
-        {/* Gráfico inferior: % 11 sectores US + % 12 mercados globales BofA sobre SMA 200 */}
+        {/* Gráfico inferior: % 11 sectores US + % 12 mercados globales sobre SMA 200 */}
         <div>
           <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6B7280]">
             <span>
@@ -177,11 +180,11 @@ export function MarketBreadthModule({ data }: { data: MarketBreadthModuleData })
               {kpis.pct_global_above_sma200 !== null && kpis.pct_global_above_sma200 !== undefined && (
                 <>
                   {" "}
-                  · Global BofA:{" "}
+                  · Global:{" "}
                   <strong className="font-semibold text-[#0F766E] tabular-nums">
                     {kpis.pct_global_above_sma200.toFixed(0)}%
                   </strong>{" "}
-                  ({kpis.global_above ?? 0}/{kpis.global_total ?? 12} países/regiones)
+                  ({kpis.global_above ?? 0}/{kpis.global_total ?? 12} mercados)
                 </>
               )}
             </span>
@@ -190,7 +193,7 @@ export function MarketBreadthModule({ data }: { data: MarketBreadthModuleData })
                 <span className="h-0.5 w-3 bg-[#2573C2]" /> US (11 sectores)
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="h-0.5 w-3 bg-[#0F766E]" /> Global BofA (12 mercados)
+                <span className="h-0.5 w-3 bg-[#0F766E]" /> Global (12 mercados)
               </span>
             </span>
           </div>
@@ -232,7 +235,7 @@ export function MarketBreadthModule({ data }: { data: MarketBreadthModuleData })
                   labelFormatter={(l) => formatDateES(String(l))}
                   formatter={(value, name) => [
                     `${Number(value).toFixed(0)}%`,
-                    name === "pct_sectors" ? "US Sectores > SMA 200" : "Global BofA (12 ETFs) > SMA 200",
+                    name === "pct_sectors" ? "Sectores US > SMA 200" : "Mercados Globales (12 ETFs) > SMA 200",
                   ]}
                 />
                 <Line

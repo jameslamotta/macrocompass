@@ -4,7 +4,7 @@ import type { HistoricalAnchor } from "@/lib/types";
 
 interface BofAGaugeProps {
   score: number;
-  bofaScale: number;
+  bofaScale?: number;
   capMax?: number;
   euphMin?: number;
   anchors?: HistoricalAnchor[];
@@ -42,7 +42,6 @@ function describeArcBand(
 
 export function BofAGauge({
   score,
-  bofaScale,
   capMax = 25,
   euphMin = 76,
   anchors = [],
@@ -76,15 +75,15 @@ export function BofAGauge({
   const ticks = [0, 20, 40, 60, 80, 100];
 
   return (
-    <div id="bofa-gauge" className="flex flex-col items-center">
+    <div id="macro-score-gauge" className="flex flex-col items-center">
       <svg
-        viewBox="0 0 280 154"
-        className="w-full max-w-[275px] overflow-visible"
+        viewBox="0 0 280 156"
+        className="w-full max-w-[278px] overflow-visible"
         role="img"
-        aria-label={`Velocímetro Bull & Bear: ${score.toFixed(1)} de 100 (${bofaScale.toFixed(1)} de 10)`}
+        aria-label={`Termómetro MacroCompass: ${score.toFixed(1)} sobre 100`}
       >
         <defs>
-          <linearGradient id="bofaGaugeGrad" x1="0%" y1="50%" x2="100%" y2="50%">
+          <linearGradient id="scoreGaugeGrad" x1="0%" y1="50%" x2="100%" y2="50%">
             <stop offset="0%" stopColor="#16A34A" />
             <stop offset="26%" stopColor="#4D9F3C" />
             <stop offset="52%" stopColor="#B8A438" />
@@ -93,14 +92,14 @@ export function BofAGauge({
           </linearGradient>
         </defs>
 
-        {/* Arco principal estilo BofA Bull & Bear */}
+        {/* Arco principal 0–100 */}
         <path
           d={describeArcBand(cx, cy, rOuter, rInner, 180, 0)}
-          fill="url(#bofaGaugeGrad)"
+          fill="url(#scoreGaugeGrad)"
           opacity={0.92}
         />
 
-        {/* Líneas divisorias limpias para zonas de Compra (<25) y Venta (>=80) */}
+        {/* Líneas divisorias para zonas de Compra (<capMax) y Venta (>=euphMin) */}
         <line
           x1={capInner.x}
           y1={capInner.y}
@@ -124,28 +123,28 @@ export function BofAGauge({
           y={buyLabelPos.y + 3}
           textAnchor="middle"
           fill="#FFFFFF"
-          fontSize="9.5"
+          fontSize="8.5"
           fontWeight="700"
-          letterSpacing="0.03em"
+          letterSpacing="0.02em"
         >
-          BUY
+          COMPRA
         </text>
         <text
           x={sellLabelPos.x}
           y={sellLabelPos.y + 3}
           textAnchor="middle"
           fill="#FFFFFF"
-          fontSize="9.5"
+          fontSize="8.5"
           fontWeight="700"
-          letterSpacing="0.03em"
+          letterSpacing="0.02em"
         >
-          SELL
+          VENTA
         </text>
 
-        {/* Escala numérica interior 0..10 (equivalencia BofA) */}
+        {/* Escala numérica interior 0..100 */}
         {ticks.map((t) => {
           const deg = scoreToDeg(t);
-          const pos = polarToCartesian(cx, cy, rInner - 11, deg);
+          const pos = polarToCartesian(cx, cy, rInner - 13, deg);
           return (
             <text
               key={t}
@@ -153,11 +152,11 @@ export function BofAGauge({
               y={pos.y + 3}
               textAnchor="middle"
               fill="#6B7280"
-              fontSize="9.5"
+              fontSize="9"
               fontWeight="600"
               className="tabular-nums"
             >
-              {t / 10}
+              {t}
             </text>
           );
         })}
@@ -174,7 +173,7 @@ export function BofAGauge({
         />
         <circle cx={cx} cy={cy} r={5} fill="#111827" stroke="#FFFFFF" strokeWidth={1.8} />
 
-        {/* Etiquetas de extremos bajo el arco con aire limpio */}
+        {/* Etiquetas de extremos bajo el arco */}
         <text
           x={cx - rOuter - 2}
           y={cy + 18}
@@ -197,13 +196,13 @@ export function BofAGauge({
         </text>
       </svg>
 
-      {/* Hitos históricos reales del modelo */}
+      {/* Hitos históricos reales del modelo sobre 100 */}
       {anchors.length > 0 && (
         <div className="mt-1 flex flex-wrap items-center justify-center gap-1.5">
           {anchors.map((a) => (
             <span
               key={a.label}
-              title={`${a.label} (${a.date}): ${a.score.toFixed(1)}/100 (${a.bofa_0_10.toFixed(1)}/10 BofA)`}
+              title={`Referencia histórica ${a.label} (${a.date}): ${a.score.toFixed(1)} / 100`}
               className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
                 a.side === "bear"
                   ? "border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D]"
@@ -211,7 +210,7 @@ export function BofAGauge({
               }`}
             >
               <span>{a.label}:</span>
-              <span>{a.bofa_0_10.toFixed(1)}</span>
+              <span>{a.score.toFixed(0)}</span>
             </span>
           ))}
         </div>

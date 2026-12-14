@@ -58,9 +58,21 @@ export interface ZoneThresholds {
   euphoria_min: number;
 }
 
+export interface BriefingContextPill {
+  label: string;
+  value: string;
+}
+
 export interface DailyBriefing {
   headline: string;
   paragraphs: string[];
+  context_pills?: BriefingContextPill[];
+}
+
+export interface SectionAnalysis {
+  paragraph: string;
+  trend_label: string;
+  history_label: string;
 }
 
 export interface DashboardSummary {
@@ -95,8 +107,10 @@ export interface BaseModule {
   category?: "macro" | "market";
   category_label?: string;
   pillar_3p?: string;
+  pillar_label?: string;
   sentiment?: BofASentiment;
   interpretation: string;
+  section_analysis?: SectionAnalysis;
 }
 
 export interface LiquidityPoint {
@@ -270,6 +284,7 @@ export interface CreditSparkPoint {
 
 export interface CreditSpreadCard {
   label: string;
+  series_code?: string;
   value_bp: number | null;
   chg_1m_bp: number | null;
   chg_3m_bp: number | null;

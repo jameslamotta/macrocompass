@@ -33,7 +33,10 @@ export function TechExtensionModule({ data }: { data: TechExtensionModuleData })
       category={data.category}
       categoryLabel={data.category_label}
       pillar3p={data.pillar_3p}
+      pillarLabel={data.pillar_label}
+      sentiment={data.sentiment}
       interpretation={data.interpretation}
+      sectionAnalysis={data.section_analysis}
       kpis={
         <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2 rounded-xl bg-[#F5F6F8] px-4 py-3">
           <div>

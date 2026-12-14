@@ -160,7 +160,10 @@ export function PriceOfRiskModule({ data }: { data: PriceOfRiskModuleData }) {
       category={data.category}
       categoryLabel={data.category_label}
       pillar3p={data.pillar_3p}
+      pillarLabel={data.pillar_label}
+      sentiment={data.sentiment}
       interpretation={data.interpretation}
+      sectionAnalysis={data.section_analysis}
       badge={
         data.priority_buy_alert ? (
           <span className="rounded-full border border-[#BBF7D0] bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-bold text-[#15803D]">
@@ -176,13 +179,13 @@ export function PriceOfRiskModule({ data }: { data: PriceOfRiskModuleData }) {
         {data.ccc && <SpreadMiniCard card={data.ccc} />}
       </div>
 
-      {/* Fila 2: Estrés Financiero St. Louis Fed (STLFSI4) + SLOOS Bancos + BofA Credit Technicals */}
+      {/* Fila 2: Estrés Financiero (STLFSI4) + Encuesta Bancaria (SLOOS) + Apetito por Crédito */}
       {stressSeries.length > 0 && (
         <div className="mt-5 rounded-xl border border-[#EAECF0] bg-[#FAFBFD] p-4">
           <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
             <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-xs">
               <span className="font-bold text-[#111827]">
-                Estrés Sistémico &amp; BofA Credit Technicals (5 años)
+                Estrés Sistémico, Crédito Bancario y Apetito por Riesgo (5 años)
               </span>
               {kpis && (
                 <>
@@ -231,7 +234,7 @@ export function PriceOfRiskModule({ data }: { data: PriceOfRiskModuleData }) {
             {/* Izquierda: STLFSI4 + SLOOS C&I */}
             <div>
               <div className="mb-1 flex items-center justify-between text-[11px] text-[#6B7280]">
-                <span>St. Louis Fed Stress (STLFSI4) y SLOOS C&amp;I (% bancos · eje der.)</span>
+                <span>Estrés Financiero (STLFSI4) y Encuesta Bancaria SLOOS (% · eje der.)</span>
                 <span className="flex items-center gap-2.5">
                   <span className="inline-flex items-center gap-1">
                     <span className="h-0.5 w-3 bg-[#2573C2]" /> STLFSI4
@@ -319,10 +322,10 @@ export function PriceOfRiskModule({ data }: { data: PriceOfRiskModuleData }) {
               </div>
             </div>
 
-            {/* Derecha: BofA Credit Technicals (HYG/IEF y EMB/IEF 0-100 2A) */}
+            {/* Derecha: Apetito por Crédito vs. Bonos del Tesoro (HYG/IEF y EMB/IEF 0-100 2A) */}
             <div>
               <div className="mb-1 flex items-center justify-between text-[11px] text-[#6B7280]">
-                <span>BofA Credit Technicals vs. Treasuries (rango 2A · 0–100)</span>
+                <span>Apetito por Crédito vs. Bonos del Tesoro (rango 2A · 0–100)</span>
                 <span className="flex items-center gap-2.5">
                   <span className="inline-flex items-center gap-1">
                     <span className="h-0.5 w-3 bg-[#1E3A5F]" /> HYG/IEF

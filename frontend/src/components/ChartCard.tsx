@@ -1,7 +1,17 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { BookOpen, History, TrendingUp } from "lucide-react";
+import { MODULE_GLOSSARY, type GlossaryEntry } from "@/lib/glossary";
+import type { BofASentiment, SectionAnalysis } from "@/lib/types";
 import { scoreColorClasses } from "./ModuleScoreStrip";
+
+const PILLAR_ES: Record<string, string> = {
+  Policy: "Política monetaria",
+  Profits: "Economía real",
+  "Credit & Stress": "Crédito y riesgo",
+  Positioning: "Posicionamiento",
+};
 
 interface ChartCardProps {
   id: string;
@@ -13,7 +23,11 @@ interface ChartCardProps {
   category?: "macro" | "market";
   categoryLabel?: string;
   pillar3p?: string;
+  pillarLabel?: string;
+  sentiment?: BofASentiment;
   interpretation: string;
+  sectionAnalysis?: SectionAnalysis;
+  glossary?: GlossaryEntry[];
   badge?: ReactNode;
   kpis?: ReactNode;
   children: ReactNode;
@@ -29,56 +43,75 @@ export function ChartCard({
   category = "macro",
   categoryLabel,
   pillar3p,
+  pillarLabel,
+  sentiment,
   interpretation,
+  sectionAnalysis,
+  glossary,
   badge,
   kpis,
   children,
 }: ChartCardProps) {
   const isMacro = category === "macro";
-  const catText = categoryLabel || (isMacro ? "Macro Puro" : "Mercado · BofA");
+  const catText =
+    categoryLabel && !categoryLabel.toLowerCase().includes("bofa")
+      ? categoryLabel
+      : isMacro
+      ? "Macro"
+      : "Mercado";
+  const dimensionText =
+    pillarLabel || (pillar3p ? PILLAR_ES[pillar3p] || pillar3p : undefined);
+  const analysisText = sectionAnalysis?.paragraph || interpretation;
+  const legendItems = glossary ?? MODULE_GLOSSARY[id] ?? [];
 
   return (
     <section
       id={`module-${id}`}
-      className="scroll-mt-20 border-t border-[#E6E8EC] pt-7 pb-3"
+      className="scroll-mt-20 border-t border-[#E6E8EC] pt-7 pb-4"
     >
-      {/* Cabecera editorial: categoría + título + subtítulo + peso/score */}
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
-        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-          <span
-            className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10.5px] font-bold tracking-wide uppercase ${
-              isMacro
-                ? "border-[#BFDBFE] bg-[#EFF6FF] text-[#1E40AF]"
-                : "border-[#E5E7EB] bg-[#F3F4F6] text-[#374151]"
-            }`}
-          >
-            {catText}
-          </span>
-          {pillar3p && (
-            <span className="inline-flex items-center rounded-md bg-[#F8FAFC] px-1.5 py-0.5 text-[10px] font-semibold text-[#64748B] ring-1 ring-[#E2E8F0]">
-              3Ps: {pillar3p}
+      {/* Cabecera editorial: bloque Macro/Mercado + dimensión + título + subtítulo + score/100 */}
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10.5px] font-bold tracking-wide uppercase ${
+                isMacro
+                  ? "border-[#BFDBFE] bg-[#EFF6FF] text-[#1E40AF]"
+                  : "border-[#E5E7EB] bg-[#F3F4F6] text-[#374151]"
+              }`}
+            >
+              {catText}
             </span>
-          )}
-          <h2 className="text-[19px] font-bold tracking-[-0.02em] text-[#111827]">
+            {dimensionText && (
+              <span className="inline-flex items-center rounded-md bg-[#F8FAFC] px-2 py-0.5 text-[10.5px] font-medium text-[#64748B] ring-1 ring-[#E2E8F0]">
+                {dimensionText}
+              </span>
+            )}
+            <span className="text-[11px] font-medium text-[#7B8494] tabular-nums">
+              M{number} · Peso {Math.round(weight * 100)}%
+            </span>
+          </div>
+
+          <h3 className="text-[19px] leading-snug font-bold tracking-[-0.02em] text-[#111827]">
             {title}
-          </h2>
-          <span className="text-[12.5px] font-normal text-[#7B8494]">
+          </h3>
+          <p className="text-[12.5px] leading-relaxed text-[#64748B]">
             {subtitle}
-          </span>
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 pt-0.5">
           {badge}
-          <span className="text-[11px] font-medium text-[#7B8494] tabular-nums">
-            M{number} · Peso {Math.round(weight * 100)}%
-          </span>
           <span
-            className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-bold tabular-nums ${scoreColorClasses(
+            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold tabular-nums ${scoreColorClasses(
               score
             )}`}
-            title="Puntuación normalizada del módulo (0 = Capitulación, 100 = Euforia)"
+            title="Puntuación de la sección en escala 0–100 (0 = Capitulación, 100 = Euforia)"
           >
-            {score !== null ? `${score.toFixed(0)}/100` : "N/D"}
+            <span>{score !== null ? `${score.toFixed(0)} / 100` : "N/D"}</span>
+            {sentiment?.label && (
+              <span className="font-semibold opacity-85">· {sentiment.label}</span>
+            )}
           </span>
         </div>
       </div>
@@ -89,10 +122,51 @@ export function ChartCard({
       {/* Área de gráfico */}
       <div className="mt-4">{children}</div>
 
-      {/* Nota interpretativa directa al pie */}
-      <p className="mt-3 text-[13px] leading-snug font-semibold text-[#1F2937]">
-        {interpretation}
-      </p>
+      {/* Bloque explicativo: situación actual, tendencia y comparativa vs. histórico */}
+      <div className="mt-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] font-bold tracking-[0.06em] text-[#1E3A5F] uppercase">
+            Situación, tendencia y contexto histórico
+          </span>
+          {sectionAnalysis && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              {sectionAnalysis.trend_label && sectionAnalysis.trend_label !== "Sin datos" && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2 py-0.5 font-semibold text-[#334155]">
+                  <TrendingUp className="h-3 w-3 text-[#2573C2]" />
+                  Tendencia: {sectionAnalysis.trend_label}
+                </span>
+              )}
+              {sectionAnalysis.history_label && sectionAnalysis.history_label !== "Sin historial" && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2 py-0.5 font-semibold text-[#334155] tabular-nums">
+                  <History className="h-3 w-3 text-[#64748B]" />
+                  Histórico: {sectionAnalysis.history_label}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+        <p className="mt-2 text-[13.5px] leading-[1.6] text-[#1F2937]">
+          {analysisText}
+        </p>
+      </div>
+
+      {/* Leyenda clara de siglas y términos técnicos de la sección */}
+      {legendItems.length > 0 && (
+        <div className="mt-2.5 rounded-xl border border-[#EEF0F4] bg-white px-4 py-3">
+          <div className="mb-2 flex items-center gap-1.5 text-[10.5px] font-bold tracking-[0.06em] text-[#64748B] uppercase">
+            <BookOpen className="h-3.5 w-3.5 text-[#64748B]" />
+            <span>Leyenda de siglas y términos</span>
+          </div>
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 text-[12px] leading-snug text-[#4B5563] sm:grid-cols-2 lg:grid-cols-3">
+            {legendItems.map((entry) => (
+              <div key={entry.term} className="flex flex-col sm:block">
+                <dt className="inline font-semibold text-[#111827]">{entry.term}: </dt>
+                <dd className="inline">{entry.meaning}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
     </section>
   );
 }

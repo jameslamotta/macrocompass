@@ -129,10 +129,10 @@ export default function MacroCompassPage() {
       <div className="flex min-h-screen flex-col items-center justify-center bg-white px-6 text-center">
         <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#E5E7EB] border-t-[#2573C2]" />
         <p className="mt-4 text-sm font-medium text-[#111827]">
-          Cargando MacroCompass V2 (Macro-First &amp; BofA)...
+          Cargando MacroCompass...
         </p>
         <p className="mt-1 text-xs text-[#6B7280]">
-          Sincronizando 23 series FRED, 36 activos de mercado y motor de scoring causal
+          Sincronizando indicadores macroeconómicos, activos de mercado y análisis histórico
         </p>
       </div>
     );
@@ -207,13 +207,13 @@ export default function MacroCompassPage() {
           marketWeightPct={marketWeightPct}
         />
 
-        {/* Barra de filtro interactivo por categoría (Macro Puro vs Mercado · BofA) */}
+        {/* Barra de filtro interactivo por categoría (Macro vs Mercado) */}
         <div
           id="module-filter-bar"
           className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#EAECF0] bg-[#FAFBFD] px-4 py-2.5"
         >
           <span className="text-xs font-semibold text-[#4B5563]">
-            Filtrar paneles por tipo de indicador:
+            Filtrar secciones por bloque:
           </span>
           <div
             className="inline-flex flex-wrap items-center gap-1.5"
@@ -244,7 +244,7 @@ export default function MacroCompassPage() {
               }`}
             >
               <Landmark className="h-3.5 w-3.5" />
-              Solo Macro Puro ({macroModules.length} · {macroWeightPct}%)
+              Solo Macro ({macroModules.length} · {macroWeightPct}%)
             </button>
             <button
               id="filter-market"
@@ -257,14 +257,14 @@ export default function MacroCompassPage() {
               }`}
             >
               <TrendingUp className="h-3.5 w-3.5" />
-              Solo Mercado · BofA ({marketModules.length} · {marketWeightPct}%)
+              Solo Mercado ({marketModules.length} · {marketWeightPct}%)
             </button>
           </div>
         </div>
 
-        {/* Sección I: Bloque A — Indicadores Macroeconómicos Puros (70%) */}
+        {/* Sección I: Bloque Macro (70%) */}
         {(filter === "all" || filter === "macro") && (
-          <div id="section-macro-puro" className="space-y-4">
+          <div id="section-macro" className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF]/65 px-4 py-3">
               <div className="flex items-center gap-2.5">
                 <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#162C4E] text-white">
@@ -272,16 +272,16 @@ export default function MacroCompassPage() {
                 </span>
                 <div>
                   <h2 className="text-[14px] font-bold tracking-tight text-[#162C4E]">
-                    Sección I · Indicadores Macroeconómicos Puros ({macroWeightPct}%)
+                    Sección I · Indicadores Macroeconómicos ({macroWeightPct}%)
                   </h2>
-                  <p className="text-[11.5px] text-[#3B5984]">
-                    Política monetaria, liquidez Fed, crecimiento real, empleo, inflación y estrés crediticio/financiero (3Ps: Policy, Profits &amp; Credit)
+                  <p className="text-[12px] text-[#3B5984]">
+                    Política monetaria, liquidez de la Fed, crecimiento real, empleo, inflación y salud del crédito corporativo
                   </p>
                 </div>
               </div>
               {dashboard.summary.macro_subscore !== null && dashboard.summary.macro_subscore !== undefined && (
                 <span className="rounded-lg bg-white px-3 py-1 text-xs font-extrabold text-[#162C4E] ring-1 ring-[#BFDBFE] tabular-nums">
-                  Sub-Score Macro: {dashboard.summary.macro_subscore.toFixed(1)} / 100
+                  Score Macro: {dashboard.summary.macro_subscore.toFixed(1)} / 100
                 </span>
               )}
             </div>
@@ -292,9 +292,9 @@ export default function MacroCompassPage() {
           </div>
         )}
 
-        {/* Sección II: Bloque B — Indicadores de Mercado y Posicionamiento · Metodología BofA (30%) */}
+        {/* Sección II: Bloque Mercado (30%) */}
         {(filter === "all" || filter === "market") && (
-          <div id="section-mercado-bofa" className="space-y-4 pt-2">
+          <div id="section-mercado" className="space-y-4 pt-2">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#D1D5DB] bg-[#F3F4F6]/80 px-4 py-3">
               <div className="flex items-center gap-2.5">
                 <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#334155] text-white">
@@ -302,16 +302,16 @@ export default function MacroCompassPage() {
                 </span>
                 <div>
                   <h2 className="text-[14px] font-bold tracking-tight text-[#1E293B]">
-                    Sección II · Indicadores de Mercado y Posicionamiento · Metodología BofA ({marketWeightPct}%)
+                    Sección II · Indicadores de Mercado y Posicionamiento ({marketWeightPct}%)
                   </h2>
-                  <p className="text-[11.5px] text-[#475569]">
-                    Sobreextensión tech/semis, amplitud US y global (12 países), volatilidad Nasdaq y flujos cross-asset (3Ps: Positioning)
+                  <p className="text-[12px] text-[#475569]">
+                    Sobreextensión en tecnología y semiconductores, amplitud bursátil, volatilidad y rotación entre activos
                   </p>
                 </div>
               </div>
               {dashboard.summary.market_subscore !== null && dashboard.summary.market_subscore !== undefined && (
                 <span className="rounded-lg bg-white px-3 py-1 text-xs font-extrabold text-[#1E293B] ring-1 ring-[#CBD5E1] tabular-nums">
-                  Sub-Score Mercado: {dashboard.summary.market_subscore.toFixed(1)} / 100
+                  Score Mercado: {dashboard.summary.market_subscore.toFixed(1)} / 100
                 </span>
               )}
             </div>
@@ -333,7 +333,7 @@ export default function MacroCompassPage() {
         <footer className="border-t border-[#E6E8EC] pt-5 pb-8 text-[11.5px] text-[#7B8494]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span>
-              MacroCompass V2 · Macro-First ({macroWeightPct}% Macro Puro / {marketWeightPct}% Mercado BofA) · Pesos configurables en{" "}
+              MacroCompass · {macroWeightPct}% Macro / {marketWeightPct}% Mercado · Escala 0–100 · Pesos en{" "}
               <code className="rounded bg-[#F3F4F6] px-1 py-0.5 font-mono text-[11px] text-[#374151]">
                 config/weights.yaml
               </code>

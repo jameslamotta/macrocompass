@@ -594,8 +594,99 @@ def _series_to_points(
     return points
 
 
+def _historical_stats(
+    series: pd.Series,
+    years: int = 5,
+) -> dict[str, Any]:
+    """Calcula estadísticas causales de tendencia (1M/3M/6M) y posición histórica (mediana y percentil)."""
+    s = pd.to_numeric(series, errors="coerce").dropna()
+    if s.empty:
+        return {
+            "current": None,
+            "delta_1m": None,
+            "delta_3m": None,
+            "delta_6m": None,
+            "median": None,
+            "pct": None,
+            "span_years": 0,
+        }
+
+    last_dt = s.index[-1]
+    cutoff = last_dt - pd.DateOffset(years=years)
+    window = s[s.index >= cutoff]
+    if window.empty:
+        window = s
+
+    cur = float(s.iloc[-1])
+
+    def _val_days_ago(days: int) -> float | None:
+        target = last_dt - pd.Timedelta(days=days)
+        prior = s[s.index <= target]
+        if prior.empty:
+            return None
+        return float(prior.iloc[-1])
+
+    prev_1m = _val_days_ago(30)
+    prev_3m = _val_days_ago(90)
+    prev_6m = _val_days_ago(180)
+
+    span_days = max(0, int((window.index[-1] - window.index[0]).days))
+    span_years = max(1, int(round(span_days / 365.25))) if span_days >= 180 else 0
+    if len(window) >= 10:
+        arr = window.to_numpy(dtype=float)
+        pct = float((np.mean(arr < cur) + 0.5 * np.mean(arr == cur)) * 100.0)
+    else:
+        pct = None
+    median = float(window.median()) if len(window) >= 5 else None
+
+    return {
+        "current": cur,
+        "delta_1m": (cur - prev_1m) if prev_1m is not None else None,
+        "delta_3m": (cur - prev_3m) if prev_3m is not None else None,
+        "delta_6m": (cur - prev_6m) if prev_6m is not None else None,
+        "median": median,
+        "pct": pct,
+        "span_years": span_years,
+    }
+
+
+def _pct_band_phrase(pct: float | None, years: int, detail: str = "") -> tuple[str, str]:
+    """Devuelve (frase descriptiva, etiqueta corta) de posición respecto al histórico."""
+    if pct is None or years <= 0:
+        return ("sin historial suficiente para comparativa plurianual", "Sin historial")
+    yr_txt = f"{years} año" if years == 1 else f"{years} años"
+    p_int = int(round(pct))
+    extra = f"; {detail}" if detail else ""
+    if pct >= 80.0:
+        return (f"en la parte alta de su histórico de {yr_txt} (percentil {p_int}{extra})", f"Parte alta · P{p_int} ({years}A)")
+    if pct >= 62.0:
+        return (f"por encima de su promedio de los últimos {yr_txt} (percentil {p_int}{extra})", f"Sobre media · P{p_int} ({years}A)")
+    if pct <= 20.0:
+        return (f"en la parte baja de su histórico de {yr_txt} (percentil {p_int}{extra})", f"Parte baja · P{p_int} ({years}A)")
+    if pct <= 38.0:
+        return (f"por debajo de su promedio de los últimos {yr_txt} (percentil {p_int}{extra})", f"Bajo media · P{p_int} ({years}A)")
+    return (f"en torno a su mediana histórica de {yr_txt} (percentil {p_int}{extra})", f"En media · P{p_int} ({years}A)")
+
+
+def _classify_trend_3m(
+    delta: float | None,
+    threshold: float,
+    up_text: str,
+    down_text: str,
+    flat_text: str,
+) -> tuple[str, str]:
+    """Clasifica un cambio a 3 meses en (frase narrativa, etiqueta corta)."""
+    if delta is None:
+        return ("sin suficiente referencia trimestral reciente", "Estable")
+    if delta >= threshold:
+        return (up_text, "Al alza")
+    if delta <= -threshold:
+        return (down_text, "A la baja")
+    return (flat_text, "Estable")
+
+
 def _compute_historical_anchors(scored: pd.DataFrame) -> list[dict[str, Any]]:
-    """Extrae hitos históricos reales del propio score (Mar'20, Oct'22, Jul'24, Abr'25) para el velocímetro BofA."""
+    """Extrae hitos históricos reales del propio score (Mar'20, Oct'22, Jul'24, Abr'25) para el velocímetro."""
     s = scored["growth_macro_score"].dropna()
     if s.empty:
         return []
@@ -630,7 +721,7 @@ def build_dashboard_payload(
     metadata: dict[str, Any],
     config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Construye el JSON completo V2 con 9 módulos agrupados (70% Macro / 30% Mercado) + BofA Gauge."""
+    """Construye el JSON completo con 9 módulos agrupados (70% Macro / 30% Mercado) y contexto histórico."""
     cfg = config or load_weights_config()
     weights = cfg["weights"]
     module_groups = cfg.get("module_groups", {})
@@ -690,42 +781,48 @@ def build_dashboard_payload(
         "conditions": [
             {
                 "id": "extension",
-                "label": f"QQQ > +{ew_cfg['qqq_sma200_pct']:.0f}% o SMH > +{ew_cfg['smh_sma200_pct']:.0f}% sobre SMA 200",
+                "label": f"Nasdaq (QQQ) > +{ew_cfg['qqq_sma200_pct']:.0f}% o Semis (SMH) > +{ew_cfg['smh_sma200_pct']:.0f}% sobre media 200 días",
                 "met": bool(latest["ew_cond_1_extension"]),
                 "reading": f"QQQ {_fmt_signed(qqq_dist, '%')} · SMH {_fmt_signed(smh_dist, '%')}",
             },
             {
                 "id": "vxn",
-                "label": f"^VXN < {ew_cfg['vxn_below']:.1f} (complacencia Nasdaq)",
+                "label": f"Volatilidad Nasdaq (^VXN) < {ew_cfg['vxn_below']:.1f} (complacencia extrema)",
                 "met": bool(latest["ew_cond_2_vxn"]),
                 "reading": f"^VXN {vxn_now:.1f}" if vxn_now is not None else "N/D",
             },
             {
                 "id": "liq_rates",
-                "label": f"Liquidez neta 3M < {ew_cfg['net_liq_3m_below_pct']:.1f}% o DFII10 > +{ew_cfg['dfii10_rise_bp']:.0f} pb (1-3M)",
+                "label": f"Liquidez Fed 3M < {ew_cfg['net_liq_3m_below_pct']:.1f}% o tipo real 10A (DFII10) > +{ew_cfg['dfii10_rise_bp']:.0f} pb",
                 "met": bool(latest["ew_cond_3_liq_rates"]),
                 "reading": f"Liq 3M {_fmt_signed(liq_3m_pct, '%')} · DFII10 {_fmt_signed(dfii10_shock, ' pb', 0)}",
             },
             {
                 "id": "breadth_growth",
-                "label": f"Divergencia bajista QQQE/QQQ o IWF/IWD > {ew_cfg['iwf_iwd_above']:.0f}",
+                "label": f"Divergencia bajista en amplitud (QQQE/QQQ) o Growth/Value > {ew_cfg['iwf_iwd_above']:.0f}",
                 "met": bool(latest["ew_cond_4_breadth_growth"]),
-                "reading": f"Div: {'Sí' if div_now else 'No'} · IWF/IWD {iwf_iwd_now:.0f}/100" if iwf_iwd_now is not None else "N/D",
+                "reading": f"Divergencia: {'Sí' if div_now else 'No'} · IWF/IWD {iwf_iwd_now:.0f}/100" if iwf_iwd_now is not None else "N/D",
             },
         ],
     }
 
-    def _meta_tags(mod_id: str, pillar_3p: str, score_val: float | None) -> dict[str, Any]:
+    def _meta_tags(
+        mod_id: str,
+        pillar_3p: str,
+        pillar_label: str,
+        score_val: float | None,
+    ) -> dict[str, Any]:
         cat = module_groups.get(mod_id, "macro")
         return {
             "category": cat,
-            "category_label": "Macro Puro" if cat == "macro" else "Mercado · BofA",
+            "category_label": "Macro" if cat == "macro" else "Mercado",
             "pillar_3p": pillar_3p,
+            "pillar_label": pillar_label,
             "sentiment": classify_bofa_sentiment(score_val, cap_max=cap_max, euph_min=euph_min),
         }
 
     # ==================================================================
-    # BLOQUE A — MACROECONOMÍA PURA (M1–M5 · 70%)
+    # BLOQUE A — MACROECONOMÍA (M1–M5 · 70%)
     # ==================================================================
 
     # --- M1: Liquidez Neta y Condiciones Financieras (18%) ---
@@ -733,23 +830,65 @@ def build_dashboard_payload(
     net_liq_now = _clean_float(latest.get("net_liquidity_bn"), 0)
     net_liq_chg_bn = _clean_float(latest.get("net_liq_chg_3m_bn"), 0)
     nfci_now = _clean_float(latest.get("nfci"), 2)
-    m1_note = (
-        f"Liquidez neta de la Fed en ${net_liq_now:,.0f}B ({_fmt_signed(liq_3m_pct, '%')} en 3M) y NFCI en {_fmt_signed(nfci_now, '', 2)}. "
-        + (
-            "La liquidez se contrae en 3 meses: viento en contra directo para múltiplos tech."
-            if (liq_3m_pct is not None and liq_3m_pct < 0)
-            else "Liquidez estable o expansiva en 3 meses: sin drenaje agudo de balance por ahora."
+    liq_hist = _historical_stats(_col_or_nan(scored, "net_liquidity_bn"), years=5)
+    nfci_hist = _historical_stats(_col_or_nan(scored, "nfci"), years=5)
+
+    if net_liq_now is not None:
+        if liq_3m_pct is not None and liq_3m_pct <= -1.5:
+            m1_sit = (
+                f"La liquidez neta de la Reserva Federal se sitúa en ${net_liq_now:,.0f}B y viene drenando "
+                f"({_fmt_signed(liq_3m_pct, '%')} en 3 meses), lo que suele restar combustible a los múltiplos tecnológicos."
+            )
+            m1_trend_tag = "Contrayéndose"
+        elif liq_3m_pct is not None and liq_3m_pct >= 1.5:
+            m1_sit = (
+                f"La liquidez neta de la Fed avanza hasta ${net_liq_now:,.0f}B ({_fmt_signed(liq_3m_pct, '%')} en 3 meses), "
+                "aportando un colchón monetario favorable para los activos de riesgo."
+            )
+            m1_trend_tag = "Expandiéndose"
+        else:
+            m1_sit = (
+                f"La liquidez neta de la Fed se mantiene prácticamente estable en ${net_liq_now:,.0f}B "
+                f"({_fmt_signed(liq_3m_pct, '%')} en 3 meses), sin drenajes bruscos ni inyecciones extraordinarias."
+            )
+            m1_trend_tag = "Estable"
+
+        if nfci_now is not None:
+            nfci_state = (
+                "condiciones financieras holgadas (sin tensión bancaria ni de crédito)"
+                if nfci_now < -0.20
+                else ("condiciones financieras restrictivas que reflejan tensión en el sistema" if nfci_now > 0.0 else "condiciones financieras equilibradas")
+            )
+            nfci_med_txt = (
+                f" frente a una mediana de {nfci_hist['median']:+.2f} en los últimos {nfci_hist['span_years']} años"
+                if (nfci_hist["median"] is not None and nfci_hist["span_years"] > 0)
+                else ""
+            )
+            m1_nfci_clause = f" El índice NFCI ({nfci_now:+.2f}) apunta a {nfci_state}{nfci_med_txt}."
+        else:
+            m1_nfci_clause = ""
+
+        liq_detail = (
+            f"mediana {liq_hist['span_years']}A: ${liq_hist['median']:,.0f}B"
+            if (liq_hist["median"] is not None and liq_hist["span_years"] > 0)
+            else ""
         )
-    ) if net_liq_now is not None else "Datos de liquidez en actualización."
+        liq_band_txt, liq_hist_tag = _pct_band_phrase(liq_hist["pct"], liq_hist["span_years"], detail=liq_detail)
+        m1_hist_clause = f" En perspectiva histórica, el saldo de liquidez se encuentra {liq_band_txt}."
+        m1_note = (m1_sit + m1_nfci_clause + m1_hist_clause).strip()
+    else:
+        m1_note = "Datos de liquidez neta y condiciones financieras en actualización."
+        m1_trend_tag = "Sin datos"
+        liq_hist_tag = "Sin historial"
 
     module_1 = {
         "id": "liquidity",
         "number": 1,
         "title": "Liquidez Neta y Condiciones Financieras",
-        "subtitle": "WALCL − TGA − RRP (miles de millones USD) · tasa de cambio 3M y Chicago Fed NFCI · 5 años",
+        "subtitle": "Dinero disponible en el sistema financiero (balance Fed menos Tesoro y Reverse Repo) y tensión financiera (NFCI)",
         "weight": weights["liquidity"],
         "score": m1_score,
-        **_meta_tags("liquidity", "Policy", m1_score),
+        **_meta_tags("liquidity", "Policy", "Política monetaria", m1_score),
         "kpis": {
             "net_liquidity_bn": net_liq_now,
             "net_liq_roc_3m_pct": liq_3m_pct,
@@ -760,6 +899,11 @@ def build_dashboard_payload(
             "rrp_bn": _clean_float(latest.get("rrp_bn"), 0),
         },
         "interpretation": m1_note,
+        "section_analysis": {
+            "paragraph": m1_note,
+            "trend_label": m1_trend_tag,
+            "history_label": liq_hist_tag,
+        },
         "series": _series_to_points(
             scored,
             {
@@ -785,36 +929,70 @@ def build_dashboard_payload(
     policy_spread_now = _clean_float(latest.get("policy_spread_bp"), 0)
     policy_stance_now = str(latest.get("policy_stance_label", "Neutral"))
     cycle_now = str(latest.get("cycle_label", "Expansión"))
+    dfii_hist = _historical_stats(_col_or_nan(scored, "dfii10"), years=5)
 
-    policy_clause = (
-        f"Sesgo Fed (DGS2 {dgs2_now:.2f}% − EFFR {effr_now:.2f}%): {_fmt_signed(policy_spread_now, ' pb', 0)} ({policy_stance_now})."
-        if (dgs2_now is not None and effr_now is not None and policy_spread_now is not None)
-        else ""
-    )
-    if cycle_now == "Alerta Recesión":
-        m2_note = (
-            f"Regla de Sahm en {sahm_now:.2f} (>= 0.50): alerta de recesión activa. "
-            f"DFII10 en {dfii10_now:.2f}% ({_fmt_signed(dfii10_3m, ' pb', 0)} en 3M). {policy_clause}"
+    if dfii10_now is not None:
+        rates_trend_phrase, m2_trend_tag = _classify_trend_3m(
+            dfii10_3m,
+            threshold=20.0,
+            up_text="han repuntado en el último trimestre, añadiendo presión sobre las valoraciones de crecimiento",
+            down_text="han cedido en el último trimestre, aliviando el coste real del capital",
+            flat_text="se han mantenido contenidos en el último trimestre sin sobresaltos relevantes",
         )
-    elif cycle_now == "Presión de Tipos":
-        m2_note = (
-            f"DFII10 en {dfii10_now:.2f}% con repunte rápido ({_fmt_signed(dfii10_1m, ' pb', 0)} en 1M, {_fmt_signed(dfii10_3m, ' pb', 0)} en 3M > +35 pb): "
-            f"presión directa sobre valoraciones growth. {policy_clause}"
+        if cycle_now == "Alerta Recesión" and sahm_now is not None:
+            m2_sit = (
+                f"La Regla de Sahm ({sahm_now:.2f}) activa cautela recesiva mientras el tipo real a 10 años cotiza en {dfii10_now:.2f}%, "
+                f"y los tipos reales {rates_trend_phrase}."
+            )
+        elif cycle_now == "Presión de Tipos":
+            m2_sit = (
+                f"El tipo real a 10 años alcanza el {dfii10_now:.2f}% tras un repunte acelerado ({_fmt_signed(dfii10_3m, ' pb', 0)} en 3 meses), "
+                "un ritmo de subida que históricamente comprime múltiplos en tecnología."
+            )
+            m2_trend_tag = "Repunte rápido"
+        else:
+            m2_sit = (
+                f"El tipo real a 10 años se ubica en {dfii10_now:.2f}% y los rendimientos reales {rates_trend_phrase}."
+            )
+
+        if policy_spread_now is not None:
+            if policy_spread_now <= -40:
+                pol_desc = f" El mercado de bonos descuenta recortes de la Fed (sesgo dovish, bono 2A por debajo del tipo oficial)."
+            elif policy_spread_now >= 40:
+                pol_desc = f" El mercado descuenta una Fed más restrictiva (sesgo hawkish, bono 2A por encima del tipo oficial)."
+            else:
+                pol_desc = f" Las expectativas sobre la Fed se mantienen en tono neutral (bono 2A alineado con el tipo oficial)."
+        else:
+            pol_desc = ""
+
+        curve_desc = ""
+        if t10y2y_now is not None:
+            curve_desc = (
+                " La curva 10Y-2Y sigue invertida (señal clásica de política monetaria exigente)."
+                if t10y2y_now < 0
+                else f" La curva 10Y-2Y presenta pendiente positiva ({t10y2y_now:+.2f}%)."
+            )
+
+        dfii_detail = (
+            f"mediana {dfii_hist['span_years']}A: {dfii_hist['median']:.2f}%"
+            if (dfii_hist["median"] is not None and dfii_hist["span_years"] > 0)
+            else ""
         )
+        dfii_band_txt, m2_hist_tag = _pct_band_phrase(dfii_hist["pct"], dfii_hist["span_years"], detail=dfii_detail)
+        m2_note = f"{m2_sit}{pol_desc}{curve_desc} Frente a su historial, el tipo real está {dfii_band_txt}."
     else:
-        m2_note = (
-            f"Tipo real 10Y (DFII10) en {dfii10_now:.2f}% ({_fmt_signed(dfii10_1m, ' pb', 0)} en 1M, {_fmt_signed(dfii10_3m, ' pb', 0)} en 3M) "
-            f"y curva 10Y-2Y en {_fmt_signed(t10y2y_now, '%', 2)}. {policy_clause}"
-        )
+        m2_note = "Datos de política monetaria y tipos reales en actualización."
+        m2_trend_tag = "Sin datos"
+        m2_hist_tag = "Sin historial"
 
     module_2 = {
         "id": "real_rates",
         "number": 2,
         "title": "Política Monetaria y Tipos Reales",
-        "subtitle": "TIPS 10 años (DFII10), curva 10Y-2Y y sesgo Fed implícito (Treasury 2Y DGS2 vs. EFFR) · 5 años",
+        "subtitle": "Coste real del dinero a 10 años (TIPS), pendiente de la curva y expectativas de tipos de la Reserva Federal",
         "weight": weights["real_rates"],
         "score": m2_score,
-        **_meta_tags("real_rates", "Policy", m2_score),
+        **_meta_tags("real_rates", "Policy", "Política monetaria", m2_score),
         "cycle_label": cycle_now,
         "policy_stance": policy_stance_now,
         "kpis": {
@@ -828,6 +1006,11 @@ def build_dashboard_payload(
             "sahm": sahm_now,
         },
         "interpretation": m2_note.strip(),
+        "section_analysis": {
+            "paragraph": m2_note.strip(),
+            "trend_label": m2_trend_tag,
+            "history_label": m2_hist_tag,
+        },
         "series": _series_to_points(
             scored,
             {
@@ -846,39 +1029,55 @@ def build_dashboard_payload(
         ),
     }
 
-    # --- M3: Crecimiento Económico, Actividad y Empleo (14%) ★ NUEVO ---
+    # --- M3: Crecimiento Económico, Actividad y Empleo (14%) ---
     m3_score = _clean_float(latest.get("score_economic_growth"), 1)
     cfnai_now = _clean_float(latest.get("cfnai"), 2)
     indpro_yoy_now = _clean_float(latest.get("indpro_yoy_pct"), 1)
     permit_yoy_now = _clean_float(latest.get("permit_yoy_pct"), 1)
     icsa_4w_now = _clean_float(latest.get("icsa_4w_ma"), 0)
     icsa_vs_min_now = _clean_float(latest.get("icsa_vs_52w_min_pct"), 1)
+    cfnai_hist = _historical_stats(_col_or_nan(scored, "cfnai"), years=5)
 
-    if (sahm_now is not None and sahm_now >= 0.50) or (cfnai_now is not None and cfnai_now <= -0.70):
-        growth_state = "contracción / riesgo recesivo (pilar Profits en capitulación)"
-    elif cfnai_now is not None and cfnai_now >= 0.50:
-        growth_state = "expansión sobrecalentada (riesgo de freno monetario)"
-    elif (cfnai_now is not None and cfnai_now < -0.25) or (icsa_vs_min_now is not None and icsa_vs_min_now >= 20.0):
-        growth_state = "desaceleración moderada de actividad/empleo"
+    if cfnai_now is not None and icsa_4w_now is not None and sahm_now is not None:
+        if sahm_now >= 0.50 or cfnai_now <= -0.70:
+            growth_sit = "La economía muestra señales claras de contracción o riesgo recesivo, una fase históricamente asociada a suelos de mercado."
+        elif cfnai_now >= 0.50:
+            growth_sit = "La actividad económica avanza a un ritmo sobrecalentado, lo que suele dificultar que la Fed relaje condiciones monetarias."
+        elif cfnai_now < -0.25 or (icsa_vs_min_now is not None and icsa_vs_min_now >= 20.0):
+            growth_sit = "La economía estadounidense atraviesa una desaceleración moderada, con menor tracción industrial o cierto enfriamiento laboral."
+        else:
+            growth_sit = "La actividad económica crece cerca de su ritmo tendencial, con un mercado laboral todavía resistente y sin señales de recalentamiento."
+
+        cfnai_trend_phrase, m3_trend_tag = _classify_trend_3m(
+            cfnai_hist["delta_3m"],
+            threshold=0.15,
+            up_text="ha ganado tracción en los últimos meses",
+            down_text="ha ido perdiendo impulso de forma gradual en los últimos meses",
+            flat_text="se mantiene estable en los últimos meses",
+        )
+        m3_trend_clause = (
+            f" El índice agregado de actividad (CFNAI en {cfnai_now:+.2f}) {cfnai_trend_phrase}, "
+            f"con el paro semanal en {icsa_4w_now:.0f}k solicitudes y la Regla de Sahm en {sahm_now:.2f} "
+            f"({'por encima' if sahm_now >= 0.50 else 'lejos'} del umbral recesivo de 0,50)."
+        )
+        cfnai_band_txt, m3_hist_tag = _pct_band_phrase(
+            cfnai_hist["pct"], cfnai_hist["span_years"], detail="0,00 = crecimiento medio histórico"
+        )
+        m3_hist_clause = f" Comparado con su evolución reciente, el pulso económico se sitúa {cfnai_band_txt}."
+        m3_note = (growth_sit + m3_trend_clause + m3_hist_clause).strip()
     else:
-        growth_state = "expansión cercana a tendencia sin recalentamiento ni recesión"
-
-    m3_note = (
-        f"Actividad en {growth_state}: Chicago Fed CFNAI (85 indicadores) en {_fmt_signed(cfnai_now, '', 2)}, "
-        f"Producción Industrial {_fmt_signed(indpro_yoy_now, '% YoY')}, Permisos de construcción {_fmt_signed(permit_yoy_now, '% YoY')}, "
-        f"peticiones de paro (4S) en {icsa_4w_now:.0f}k ({_fmt_signed(icsa_vs_min_now, '%')} vs mín. 52S) y Regla de Sahm en {sahm_now:.2f}."
-        if (cfnai_now is not None and icsa_4w_now is not None and sahm_now is not None)
-        else "Indicadores de crecimiento económico en actualización."
-    )
+        m3_note = "Indicadores de crecimiento económico y empleo en actualización."
+        m3_trend_tag = "Sin datos"
+        m3_hist_tag = "Sin historial"
 
     module_3 = {
         "id": "economic_growth",
         "number": 3,
         "title": "Crecimiento Económico, Actividad y Empleo",
-        "subtitle": "Chicago Fed CFNAI-MA3 (85 indicadores), Producción Industrial (% YoY), Permisos de construcción (% YoY), Paro semanal (ICSA 4S) y Sahm · 5 años",
+        "subtitle": "Salud de la economía real: actividad agregada (85 indicadores), industria, vivienda y mercado laboral de EE. UU.",
         "weight": weights["economic_growth"],
         "score": m3_score,
-        **_meta_tags("economic_growth", "Profits", m3_score),
+        **_meta_tags("economic_growth", "Profits", "Economía real", m3_score),
         "kpis": {
             "cfnai": cfnai_now,
             "indpro_yoy_pct": indpro_yoy_now,
@@ -888,6 +1087,11 @@ def build_dashboard_payload(
             "sahm": sahm_now,
         },
         "interpretation": m3_note,
+        "section_analysis": {
+            "paragraph": m3_note,
+            "trend_label": m3_trend_tag,
+            "history_label": m3_hist_tag,
+        },
         "series": _series_to_points(
             scored,
             {
@@ -904,7 +1108,7 @@ def build_dashboard_payload(
         ),
     }
 
-    # --- M4: Inflación y Expectativas de Precios (10%) ★ NUEVO ---
+    # --- M4: Inflación y Expectativas de Precios (10%) ---
     m4_score = _clean_float(latest.get("score_inflation"), 1)
     pce_yoy_now = _clean_float(latest.get("core_pce_yoy_pct"), 2)
     pce_3m_now = _clean_float(latest.get("core_pce_3m_ann_pct"), 2)
@@ -913,29 +1117,62 @@ def build_dashboard_payload(
     t10yie_now = _clean_float(latest.get("t10yie"), 2)
     t5yifr_now = _clean_float(latest.get("t5yifr"), 2)
     t5yie_3m_bp = _clean_float(latest.get("t5yie_chg_3m_bp"), 0)
+    pce_hist = _historical_stats(_col_or_nan(scored, "core_pce_yoy_pct"), years=5)
 
-    if (pce_yoy_now is not None and pce_yoy_now >= 2.8) or (t5yie_now is not None and t5yie_now >= 2.6):
-        infl_diag = "presión inflacionaria elevada por encima del objetivo Fed (2.0%): limita recortes y presiona valoraciones."
-    elif (pce_yoy_now is not None and pce_yoy_now <= 2.1) and (t5yie_now is not None and t5yie_now <= 2.2):
-        infl_diag = "desinflación consolidada cerca del objetivo Fed (2.0%): margen monetario favorable."
+    if pce_yoy_now is not None and cpi_yoy_now is not None and t5yie_now is not None and t5yifr_now is not None and pce_3m_now is not None:
+        if pce_yoy_now >= 2.8 or t5yie_now >= 2.6:
+            infl_sit = (
+                f"La inflación subyacente (Core PCE en {pce_yoy_now:.2f}% interanual) sigue claramente por encima del objetivo del 2,0% de la Fed, "
+                "limitando el margen para estímulos monetarios."
+            )
+        elif pce_yoy_now <= 2.1 and t5yie_now <= 2.2:
+            infl_sit = (
+                f"La inflación subyacente (Core PCE en {pce_yoy_now:.2f}%) se ha consolidado cerca del objetivo del 2,0%, "
+                "ofreciendo un telón de fondo cómodo para la política monetaria."
+            )
+        else:
+            infl_sit = (
+                f"La inflación subyacente (Core PCE en {pce_yoy_now:.2f}%) permanece contenida aunque todavía algo por encima del objetivo del 2,0%, "
+                f"con expectativas de mercado a 5 años ({t5yie_now:.2f}%) razonablemente ancladas."
+            )
+
+        pce_momentum = pce_3m_now - pce_yoy_now
+        if pce_momentum >= 0.30 or (t5yie_3m_bp is not None and t5yie_3m_bp >= 20):
+            infl_trend = (
+                f" A corto plazo, el ritmo anualizado de 3 meses ({pce_3m_now:.2f}%) apunta a un ligero repunte de presiones de precios."
+            )
+            m4_trend_tag = "Repuntando"
+        elif pce_momentum <= -0.30 or (t5yie_3m_bp is not None and t5yie_3m_bp <= -20):
+            infl_trend = (
+                f" La inercia reciente es favorable: el ritmo de 3 meses ({pce_3m_now:.2f}%) corre por debajo de la tasa anual, reforzando la tendencia desinflacionaria."
+            )
+            m4_trend_tag = "Desacelerando"
+        else:
+            infl_trend = (
+                f" La tendencia de los últimos meses es lateral, con el ritmo trimestral ({pce_3m_now:.2f}%) alineado con la tasa anual."
+            )
+            m4_trend_tag = "Estable"
+
+        pce_detail = (
+            f"mediana {pce_hist['span_years']}A: {pce_hist['median']:.2f}%"
+            if (pce_hist["median"] is not None and pce_hist["span_years"] > 0)
+            else ""
+        )
+        pce_band_txt, m4_hist_tag = _pct_band_phrase(pce_hist["pct"], pce_hist["span_years"], detail=pce_detail)
+        m4_note = f"{infl_sit}{infl_trend} Respecto a los últimos años, el nivel actual se ubica {pce_band_txt}."
     else:
-        infl_diag = "inflación contenida pero vigilada sobre el objetivo del 2.0%, con expectativas de mercado ancladas."
-
-    m4_note = (
-        f"Core PCE en {pce_yoy_now:.2f}% YoY (ritmo 3M anualizado: {pce_3m_now:.2f}%), Core CPI en {cpi_yoy_now:.2f}% YoY, "
-        f"breakeven 5Y (T5YIE) en {t5yie_now:.2f}% ({_fmt_signed(t5yie_3m_bp, ' pb', 0)} en 3M) y 5Y5Y forward en {t5yifr_now:.2f}%: {infl_diag}"
-        if (pce_yoy_now is not None and cpi_yoy_now is not None and t5yie_now is not None and t5yifr_now is not None and pce_3m_now is not None)
-        else "Datos de inflación y expectativas en actualización."
-    )
+        m4_note = "Datos de inflación y expectativas de precios en actualización."
+        m4_trend_tag = "Sin datos"
+        m4_hist_tag = "Sin historial"
 
     module_4 = {
         "id": "inflation",
         "number": 4,
         "title": "Inflación y Expectativas de Precios",
-        "subtitle": "Core PCE (% YoY y ritmo 3M anual.), Core CPI (% YoY) vs. objetivo Fed (2.0%) · breakevens diarios T5YIE y T5YIFR · 5 años",
+        "subtitle": "Inflación subyacente (Core PCE y Core CPI) frente al objetivo del 2% y expectativas descontadas por el mercado de bonos",
         "weight": weights["inflation"],
         "score": m4_score,
-        **_meta_tags("inflation", "Policy", m4_score),
+        **_meta_tags("inflation", "Policy", "Inflación y precios", m4_score),
         "kpis": {
             "core_pce_yoy_pct": pce_yoy_now,
             "core_pce_3m_ann_pct": pce_3m_now,
@@ -946,6 +1183,11 @@ def build_dashboard_payload(
             "t5yie_chg_3m_bp": t5yie_3m_bp,
         },
         "interpretation": m4_note,
+        "section_analysis": {
+            "paragraph": m4_note,
+            "trend_label": m4_trend_tag,
+            "history_label": m4_hist_tag,
+        },
         "series": _series_to_points(
             scored,
             {
@@ -962,7 +1204,7 @@ def build_dashboard_payload(
         ),
     }
 
-    # --- M5: Estrés Crediticio y Financiero — "The Price of Risk" (12%) ★ AMPLIADO ---
+    # --- M5: Estrés Crediticio y Financiero (12%) ---
     m5_score = _clean_float(latest.get("score_price_of_risk"), 1)
     hy_now = _clean_float(latest.get("hy_oas_bp"), 0)
     hy_1m = _clean_float(latest.get("hy_chg_1m_bp"), 0)
@@ -994,11 +1236,11 @@ def build_dashboard_payload(
 
     credit_triggers: list[str] = []
     if hy_now is not None and hy_now > hy_buy_th:
-        credit_triggers.append(f"US HY OAS {hy_now:.0f} bp (>{hy_buy_th:.0f})")
+        credit_triggers.append(f"US HY OAS {hy_now:.0f} pb (>{hy_buy_th:.0f})")
     if bbb_now is not None and bbb_now > bbb_buy_th:
-        credit_triggers.append(f"US BBB OAS {bbb_now:.0f} bp (>{bbb_buy_th:.0f})")
+        credit_triggers.append(f"US BBB OAS {bbb_now:.0f} pb (>{bbb_buy_th:.0f})")
     if ccc_now is not None and ccc_now > ccc_buy_th:
-        credit_triggers.append(f"US CCC OAS {ccc_now:.0f} bp (>{ccc_buy_th:.0f})")
+        credit_triggers.append(f"US CCC OAS {ccc_now:.0f} pb (>{ccc_buy_th:.0f})")
     if stlfsi_now is not None and stlfsi_now > stlfsi_buy_th:
         credit_triggers.append(f"STLFSI4 {stlfsi_now:+.2f} (>{stlfsi_buy_th:.1f})")
 
@@ -1007,11 +1249,11 @@ def build_dashboard_payload(
     span_years = credit_meta.get("span_years")
     is_limited_csv = bool(credit_meta.get("is_limited_csv_window", False))
     if span_years is not None and span_years < 5:
-        credit_window_label = f"{span_years} años (límite ICE BofA en FRED)"
+        credit_window_label = f"{span_years} años · ventana FRED"
     elif is_limited_csv:
-        credit_window_label = "3 años (FRED público)"
+        credit_window_label = "3 años · FRED público"
     else:
-        credit_window_label = "10 años (FRED API)"
+        credit_window_label = "10 años · FRED API"
 
     def _credit_status(val: float | None, buy_th: float, tight_th: float) -> dict[str, str]:
         if val is None:
@@ -1028,36 +1270,59 @@ def build_dashboard_payload(
     bbb_status = _credit_status(bbb_now, bbb_buy_th, 95.0)
     ccc_status = _credit_status(ccc_now, ccc_buy_th, 820.0)
 
-    stress_tail = (
-        f"STLFSI4 en {_fmt_signed(stlfsi_now, '', 2)}, bancos SLOOS C&I en {_fmt_signed(sloos_now, '%', 1)} "
-        f"y técnicos de crédito BofA (HYG/IEF {hyg_ief_now:.0f}/100 · EMB/IEF {emb_ief_now:.0f}/100)."
-        if (stlfsi_now is not None and sloos_now is not None and hyg_ief_now is not None and emb_ief_now is not None)
-        else ""
-    )
-    if credit_buy_now:
-        trig_txt = ", ".join(credit_triggers) if credit_triggers else "umbral de estrés superado"
-        m5_note = (
-            f"ALERTA PRIORITARIA DE ESTRÉS CREDITICIO ({trig_txt}). "
-            f"HY {hy_now:.0f} bp · BBB {bbb_now:.0f} bp · CCC {ccc_now:.0f} bp. {stress_tail}"
-            if (hy_now is not None and bbb_now is not None and ccc_now is not None)
-            else f"ALERTA PRIORITARIA DE ESTRÉS CREDITICIO ({trig_txt}). {stress_tail}"
-        )
+    if hy_now is not None and bbb_now is not None and ccc_now is not None:
+        if credit_buy_now:
+            trig_txt = ", ".join(credit_triggers) if credit_triggers else "umbral de estrés superado"
+            m5_sit = (
+                f"Se activa la alerta prioritaria de estrés crediticio ({trig_txt}): los inversores exigen primas de riesgo elevadas, "
+                "una señal que históricamente suele coincidir con momentos de pánico y oportunidades de compra escalonada."
+            )
+        elif hy_now <= 320 and bbb_now <= 95:
+            m5_sit = (
+                "Los diferenciales de crédito corporativo (HY, BBB y CCC) están muy comprimidos: el mercado apenas exige prima por riesgo de impago, "
+                "lo que refleja calma sistémica pero también poca protección si la economía se enfría."
+            )
+        else:
+            m5_sit = (
+                "El mercado de crédito corporativo opera con normalidad y sin señales de fractura sistémica, "
+                "tanto en bonos de grado de inversión (BBB) como en el segmento de mayor riesgo (High Yield y CCC)."
+            )
+
+        if hy_3m is not None and hy_3m >= 40:
+            m5_trend = f" En los últimos 3 meses los diferenciales High Yield se han ensanchado ({hy_3m:+.0f} pb), señal de mayor cautela en deuda corporativa."
+            m5_trend_tag = "Ensanchándose"
+        elif hy_3m is not None and hy_3m <= -40:
+            m5_trend = f" En los últimos 3 meses los diferenciales High Yield se han estrechado ({hy_3m:+.0f} pb), confirmando recuperación del apetito por riesgo."
+            m5_trend_tag = "Estrechándose"
+        else:
+            m5_trend = " La tendencia trimestral de los diferenciales es estable, sin sobresaltos relevantes en el coste de financiación empresarial."
+            m5_trend_tag = "Estable"
+
+        if hy_med is not None and hy_pct is not None:
+            hist_rel = "por debajo de" if hy_now < hy_med else ("por encima de" if hy_now > hy_med else "en línea con")
+            m5_hist = (
+                f" Frente a su historial, el High Yield ({hy_now:.0f} pb) cotiza {hist_rel} su mediana ({hy_med:.0f} pb, percentil {hy_pct:.0f}), "
+                f"mientras que el estrés financiero global STLFSI4 ({_fmt_signed(stlfsi_now, '', 2)}) "
+                f"{'supera niveles de tensión' if (stlfsi_now is not None and stlfsi_now > 0.5) else 'se mantiene contenido'}."
+            )
+            m5_hist_tag = f"HY en P{hy_pct:.0f} (med. {hy_med:.0f} pb)"
+        else:
+            m5_hist = ""
+            m5_hist_tag = "Sin historial"
+        m5_note = (m5_sit + m5_trend + m5_hist).strip()
     else:
-        m5_note = (
-            f"HY OAS en {hy_now:.0f} bp, BBB en {bbb_now:.0f} bp y CCC distressed en {ccc_now:.0f} bp. {stress_tail} "
-            "Sin señales de fractura sistémica (alerta prioritaria si HY > 500, BBB > 130, CCC > 1200 o STLFSI4 > +1.5)."
-            if (hy_now is not None and bbb_now is not None and ccc_now is not None)
-            else f"Datos de estrés financiero y crédito en actualización. {stress_tail}"
-        )
+        m5_note = "Datos de estrés crediticio y financiero en actualización."
+        m5_trend_tag = "Sin datos"
+        m5_hist_tag = "Sin historial"
 
     module_5 = {
         "id": "price_of_risk",
         "number": 5,
-        "title": "Estrés Crediticio y Financiero (The Price of Risk)",
-        "subtitle": f"OAS HY / BBB / CCC ({credit_window_label}), estrés St. Louis Fed (STLFSI4), bancos SLOOS y BofA Credit Technicals (HYG/IEF, EMB/IEF)",
+        "title": "Estrés Crediticio y Financiero",
+        "subtitle": f"Primas de riesgo de bonos corporativos ({credit_window_label}), estrés financiero (STLFSI4), crédito bancario (SLOOS) y apetito por crédito",
         "weight": weights["price_of_risk"],
         "score": m5_score,
-        **_meta_tags("price_of_risk", "Credit & Stress", m5_score),
+        **_meta_tags("price_of_risk", "Credit & Stress", "Crédito y riesgo", m5_score),
         "priority_buy_alert": credit_buy_now,
         "priority_triggers": credit_triggers,
         "window_label": credit_window_label,
@@ -1070,7 +1335,8 @@ def build_dashboard_payload(
             "lqd_ief_2y_minmax": _clean_float(latest.get("lqd_ief_2y_minmax"), 0),
         },
         "hy": {
-            "label": "US High Yield (BAMLH0A0HYM2)",
+            "label": "High Yield EE. UU. (HY OAS)",
+            "series_code": "BAMLH0A0HYM2",
             "value_bp": hy_now,
             "chg_1m_bp": hy_1m,
             "chg_3m_bp": hy_3m,
@@ -1088,7 +1354,8 @@ def build_dashboard_payload(
             ),
         },
         "bbb": {
-            "label": "US BBB Investment Grade (BAMLC0A4CBBB)",
+            "label": "Grado Inversión BBB (BBB OAS)",
+            "series_code": "BAMLC0A4CBBB",
             "value_bp": bbb_now,
             "chg_1m_bp": bbb_1m,
             "chg_3m_bp": bbb_3m,
@@ -1106,7 +1373,8 @@ def build_dashboard_payload(
             ),
         },
         "ccc": {
-            "label": "US CCC & Lower Distressed (BAMLH0A3HYC)",
+            "label": "Deuda Distressed CCC (CCC OAS)",
+            "series_code": "BAMLH0A3HYC",
             "value_bp": ccc_now,
             "chg_1m_bp": ccc_1m,
             "chg_3m_bp": ccc_3m,
@@ -1137,38 +1405,66 @@ def build_dashboard_payload(
             digits=2,
         ),
         "interpretation": m5_note.strip(),
+        "section_analysis": {
+            "paragraph": m5_note.strip(),
+            "trend_label": m5_trend_tag,
+            "history_label": m5_hist_tag,
+        },
     }
 
     # ==================================================================
-    # BLOQUE B — MERCADO, POSICIONAMIENTO Y TÉCNICOS · BOFA (M6–M9 · 30%)
+    # BLOQUE B — MERCADO Y POSICIONAMIENTO (M6–M9 · 30%)
     # ==================================================================
 
     # --- M6: Sobreextensión Tech, Semis y Factor Growth (10%) ---
     m6_score = _clean_float(latest.get("score_tech_extension"), 1)
-    if (qqq_dist is not None and qqq_dist > 16) or (smh_dist is not None and smh_dist > 25) or (iwf_iwd_now is not None and iwf_iwd_now > 85):
-        m6_note = (
-            f"Sobrecalentamiento tech: QQQ {_fmt_signed(qqq_dist, '%')} y SMH {_fmt_signed(smh_dist, '%')} vs SMA 200; "
-            f"factor Growth/Value (IWF/IWD) en {iwf_iwd_now:.0f}/100. Zona histórica de asimetría desfavorable para perseguir precio."
+    qqq_hist = _historical_stats(_col_or_nan(scored, "qqq_dist_sma200_pct"), years=5)
+
+    if qqq_dist is not None and smh_dist is not None and iwf_iwd_now is not None:
+        if qqq_dist > 16 or smh_dist > 25 or iwf_iwd_now > 85:
+            m6_sit = (
+                f"El bloque tecnológico y de semiconductores cotiza muy estirado frente a su tendencia de largo plazo "
+                f"(QQQ {_fmt_signed(qqq_dist, '%')} y SMH {_fmt_signed(smh_dist, '%')} sobre su media de 200 días), "
+                "una zona de asimetría desfavorable para perseguir subidas."
+            )
+        elif qqq_dist < -10 or smh_dist < -15:
+            m6_sit = (
+                f"Tecnología y semiconductores muestran un fuerte castigo técnico (QQQ {_fmt_signed(qqq_dist, '%')} y "
+                f"SMH {_fmt_signed(smh_dist, '%')} bajo su media de 200 días), niveles donde suelen formarse suelos atractivos de compra gradual."
+            )
+        else:
+            m6_sit = (
+                f"Nasdaq-100 ({_fmt_signed(qqq_dist, '%')}) y semiconductores ({_fmt_signed(smh_dist, '%')}) cotizan dentro de un rango saludable "
+                f"respecto a su media de 200 días, con el factor Growth frente a Value en {iwf_iwd_now:.0f}/100 sin excesos extremos."
+            )
+
+        qqq_trend_phrase, m6_trend_tag = _classify_trend_3m(
+            qqq_hist["delta_3m"],
+            threshold=4.0,
+            up_text="ha acelerado su distanciamiento alcista en el último trimestre",
+            down_text="ha corregido o digerido excesos durante el último trimestre",
+            flat_text="avanza de forma ordenada sin aceleraciones bruscas en el último trimestre",
         )
-    elif (qqq_dist is not None and qqq_dist < -10) or (smh_dist is not None and smh_dist < -15):
-        m6_note = (
-            f"Capitulación técnica: QQQ {_fmt_signed(qqq_dist, '%')} y SMH {_fmt_signed(smh_dist, '%')} bajo su SMA 200. "
-            "Desviaciones de este calibre suelen abrir ventanas atractivas de compra escalonada."
+        qqq_detail = (
+            f"mediana {qqq_hist['span_years']}A: {qqq_hist['median']:+.1f}%"
+            if (qqq_hist["median"] is not None and qqq_hist["span_years"] > 0)
+            else ""
         )
+        qqq_band_txt, m6_hist_tag = _pct_band_phrase(qqq_hist["pct"], qqq_hist["span_years"], detail=qqq_detail)
+        m6_note = f"{m6_sit} La extensión del Nasdaq {qqq_trend_phrase} y se ubica {qqq_band_txt}."
     else:
-        m6_note = (
-            f"QQQ {_fmt_signed(qqq_dist, '%')} y SMH {_fmt_signed(smh_dist, '%')} respecto a su SMA 200; "
-            f"ratio Growth/Value (IWF/IWD) en {iwf_iwd_now:.0f} de 100 (rango 2 años). Sin extremos de euforia ni capitulación."
-        )
+        m6_note = "Datos de extensión técnica en tecnología y semiconductores en actualización."
+        m6_trend_tag = "Sin datos"
+        m6_hist_tag = "Sin historial"
 
     module_6 = {
         "id": "tech_extension",
         "number": 6,
-        "title": "Sobreextensión Tech, Semis y Factor Growth",
-        "subtitle": "distancia porcentual de QQQ y SMH frente a su SMA 200 · IWF/IWD normalizado 0–100 (2 años) · 5 años",
+        "title": "Sobreextensión Tech, Semiconductores y Factor Growth",
+        "subtitle": "Cuánto se alejan Nasdaq-100 (QQQ) y semiconductores (SMH) de su tendencia de 200 sesiones, y dominio de Growth sobre Value",
         "weight": weights["tech_extension"],
         "score": m6_score,
-        **_meta_tags("tech_extension", "Positioning", m6_score),
+        **_meta_tags("tech_extension", "Positioning", "Posicionamiento", m6_score),
         "kpis": {
             "qqq_dist_sma200_pct": qqq_dist,
             "smh_dist_sma200_pct": smh_dist,
@@ -1177,6 +1473,11 @@ def build_dashboard_payload(
             "smh_price": _clean_float(latest.get("price_smh"), 2),
         },
         "interpretation": m6_note,
+        "section_analysis": {
+            "paragraph": m6_note,
+            "trend_label": m6_trend_tag,
+            "history_label": m6_hist_tag,
+        },
         "series": _series_to_points(
             scored,
             {
@@ -1191,7 +1492,7 @@ def build_dashboard_payload(
         ),
     }
 
-    # --- M7: Amplitud US y Global — "How Many Stocks Take Part" (7%) ★ AMPLIADO ---
+    # --- M7: Amplitud de Mercado US y Global (7%) ---
     m7_score = _clean_float(latest.get("score_market_breadth"), 1)
     cutoff_5y = scored.index[-1] - pd.DateOffset(years=5)
     b5 = scored[scored.index >= cutoff_5y].copy()
@@ -1213,37 +1514,59 @@ def build_dashboard_payload(
 
     rsp_3m = _clean_float(latest.get("rsp_spy_roc_3m_pct"), 1)
     qqqe_3m = _clean_float(latest.get("qqqe_qqq_roc_3m_pct"), 1)
+    breadth_hist = _historical_stats(_col_or_nan(scored, "pct_sectors_above_sma200"), years=5)
 
-    glb_txt = f"Amplitud Global BofA: {pct_glb_now:.0f}% ({glb_above_n}/{glb_valid_n} mercados > SMA 200)." if pct_glb_now is not None else ""
-    if div_now:
-        m7_note = (
-            f"Divergencia bajista activa: QQQ cerca de máximos de 3M mientras QQQE/QQQ se debilita ({_fmt_signed(qqqe_3m, '%')} en 3M). "
-            f"US: {pct_sec_now:.0f}% ({sec_above_n}/{sec_valid_n} sectores > SMA 200). {glb_txt}"
+    if pct_sec_now is not None:
+        glb_part = f" y el {pct_glb_now:.0f}% de las grandes bolsas internacionales ({glb_above_n}/{glb_valid_n})" if pct_glb_now is not None else ""
+        if div_now:
+            m7_sit = (
+                f"Alerta de divergencia bajista: el Nasdaq se acerca a máximos pero la acción media pierde fuerza frente a las megacaps "
+                f"(QQQE/QQQ {_fmt_signed(qqqe_3m, '%')} en 3M). En paralelo, {pct_sec_now:.0f}% de los sectores US ({sec_above_n}/{sec_valid_n}){glb_part} "
+                "cotizan sobre su media de 200 días."
+            )
+        elif pct_sec_now < cap_max:
+            m7_sit = (
+                f"Participación muy lavada: solo el {pct_sec_now:.0f}% de los sectores de EE. UU. ({sec_above_n}/{sec_valid_n}){glb_part} "
+                "se mantienen en tendencia alcista, un nivel típico de capitulación y suelos de mercado."
+            )
+        elif pct_sec_now > euph_min:
+            m7_sit = (
+                f"Amplitud muy extendida: el {pct_sec_now:.0f}% de los sectores de EE. UU. ({sec_above_n}/{sec_valid_n}){glb_part} "
+                "cotizan sobre su media de 200 días, señal de fuerte optimismo generalizado."
+            )
+        else:
+            m7_sit = (
+                f"La participación de mercado es equilibrada, con el {pct_sec_now:.0f}% de los sectores de EE. UU. ({sec_above_n}/{sec_valid_n}){glb_part} "
+                "en tendencia alcista de largo plazo."
+            )
+
+        b_trend_phrase, m7_trend_tag = _classify_trend_3m(
+            breadth_hist["delta_3m"],
+            threshold=12.0,
+            up_text="se ha ido ampliando en el último trimestre",
+            down_text="se ha ido estrechando en el último trimestre",
+            flat_text="se mantiene estable en los últimos meses",
         )
-    elif pct_sec_now is not None and pct_sec_now < cap_max:
-        m7_note = (
-            f"Amplitud lavada: solo {pct_sec_now:.0f}% de sectores US ({sec_above_n}/{sec_valid_n}) sobre SMA 200 (<{cap_max:.0f}%). "
-            f"{glb_txt} Zona histórica para iniciar tramos de compra."
+        b_detail = (
+            f"mediana {breadth_hist['span_years']}A: {breadth_hist['median']:.0f}%"
+            if (breadth_hist["median"] is not None and breadth_hist["span_years"] > 0)
+            else ""
         )
-    elif pct_sec_now is not None and pct_sec_now > euph_min:
-        m7_note = (
-            f"Participación muy extendida: {pct_sec_now:.0f}% de sectores US ({sec_above_n}/{sec_valid_n}) sobre SMA 200 (>{euph_min:.0f}%). "
-            f"{glb_txt} RSP/SPY 3M: {_fmt_signed(rsp_3m, '%')}."
-        )
+        b_band_txt, m7_hist_tag = _pct_band_phrase(breadth_hist["pct"], breadth_hist["span_years"], detail=b_detail)
+        m7_note = f"{m7_sit} La amplitud {b_trend_phrase} y se sitúa {b_band_txt}."
     else:
-        m7_note = (
-            f"Hoy {pct_sec_now:.0f}% de los sectores US ({sec_above_n}/{sec_valid_n}) cotizan sobre su SMA 200. "
-            f"{glb_txt} RSP/SPY 3M: {_fmt_signed(rsp_3m, '%')} · QQQE/QQQ 3M: {_fmt_signed(qqqe_3m, '%')}."
-        )
+        m7_note = "Datos de amplitud de mercado en actualización."
+        m7_trend_tag = "Sin datos"
+        m7_hist_tag = "Sin historial"
 
     module_7 = {
         "id": "market_breadth",
         "number": 7,
-        "title": "Amplitud US y Global (How Many Stocks Take Part)",
-        "subtitle": "5 años · arriba: RSP/SPY y QQQE/QQQ (base 100) con SMA 200 · abajo: % 11 sectores US + % 12 mercados globales BofA sobre SMA 200",
+        "title": "Amplitud de Mercado US y Global",
+        "subtitle": "Cuántas acciones, sectores de EE. UU. y mercados internacionales acompañan realmente la tendencia del índice",
         "weight": weights["market_breadth"],
         "score": m7_score,
-        **_meta_tags("market_breadth", "Positioning", m7_score),
+        **_meta_tags("market_breadth", "Positioning", "Posicionamiento", m7_score),
         "bearish_divergence": div_now,
         "kpis": {
             "pct_sectors_above_sma200": pct_sec_now,
@@ -1258,6 +1581,11 @@ def build_dashboard_payload(
             "qqqe_qqq_base100": _clean_float(b5["qqqe_qqq_base100"].iloc[-1], 1),
         },
         "interpretation": m7_note.strip(),
+        "section_analysis": {
+            "paragraph": m7_note.strip(),
+            "trend_label": m7_trend_tag,
+            "history_label": m7_hist_tag,
+        },
         "series": _series_to_points(
             b5,
             {
@@ -1279,36 +1607,57 @@ def build_dashboard_payload(
     term_now = _clean_float(latest.get("vix_term_ratio"), 2)
     vix_now = _clean_float(latest.get("vix"), 1)
     vix3m_now = _clean_float(latest.get("vix3m"), 1)
+    vxn_hist = _historical_stats(_col_or_nan(scored, "vxn"), years=5)
 
-    if (vxn_now is not None and vxn_now < 17.0) and (term_now is not None and term_now < 0.85):
-        m8_note = (
-            f"Complacencia elevada: ^VXN en {vxn_now:.1f} (< 17) y ^VIX/^VIX3M en {term_now:.2f} (< 0.85). "
-            "Cobertura barata o buen entorno para recortar posiciones muy extendidas."
+    if vxn_now is not None and term_now is not None:
+        if vxn_now < 17.0 and term_now < 0.85:
+            m8_sit = (
+                f"El mercado de opciones muestra complacencia elevada (^VXN en {vxn_now:.1f} y curva en contango pronunciado en {term_now:.2f}): "
+                "las coberturas están baratas y el mercado descuenta muy poco riesgo a corto plazo."
+            )
+        elif vxn_now > 32.0 and term_now > 1.0:
+            m8_sit = (
+                f"Episodio de capitulación en volatilidad (^VXN en {vxn_now:.1f} con curva invertida en backwardation en {term_now:.2f}): "
+                "el miedo inmediato es muy alto, un patrón clásico cerca de suelos tácticos del Nasdaq."
+            )
+        elif term_now > 1.0:
+            m8_sit = (
+                f"La curva de volatilidad está invertida (backwardation en {term_now:.2f}, ^VXN en {vxn_now:.1f}), "
+                "reflejando nerviosismo agudo a corto plazo donde conviene evitar ventas emocionales."
+            )
+        else:
+            m8_sit = (
+                f"La volatilidad implícita del Nasdaq (^VXN en {vxn_now:.1f}) y la curva del VIX ({term_now:.2f}, en contango normal) "
+                "reflejan un entorno ordenado, sin pánico ni complacencia extrema."
+            )
+
+        vxn_trend_phrase, m8_trend_tag = _classify_trend_3m(
+            vxn_hist["delta_3m"],
+            threshold=3.0,
+            up_text="ha repuntado en el último trimestre, aumentando la demanda de protección",
+            down_text="se ha comprimido en el último trimestre, reflejando mayor tranquilidad",
+            flat_text="se mantiene estable frente a hace tres meses",
         )
-    elif (vxn_now is not None and vxn_now > 32.0) and (term_now is not None and term_now > 1.0):
-        m8_note = (
-            f"Capitulación de volatilidad: ^VXN en {vxn_now:.1f} (> 32) con curva en backwardation (^VIX/^VIX3M = {term_now:.2f} > 1.0). "
-            "Pánico agudo típico de suelos tácticos en Nasdaq."
+        vxn_detail = (
+            f"mediana {vxn_hist['span_years']}A: {vxn_hist['median']:.1f}"
+            if (vxn_hist["median"] is not None and vxn_hist["span_years"] > 0)
+            else ""
         )
-    elif term_now is not None and term_now > 1.0:
-        m8_note = (
-            f"Estructura temporal invertida (^VIX/^VIX3M = {term_now:.2f} > 1.0, backwardation) con ^VXN en {vxn_now:.1f}. "
-            "Estrés a corto plazo elevado: evitar ventas emocionales."
-        )
+        vxn_band_txt, m8_hist_tag = _pct_band_phrase(vxn_hist["pct"], vxn_hist["span_years"], detail=vxn_detail)
+        m8_note = f"{m8_sit} En los últimos meses la volatilidad {vxn_trend_phrase} y hoy cotiza {vxn_band_txt}."
     else:
-        m8_note = (
-            f"^VXN en {vxn_now:.1f} y estructura temporal ^VIX/^VIX3M en {term_now:.2f} (contango normal). "
-            "Complacencia extrema bajo ^VXN < 17 y ratio < 0.85; capitulación sobre ^VXN > 32 y backwardation (> 1.0)."
-        )
+        m8_note = "Datos de volatilidad implícita y estructura temporal en actualización."
+        m8_trend_tag = "Sin datos"
+        m8_hist_tag = "Sin historial"
 
     module_8 = {
         "id": "volatility",
         "number": 8,
         "title": "Volatilidad Nasdaq y Estructura Temporal",
-        "subtitle": "volatilidad implícita del Nasdaq-100 (^VXN) y curva ^VIX / ^VIX3M · 5 años",
+        "subtitle": "Nivel de miedo o complacencia en opciones del Nasdaq-100 (^VXN) y pendiente entre volatilidad a 1 mes y 3 meses",
         "weight": weights["volatility"],
         "score": m8_score,
-        **_meta_tags("volatility", "Positioning", m8_score),
+        **_meta_tags("volatility", "Positioning", "Posicionamiento", m8_score),
         "kpis": {
             "vxn": vxn_now,
             "vix": vix_now,
@@ -1316,6 +1665,11 @@ def build_dashboard_payload(
             "vix_term_ratio": term_now,
         },
         "interpretation": m8_note,
+        "section_analysis": {
+            "paragraph": m8_note,
+            "trend_label": m8_trend_tag,
+            "history_label": m8_hist_tag,
+        },
         "series": _series_to_points(
             scored,
             {
@@ -1329,40 +1683,60 @@ def build_dashboard_payload(
         ),
     }
 
-    # --- M9: Posicionamiento Cross-Asset y Cíclicos/Defensivos (7%) ★ AMPLIADO ---
+    # --- M9: Posicionamiento Cross-Asset y Cíclicos/Defensivos (7%) ---
     m9_score = _clean_float(latest.get("score_cyclicals_defensives"), 1)
     cyc_raw_now = _clean_float(latest.get("cyc_def_raw_0_100"), 0)
     cyc_ma5_now = _clean_float(latest.get("cyc_def_ma5"), 0)
     xlk_xlp_pct = _clean_float(latest.get("xlk_xlp_2y_pct"), 0)
     spy_tlt_pct = _clean_float(latest.get("spy_tlt_2y_pct"), 0)
     eem_spy_pct = _clean_float(latest.get("eem_spy_2y_pct"), 0)
+    cyc_hist = _historical_stats(_col_or_nan(scored, "cyc_def_ma5"), years=5)
 
-    if cyc_ma5_now is not None and cyc_ma5_now >= euph_min:
-        cyc_zone = "en banda roja (estirado: zona de recortar cíclicos hacia defensivos)"
-    elif cyc_ma5_now is not None and cyc_ma5_now <= cap_max:
-        cyc_zone = "en banda verde (lavado: zona histórica de comprar cíclicos y riesgo)"
+    if cyc_raw_now is not None and cyc_ma5_now is not None:
+        if cyc_ma5_now >= euph_min:
+            m9_sit = (
+                f"El posicionamiento hacia sectores cíclicos está muy estirado ({cyc_ma5_now:.0f}/100 en media de 5 días), "
+                "una banda donde históricamente conviene reducir riesgo y rotar parcialmente hacia sectores defensivos."
+            )
+        elif cyc_ma5_now <= cap_max:
+            m9_sit = (
+                f"Los sectores cíclicos están muy castigados frente a los defensivos ({cyc_ma5_now:.0f}/100 en media de 5 días), "
+                "una zona de lavado que suele ofrecer puntos atractivos de entrada en activos cíclicos."
+            )
+        else:
+            m9_sit = (
+                f"La rotación entre sectores cíclicos y defensivos se mueve en zona intermedia ({cyc_ma5_now:.0f}/100), "
+                "sin un sesgo extremo hacia riesgo ni hacia refugio."
+            )
+
+        cyc_trend_phrase, m9_trend_tag = _classify_trend_3m(
+            cyc_hist["delta_3m"],
+            threshold=10.0,
+            up_text="ha rotado progresivamente hacia activos más cíclicos y agresivos en el último trimestre",
+            down_text="ha girado hacia posiciones más defensivas en el último trimestre",
+            flat_text="se mantiene equilibrado sin una rotación dominante en los últimos meses",
+        )
+        cross_extra = (
+            f" Entre clases de activos (percentil 2A): bolsa frente a bonos (SPY/TLT) en {spy_tlt_pct:.0f}%, "
+            f"emergentes frente a EE. UU. (EEM/SPY) en {eem_spy_pct:.0f}% y tecnología frente a consumo básico (XLK/XLP) en {xlk_xlp_pct:.0f}%."
+            if (spy_tlt_pct is not None and eem_spy_pct is not None and xlk_xlp_pct is not None)
+            else ""
+        )
+        cyc_band_txt, m9_hist_tag = _pct_band_phrase(cyc_hist["pct"], cyc_hist["span_years"])
+        m9_note = f"{m9_sit} El flujo sectorial {cyc_trend_phrase}, ubicándose {cyc_band_txt}.{cross_extra}"
     else:
-        cyc_zone = "en zona intermedia"
-
-    pos_extra = (
-        f" Posicionamiento BofA (percentil 2A): Equity/Bonos (SPY/TLT) en {spy_tlt_pct:.0f}%, "
-        f"Flujos EM (EEM/SPY) en {eem_spy_pct:.0f}% y Tech/Consumo (XLK/XLP) en {xlk_xlp_pct:.0f}%."
-        if (spy_tlt_pct is not None and eem_spy_pct is not None and xlk_xlp_pct is not None)
-        else ""
-    )
-    m9_note = (
-        f"Hoy {cyc_raw_now:.0f} de 100 (línea 5 días: {cyc_ma5_now:.0f}): {cyc_zone}. "
-        f"Por debajo de {cap_max:.0f} ha sido zona de compra; por encima de {euph_min:.0f}, zona de recorte.{pos_extra}"
-    ) if (cyc_raw_now is not None and cyc_ma5_now is not None) else "Datos insuficientes."
+        m9_note = "Datos insuficientes de posicionamiento sectorial."
+        m9_trend_tag = "Sin datos"
+        m9_hist_tag = "Sin historial"
 
     module_9 = {
         "id": "cyclicals_defensives",
         "number": 9,
-        "title": "Posicionamiento Cross-Asset y Cíclicos/Defensivos",
-        "subtitle": "Cíclicos (XLY, XLI, XLF, XLK, XLB) vs. Defensivos (XLP, XLU, XLV) rango 2A (MA5) + proxies BofA (SPY/TLT, EEM/SPY, XLK/XLP)",
+        "title": "Posicionamiento Cross-Asset y Cíclicos vs. Defensivos",
+        "subtitle": "Apetito por riesgo: sectores cíclicos frente a defensivos (rango 2 años) y rotación entre bolsa, bonos y emergentes",
         "weight": weights["cyclicals_defensives"],
         "score": m9_score,
-        **_meta_tags("cyclicals_defensives", "Positioning", m9_score),
+        **_meta_tags("cyclicals_defensives", "Positioning", "Posicionamiento", m9_score),
         "kpis": {
             "raw_0_100": cyc_raw_now,
             "ma5_0_100": cyc_ma5_now,
@@ -1371,6 +1745,11 @@ def build_dashboard_payload(
             "eem_spy_2y_pct": eem_spy_pct,
         },
         "interpretation": m9_note,
+        "section_analysis": {
+            "paragraph": m9_note,
+            "trend_label": m9_trend_tag,
+            "history_label": m9_hist_tag,
+        },
         "series": _series_to_points(
             scored.dropna(subset=["cyc_def_ma5"]),
             {
@@ -1397,6 +1776,10 @@ def build_dashboard_payload(
         module_8,
         module_9,
     ]
+
+    score_hist = _historical_stats(scored["growth_macro_score"], years=5)
+    macro_hist = _historical_stats(scored["macro_subscore"], years=5)
+    market_hist = _historical_stats(scored["market_subscore"], years=5)
 
     daily_briefing = build_daily_macro_briefing(
         as_of_date=pd.Timestamp(last_dt).strftime("%Y-%m-%d"),
@@ -1428,6 +1811,7 @@ def build_dashboard_payload(
             "indpro_yoy": indpro_yoy_now,
             "icsa_4w_k": icsa_4w_now,
             "core_pce_yoy": pce_yoy_now,
+            "core_pce_3m": pce_3m_now,
             "t5yie": t5yie_now,
             "cycle_label": cycle_now,
             "qqq_dist": qqq_dist,
@@ -1448,6 +1832,11 @@ def build_dashboard_payload(
             "cyc_ma5": cyc_ma5_now,
             "xlk_xlp_pct": xlk_xlp_pct,
             "spy_tlt_pct": spy_tlt_pct,
+            "score_3m_delta": _clean_float(score_hist["delta_3m"], 1),
+            "score_hist_pct": _clean_float(score_hist["pct"], 0),
+            "score_hist_years": score_hist["span_years"],
+            "macro_3m_delta": _clean_float(macro_hist["delta_3m"], 1),
+            "market_3m_delta": _clean_float(market_hist["delta_3m"], 1),
         },
         cap_max=cap_max,
         euph_min=euph_min,
@@ -1501,24 +1890,32 @@ def build_daily_macro_briefing(
     cap_max: float = 25.0,
     euph_min: float = 76.0,
 ) -> dict[str, Any]:
-    """Genera un resumen editorial diario de 2 párrafos cortos: Macro Puro vs Mercado + contexto global."""
+    """Genera un resumen editorial explicativo centrado en contexto macro, tendencias y lectura Macro vs. Mercado."""
+    del bofa_0_10  # Reservado por compatibilidad de firma; la narrativa opera en escala 0-100.
     d_parts = as_of_date.split("-")
     date_es = f"{d_parts[2]}/{d_parts[1]}/{d_parts[0]}" if len(d_parts) == 3 else as_of_date
 
-    if score_1m_delta is not None and abs(score_1m_delta) >= 4.0:
-        trend_phrase = (
-            f"sube {score_1m_delta:+.1f} pts en el último mes"
-            if score_1m_delta > 0
-            else f"enfría {score_1m_delta:+.1f} pts en el último mes"
-        )
-    elif score_1w_delta is not None and abs(score_1w_delta) >= 2.0:
-        trend_phrase = f"se mueve {score_1w_delta:+.1f} pts en la última semana"
-    else:
-        trend_phrase = "se mantiene estable frente a las últimas sesiones"
+    score_3m = kpis.get("score_3m_delta")
+    score_hist_pct = kpis.get("score_hist_pct")
+    score_hist_years = int(kpis.get("score_hist_years") or 0)
 
-    valid_mods = [m for m in modules if m.get("score") is not None]
-    hot_mods = sorted([m for m in valid_mods if float(m["score"]) >= 65.0], key=lambda m: float(m["score"]), reverse=True)
-    cold_mods = sorted([m for m in valid_mods if float(m["score"]) <= 40.0], key=lambda m: float(m["score"]))
+    # Tendencia de fondo (priorizando horizonte 3M y 1M frente al ruido diario/semanal)
+    ref_delta = score_3m if score_3m is not None else score_1m_delta
+    if ref_delta is not None and ref_delta >= 7.0:
+        trend_narrative = "viene ganando temperatura de forma sostenida durante los últimos meses"
+        trend_pill = "Al alza (3M)" if score_3m is not None else "Al alza (1M)"
+    elif ref_delta is not None and ref_delta <= -7.0:
+        trend_narrative = "viene enfriándose de forma clara durante los últimos meses"
+        trend_pill = "Enfriándose (3M)" if score_3m is not None else "Enfriándose (1M)"
+    elif score_1m_delta is not None and score_1m_delta >= 3.5:
+        trend_narrative = "muestra un sesgo gradual al alza en el último mes"
+        trend_pill = "Sesgo alcista"
+    elif score_1m_delta is not None and score_1m_delta <= -3.5:
+        trend_narrative = "muestra una moderación progresiva en el último mes"
+        trend_pill = "Moderándose"
+    else:
+        trend_narrative = "mantiene una trayectoria estable y sin giros bruscos en las últimas semanas"
+        trend_pill = "Lateral / estable"
 
     div_pts = (
         market_subscore - macro_subscore
@@ -1526,127 +1923,186 @@ def build_daily_macro_briefing(
         else 0.0
     )
 
-    # Titular sintético del día
-    if early_warning.get("active"):
-        headline = f"Alerta táctica en tecnología: {early_warning['conditions_met']}/4 señales de techo activas"
-    elif score_now >= euph_min:
-        headline = f"Zona de euforia ({score_now:.1f}/100 · {bofa_0_10:.1f}/10 BofA): priorizar disciplina y toma parcial"
-    elif score_now < cap_max:
-        headline = f"Zona de capitulación ({score_now:.1f}/100 · {bofa_0_10:.1f}/10 BofA): ventana histórica de compra escalonada"
-    elif abs(div_pts) >= 12.0:
-        if div_pts > 0:
-            headline = f"Divergencia ({regime['label']}): el mercado ({market_subscore:.0f}) cotiza más caliente que la macro ({macro_subscore:.0f})"
-        else:
-            headline = f"Divergencia ({regime['label']}): el mercado ({market_subscore:.0f}) descuenta más miedo que la macro ({macro_subscore:.0f})"
-    elif hot_mods and cold_mods:
-        headline = f"Escenario mixto ({regime['label']}): tensión entre {hot_mods[0]['title'].lower()} y {cold_mods[0]['title'].lower()}"
+    # Diagnóstico del ciclo económico real para el chip de contexto
+    cfnai = kpis.get("cfnai")
+    sahm = kpis.get("sahm")
+    if (sahm is not None and sahm >= 0.50) or (cfnai is not None and cfnai <= -0.70):
+        cycle_pill = "Riesgo recesivo"
+    elif cfnai is not None and cfnai >= 0.50:
+        cycle_pill = "Expansión caliente"
+    elif cfnai is not None and cfnai < -0.25:
+        cycle_pill = "Desaceleración"
     else:
-        headline = f"Régimen {regime['label'].lower()} ({score_now:.1f}/100 · {bofa_0_10:.1f}/10 BofA): sin extremos de euforia ni pánico"
+        cycle_pill = "Expansión estable"
 
-    # Párrafo 1: Score compuesto, comparación Macro Puro (70%) vs Mercado BofA (30%) y pulso de mercado
-    split_clause = ""
+    hist_band_phrase, hist_pill = _pct_band_phrase(score_hist_pct, score_hist_years)
+
+    if abs(div_pts) < 10.0:
+        alignment_pill = "Alineados"
+    elif div_pts > 0:
+        alignment_pill = "Mercado más optimista"
+    else:
+        alignment_pill = "Mercado más defensivo"
+
+    # Titular editorial claro orientado a contexto
+    if early_warning.get("active"):
+        headline = "Señales de agotamiento táctico en tecnología: conviene extremar la disciplina"
+    elif score_now >= euph_min:
+        headline = f"Zona de euforia ({score_now:.0f}/100): entorno exigente que invita a consolidar beneficios"
+    elif score_now < cap_max:
+        headline = f"Zona de capitulación ({score_now:.0f}/100): pesimismo extremo con oportunidad gradual de compra"
+    elif div_pts >= 12.0:
+        headline = "El mercado corre por delante de la economía: los precios descuentan más optimismo que los datos macro"
+    elif div_pts <= -12.0:
+        headline = "El mercado descuenta más cautela que la economía: prima el miedo pese a unos fundamentos más sólidos"
+    elif score_now >= 65.0:
+        headline = "Entorno constructivo pero exigente: el ciclo avanza hacia zona de calentamiento"
+    elif score_now < 40.0:
+        headline = "Fase de cautela y digestión: el entorno macro y financiero se enfría sin llegar a capitulación"
+    else:
+        headline = "Escenario equilibrado en zona neutral: sin señales de euforia excesiva ni de estrés sistémico"
+
+    # Párrafo 1: Contexto general, tendencia de fondo, posición histórica y balance Macro vs. Mercado
     if macro_subscore is not None and market_subscore is not None:
-        split_clause = (
-            f"El bloque de Macroeconomía Pura ({macro_weight_pct}%) marca {macro_subscore:.1f}/100 frente a "
-            f"{market_subscore:.1f}/100 en Mercado & Posicionamiento BofA ({market_weight_pct}%). "
-        )
+        if div_pts >= 12.0:
+            balance_clause = (
+                f"Existe una divergencia relevante entre ambos bloques: el mercado ({market_subscore:.0f}/100, peso {market_weight_pct}%) "
+                f"cotiza bastante más caliente que los datos macroeconómicos ({macro_subscore:.0f}/100, peso {macro_weight_pct}%), "
+                "lo que suele reducir el margen de error si los datos económicos decepcionan."
+            )
+        elif div_pts <= -12.0:
+            balance_clause = (
+                f"Se observa una divergencia constructiva a vigilar: el bloque de mercado ({market_subscore:.0f}/100, peso {market_weight_pct}%) "
+                f"descuenta bastante más miedo que los fundamentos macroeconómicos ({macro_subscore:.0f}/100, peso {macro_weight_pct}%), "
+                "algo habitual en correcciones técnicas donde el sentimiento cae más rápido que la economía real."
+            )
+        else:
+            balance_clause = (
+                f"Tanto los fundamentos macroeconómicos ({macro_subscore:.0f}/100, peso {macro_weight_pct}%) como los indicadores de mercado "
+                f"({market_subscore:.0f}/100, peso {market_weight_pct}%) apuntan en una dirección coherente, sin grandes desconexiones entre economía y precios."
+            )
+    else:
+        balance_clause = ""
 
-    qqq_d = kpis.get("qqq_dist")
-    smh_d = kpis.get("smh_dist")
-    vxn = kpis.get("vxn")
-    vix_term = kpis.get("vix_term")
-    pct_sec = kpis.get("pct_sec")
-    pct_glb = kpis.get("pct_glb")
-
-    mkt_parts: list[str] = []
-    if qqq_d is not None and smh_d is not None:
-        mkt_parts.append(f"QQQ ({_fmt_signed(qqq_d, '%')}) y SMH ({_fmt_signed(smh_d, '%')}) frente a su SMA 200")
-    if vxn is not None and vix_term is not None:
-        curve_desc = "backwardation" if vix_term > 1.0 else ("contango complaciente" if vix_term < 0.85 else "contango normal")
-        mkt_parts.append(f"^VXN en {vxn:.1f} ({curve_desc}, ^VIX/^VIX3M {vix_term:.2f})")
-    if pct_sec is not None:
-        glb_part = f" y {pct_glb:.0f}% de los 12 mercados globales" if pct_glb is not None else ""
-        mkt_parts.append(
-            f"amplitud con {pct_sec:.0f}% de sectores US{glb_part} sobre SMA 200"
-            + (" y divergencia bajista en QQQE/QQQ" if kpis.get("div_now") else "")
-        )
-
-    mkt_sentence = ("En el pulso de mercado: " + "; ".join(mkt_parts) + ". ") if mkt_parts else ""
-    ew_clause = (
-        f"La Alerta Temprana Tech está ACTIVA ({early_warning['conditions_met']}/4 condiciones)."
+    hist_sentence = (
+        f" En perspectiva plurianual, la lectura actual se sitúa {hist_band_phrase}."
+        if score_hist_years > 0 and score_hist_pct is not None
+        else ""
+    )
+    ew_sentence = (
+        " Además, está activa la alerta temprana en tecnología, por lo que conviene vigilar la exposición en sectores de mayor beta."
         if early_warning.get("active")
-        else f"Alerta Temprana Tech inactiva ({early_warning['conditions_met']}/4)."
+        else ""
     )
 
     p1 = (
-        f"Al cierre del {date_es}, MacroCompass marca {score_now:.1f}/100 ({bofa_0_10:.1f}/10 escala BofA · {regime['label']}) y {trend_phrase}. "
-        + split_clause
-        + mkt_sentence
-        + ew_clause
-    )
+        f"A cierre del {date_es}, MacroCompass se sitúa en {score_now:.1f} sobre 100 (régimen de {regime['label'].lower()}) y {trend_narrative}.{hist_sentence} "
+        + balance_clause
+        + ew_sentence
+    ).strip()
 
-    # Párrafo 2: Fundamentos Macro Puros (Liquidez, Política/Tipos, Crecimiento, Inflación y Crédito/Estrés)
-    macro_parts: list[str] = []
-    net_liq = kpis.get("net_liquidity_bn")
+    # Párrafo 2: Síntesis narrativa de los grandes motores (liquidez/tipos, economía/inflación, crédito y pulso bursátil)
+    drivers: list[str] = []
+
+    # 1) Liquidez y política monetaria
     liq_3m = kpis.get("liq_3m_pct")
-    nfci = kpis.get("nfci")
-    if net_liq is not None and liq_3m is not None:
-        liq_dir = "contrayéndose" if liq_3m < 0 else "estable/expansiva"
-        nfci_txt = f" y NFCI en {_fmt_signed(nfci, '', 2)}" if nfci is not None else ""
-        macro_parts.append(
-            f"En política monetaria y liquidez, la liquidez neta Fed se mantiene {liq_dir} en ${net_liq:,.0f}B ({_fmt_signed(liq_3m, '%')} 3M){nfci_txt}"
-        )
-
     dfii10 = kpis.get("dfii10")
     dfii10_3m = kpis.get("dfii10_3m")
-    pol_bp = kpis.get("policy_spread_bp")
-    pol_stance = kpis.get("policy_stance")
-    if dfii10 is not None:
-        pol_txt = f" y el mercado descuenta tono {str(pol_stance).lower()} (DGS2−EFFR {_fmt_signed(pol_bp, ' pb', 0)})" if pol_bp is not None else ""
-        macro_parts.append(
-            f"los tipos reales 10Y (DFII10) cotizan en {dfii10:.2f}% ({_fmt_signed(dfii10_3m, ' pb', 0)} en 3M){pol_txt}"
-        )
+    pol_stance = str(kpis.get("policy_stance") or "Neutral")
+    if liq_3m is not None or dfii10 is not None:
+        if liq_3m is not None and liq_3m <= -1.5:
+            liq_phrase = "la liquidez del sistema se está contrayendo"
+        elif liq_3m is not None and liq_3m >= 1.5:
+            liq_phrase = "la liquidez del sistema acompaña al alza"
+        else:
+            liq_phrase = "la liquidez de la Fed se mantiene estable"
 
-    cfnai = kpis.get("cfnai")
-    indpro_yoy = kpis.get("indpro_yoy")
-    icsa_4w = kpis.get("icsa_4w_k")
+        if dfii10_3m is not None and dfii10_3m >= 25:
+            rates_phrase = "con tipos reales presionando al alza las valoraciones"
+        elif dfii10_3m is not None and dfii10_3m <= -25:
+            rates_phrase = "con tipos reales relajándose y dando oxígeno a la bolsa"
+        else:
+            pol_lower = (
+                "expectativas de recortes de la Fed"
+                if "Dovish" in pol_stance
+                else ("un tono restrictivo de la Fed" if "Hawkish" in pol_stance else "expectativas estables sobre la Fed")
+            )
+            rates_phrase = f"con tipos reales contenidos y {pol_lower}"
+        drivers.append(f"En el frente monetario, {liq_phrase}, {rates_phrase}")
+
+    # 2) Crecimiento económico e inflación
     pce_yoy = kpis.get("core_pce_yoy")
-    t5yie = kpis.get("t5yie")
-    if cfnai is not None and pce_yoy is not None:
-        icsa_txt = f", paro semanal (4S) en {icsa_4w:.0f}k" if icsa_4w is not None else ""
-        ind_txt = f", INDPRO {_fmt_signed(indpro_yoy, '% YoY')}" if indpro_yoy is not None else ""
-        t5_txt = f" / breakeven 5Y {t5yie:.2f}%" if t5yie is not None else ""
-        macro_parts.append(
-            f"en economía real e inflación, CFNAI marca {_fmt_signed(cfnai, '', 2)}{ind_txt}{icsa_txt}, mientras Core PCE corre al {pce_yoy:.2f}% YoY{t5_txt}"
-        )
+    pce_3m = kpis.get("core_pce_3m")
+    if cfnai is not None or pce_yoy is not None:
+        if (sahm is not None and sahm >= 0.50) or (cfnai is not None and cfnai <= -0.70):
+            eco_phrase = "la actividad muestra señales claras de debilidad y riesgo recesivo"
+        elif cfnai is not None and cfnai >= 0.50:
+            eco_phrase = "la actividad crece con fuerza y cierto riesgo de sobrecalentamiento"
+        elif cfnai is not None and cfnai < -0.25:
+            eco_phrase = "la actividad pierde algo de ritmo de forma gradual"
+        else:
+            eco_phrase = "la actividad y el empleo mantienen una expansión ordenada cerca de tendencia"
 
+        if pce_yoy is not None:
+            if pce_yoy >= 2.8:
+                infl_phrase = "mientras la inflación subyacente sigue resistente por encima del objetivo del 2%"
+            elif pce_yoy <= 2.1:
+                infl_phrase = "mientras la inflación ya converge hacia el objetivo del 2%"
+            elif pce_3m is not None and pce_3m < pce_yoy - 0.25:
+                infl_phrase = "mientras la inflación continúa moderándose poco a poco hacia el objetivo del 2%"
+            else:
+                infl_phrase = "con una inflación contenida pero todavía vigilada por encima del 2%"
+            drivers.append(f"En la economía real, {eco_phrase}, {infl_phrase}")
+        else:
+            drivers.append(f"En la economía real, {eco_phrase}")
+
+    # 3) Salud del crédito
     hy_bp = kpis.get("hy_bp")
-    bbb_bp = kpis.get("bbb_bp")
-    ccc_bp = kpis.get("ccc_bp")
-    stlfsi4 = kpis.get("stlfsi4")
-    if hy_bp is not None and bbb_bp is not None:
-        ccc_txt = f", CCC {ccc_bp:.0f} bp" if ccc_bp is not None else ""
-        st_txt = f", STLFSI4 {_fmt_signed(stlfsi4, '', 2)}" if stlfsi4 is not None else ""
+    if hy_bp is not None:
         if kpis.get("credit_buy"):
-            trigs = ", ".join(kpis.get("credit_triggers") or [])
-            macro_parts.append(
-                f"en crédito y estrés financiero salta aviso prioritario ({trigs}; HY {hy_bp:.0f} bp, BBB {bbb_bp:.0f} bp{ccc_txt}{st_txt})"
+            drivers.append(
+                "El mercado de crédito corporativo sí refleja estrés serio, activando la señal histórica de oportunidad contrarian"
+            )
+        elif hy_bp <= 320:
+            drivers.append(
+                "En crédito corporativo predomina la calma absoluta, con primas de riesgo muy estrechas y sin señales de fractura financiera"
             )
         else:
-            macro_parts.append(
-                f"en crédito y estrés financiero no hay fractura sistémica (HY {hy_bp:.0f} bp, BBB {bbb_bp:.0f} bp{ccc_txt}{st_txt})"
+            drivers.append(
+                "El mercado de crédito corporativo permanece sano y sin tensiones sistémicas que amenacen la estabilidad financiera"
             )
 
-    p2 = ""
-    if macro_parts:
-        first = macro_parts[0]
-        rest = [part[0].upper() + part[1:] if i > 0 else part for i, part in enumerate(macro_parts)]
-        rest[0] = first
-        p2 = ". ".join(rest) + "."
+    # 4) Pulso bursátil (extensión, amplitud y volatilidad)
+    qqq_d = kpis.get("qqq_dist")
+    pct_sec = kpis.get("pct_sec")
+    vxn = kpis.get("vxn")
+    vix_term = kpis.get("vix_term")
+    if qqq_d is not None or pct_sec is not None:
+        if (qqq_d is not None and qqq_d > 16) or (vxn is not None and vxn < 17 and vix_term is not None and vix_term < 0.85):
+            mkt_phrase = "los indicadores técnicos muestran un mercado optimista y estirado en tecnología, con poca cobertura frente a sustos"
+        elif (qqq_d is not None and qqq_d < -10) or (vix_term is not None and vix_term > 1.0):
+            mkt_phrase = "el pulso bursátil refleja nerviosismo y ventas forzadas a corto plazo, condiciones típicas de limpieza técnica"
+        elif kpis.get("div_now"):
+            mkt_phrase = "la bolsa muestra menor participación interna (divergencia en amplitud), señal de que la subida depende de menos valores"
+        elif pct_sec is not None and pct_sec >= 65:
+            mkt_phrase = "la participación bursátil es amplia y la volatilidad se mantiene en niveles ordenados"
+        else:
+            mkt_phrase = "la participación bursátil es selectiva y la volatilidad se mantiene controlada, sin extremos de euforia ni de pánico"
+        drivers.append(f"Por último, {mkt_phrase}")
+
+    p2 = ". ".join(drivers) + "." if drivers else (
+        "Los distintos bloques macroeconómicos y de mercado no muestran extremos coordinados por el momento."
+    )
 
     return {
         "headline": headline,
-        "paragraphs": [p for p in (p1, p2) if p],
+        "paragraphs": [p1, p2],
+        "context_pills": [
+            {"label": "Ciclo económico", "value": cycle_pill},
+            {"label": "Tendencia", "value": trend_pill},
+            {"label": "vs. Histórico", "value": hist_pill},
+            {"label": "Macro vs. Mercado", "value": alignment_pill},
+        ],
     }
 
 

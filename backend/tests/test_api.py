@@ -45,7 +45,11 @@ def test_fastapi_endpoints_with_synthetic_data(synthetic_aligned_df, monkeypatch
     market_mods = [m for m in dash["modules"] if m["category"] == "market"]
     assert len(macro_mods) == 5
     assert len(market_mods) == 4
-    assert all("sentiment" in m and "pillar_3p" in m for m in dash["modules"])
+    assert all("sentiment" in m and "pillar_3p" in m and "pillar_label" in m for m in dash["modules"])
+    assert all("section_analysis" in m and m["section_analysis"]["paragraph"] for m in dash["modules"])
+    for mod in dash["modules"]:
+        for field in ("title", "subtitle", "category_label", "interpretation"):
+            assert "bofa" not in str(mod[field]).lower()
 
     summary = dash["summary"]
     assert 0.0 <= summary["growth_macro_score"] <= 100.0
@@ -58,6 +62,9 @@ def test_fastapi_endpoints_with_synthetic_data(synthetic_aligned_df, monkeypatch
     assert summary["zone_thresholds"]["capitulation_max"] == 25.0
     assert summary["zone_thresholds"]["euphoria_min"] == 76.0
     assert len(summary["daily_briefing"]["paragraphs"]) == 2
+    assert len(summary["daily_briefing"]["context_pills"]) == 4
+    assert "bofa" not in summary["daily_briefing"]["headline"].lower()
+    assert all("bofa" not in p.lower() for p in summary["daily_briefing"]["paragraphs"])
 
     for ticker in ("QQQ", "SMH", "SPY"):
         r_bt = client.get(f"/api/backtest?ticker={ticker}&years=5")

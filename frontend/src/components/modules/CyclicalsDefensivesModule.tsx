@@ -43,7 +43,10 @@ export function CyclicalsDefensivesModule({
       category={data.category}
       categoryLabel={data.category_label}
       pillar3p={data.pillar_3p}
+      pillarLabel={data.pillar_label}
+      sentiment={data.sentiment}
       interpretation={data.interpretation}
+      sectionAnalysis={data.section_analysis}
       kpis={
         <div className="flex flex-wrap items-baseline gap-x-7 gap-y-2 rounded-xl bg-[#F5F6F8] px-4 py-3">
           <div>
@@ -57,7 +60,7 @@ export function CyclicalsDefensivesModule({
 
           <div>
             <div className="text-[11px] font-medium text-[#6B7280]">
-              BofA Equity vs. Bonos (SPY/TLT · P2A)
+              Bolsa vs. Bonos (SPY/TLT · P2A)
             </div>
             <div className={`text-[20px] leading-tight font-bold tabular-nums ${pctTone(kpis.spy_tlt_2y_pct)}`}>
               {kpis.spy_tlt_2y_pct !== null && kpis.spy_tlt_2y_pct !== undefined
@@ -68,7 +71,7 @@ export function CyclicalsDefensivesModule({
 
           <div>
             <div className="text-[11px] font-medium text-[#6B7280]">
-              BofA Flujos EM (EEM/SPY · P2A)
+              Emergentes vs. EE. UU. (EEM/SPY · P2A)
             </div>
             <div className={`text-[20px] leading-tight font-bold tabular-nums ${pctTone(kpis.eem_spy_2y_pct)}`}>
               {kpis.eem_spy_2y_pct !== null && kpis.eem_spy_2y_pct !== undefined

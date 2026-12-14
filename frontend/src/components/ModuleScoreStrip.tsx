@@ -15,12 +15,19 @@ const SHORT_NAMES: Record<string, string> = {
   liquidity: "Liquidez Neta Fed y NFCI",
   real_rates: "Política Monetaria y Tipos Reales",
   economic_growth: "Crecimiento Económico y Empleo",
-  inflation: "Inflación (Core PCE) y Breakevens",
+  inflation: "Inflación (Core PCE) y Expectativas",
   price_of_risk: "Estrés Crediticio y Financiero",
   tech_extension: "Sobreextensión Tech, Semis y Growth",
-  market_breadth: "Amplitud US + Global BofA",
+  market_breadth: "Amplitud US y Global",
   volatility: "Volatilidad Nasdaq y Curva VIX",
-  cyclicals_defensives: "Posicionamiento y Cíclicos/Defensivos",
+  cyclicals_defensives: "Rotación Cíclicos vs. Defensivos",
+};
+
+const PILLAR_ES: Record<string, string> = {
+  Policy: "Política monetaria",
+  Profits: "Economía real",
+  "Credit & Stress": "Crédito y riesgo",
+  Positioning: "Posicionamiento",
 };
 
 export function scoreColorClasses(score: number | null): string {
@@ -47,7 +54,7 @@ function sentimentBadge(tone?: string): string {
   }
 }
 
-function BofAComponentTable({
+function ComponentTable({
   title,
   weightPct,
   subscore,
@@ -74,7 +81,7 @@ function BofAComponentTable({
             Peso {weightPct}%
           </span>
           {subscore !== null && subscore !== undefined && (
-            <span className="font-extrabold">{subscore.toFixed(1)}/100</span>
+            <span className="font-extrabold">{subscore.toFixed(1)} / 100</span>
           )}
         </div>
       </div>
@@ -82,11 +89,11 @@ function BofAComponentTable({
       <table className="w-full border-collapse text-left text-xs">
         <thead>
           <tr className="border-b border-[#EDF0F3] bg-[#F8FAFC] text-[10.5px] font-semibold tracking-wide text-[#64748B] uppercase">
-            <th className="py-2 pr-2 pl-4">Componente</th>
-            <th className="hidden py-2 px-2 sm:table-cell">3Ps</th>
+            <th className="py-2 pr-2 pl-4">Sección</th>
+            <th className="hidden py-2 px-2 sm:table-cell">Dimensión</th>
             <th className="py-2 px-2 text-right">Peso</th>
             <th className="py-2 px-2 text-right">Score</th>
-            <th className="py-2 pr-4 pl-2 text-right">Sentimiento</th>
+            <th className="py-2 pr-4 pl-2 text-right">Estado</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-[#F1F5F9]">
@@ -107,7 +114,7 @@ function BofAComponentTable({
                 </a>
               </td>
               <td className="hidden py-2.5 px-2 text-[11px] text-[#64748B] sm:table-cell">
-                {m.pillar_3p || "—"}
+                {m.pillar_label || (m.pillar_3p ? PILLAR_ES[m.pillar_3p] || m.pillar_3p : "—")}
               </td>
               <td className="py-2.5 px-2 text-right font-medium text-[#64748B] tabular-nums">
                 {Math.round(m.weight * 100)}%
@@ -144,17 +151,17 @@ export function ModuleScoreStrip({
 
   return (
     <nav
-      id="bofa-components-table"
-      aria-label="Tabla de componentes Macro Puro y Mercado estilo BofA"
+      id="components-summary-table"
+      aria-label="Tabla resumen de indicadores Macro y Mercado"
       className="space-y-2.5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-baseline gap-2">
           <h2 className="text-[13px] font-bold tracking-wide text-[#111827] uppercase">
-            Tabla de Componentes · Metodología Macro-First + BofA Bull &amp; Bear
+            Resumen por Sección · Macro vs. Mercado (Score 0–100)
           </h2>
           <span className="text-[11.5px] text-[#6B7280]">
-            clic en cualquier fila para saltar al gráfico
+            clic en cualquier fila para ir al detalle
           </span>
         </div>
         <a
@@ -167,8 +174,8 @@ export function ModuleScoreStrip({
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <BofAComponentTable
-          title="Bloque A · Macroeconomía Pura"
+        <ComponentTable
+          title="Bloque Macro"
           weightPct={macroWeightPct}
           subscore={macroSubscore}
           icon={<Landmark className="h-3.5 w-3.5" />}
@@ -176,8 +183,8 @@ export function ModuleScoreStrip({
           modules={macroModules}
         />
 
-        <BofAComponentTable
-          title="Bloque B · Mercado y Posicionamiento (BofA)"
+        <ComponentTable
+          title="Bloque Mercado"
           weightPct={marketWeightPct}
           subscore={marketSubscore}
           icon={<TrendingUp className="h-3.5 w-3.5" />}

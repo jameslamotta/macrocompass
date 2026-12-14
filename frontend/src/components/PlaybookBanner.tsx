@@ -63,7 +63,6 @@ function sentimentPillClasses(tone?: string): string {
 export function PlaybookBanner({ summary }: PlaybookBannerProps) {
   const {
     growth_macro_score,
-    bofa_scale_0_10,
     score_1w_delta,
     score_1m_delta,
     macro_subscore,
@@ -82,7 +81,6 @@ export function PlaybookBanner({ summary }: PlaybookBannerProps) {
   } = summary;
 
   const style = REGIME_STYLES[regime.color] || REGIME_STYLES.slate;
-  const bofaVal = bofa_scale_0_10 ?? Math.round((growth_macro_score / 10) * 10) / 10;
   const capMax = zone_thresholds?.capitulation_max ?? 25;
   const euphMin = zone_thresholds?.euphoria_min ?? 76;
   const hasDivergence =
@@ -93,35 +91,37 @@ export function PlaybookBanner({ summary }: PlaybookBannerProps) {
   return (
     <section
       id="playbook-banner"
-      aria-label="MacroCompass Score, Velocímetro BofA y Playbook táctico"
+      aria-label="MacroCompass Score sobre 100, desglose Macro vs Mercado y Playbook táctico"
       className="rounded-2xl border border-[#E6E8EC] bg-[#FAFBFD] p-5 sm:p-6"
     >
-      {/* Fila superior: Velocímetro BofA + Score & Sub-Scores + Playbook */}
+      {/* Fila superior: Velocímetro 0–100 + Score & Sub-Scores Macro/Mercado + Playbook */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-center">
-        {/* Columna izquierda: Velocímetro Semicircular estilo BofA Bull & Bear */}
+        {/* Columna izquierda: Velocímetro Semicircular 0–100 */}
         <div className="flex flex-col items-center justify-center rounded-xl border border-[#EAECF0] bg-white px-3 py-3.5 lg:col-span-4">
           <div className="mb-1 flex w-full items-center justify-between px-1">
             <span className="text-[10.5px] font-semibold tracking-[0.07em] text-[#6B7280] uppercase">
-              Termómetro Bull &amp; Bear
+              Termómetro MacroCompass
             </span>
             <span className="rounded-md bg-[#F3F4F6] px-2 py-0.5 text-[11px] font-bold text-[#111827] tabular-nums">
-              {bofaVal.toFixed(1)} / 10 BofA
+              {growth_macro_score.toFixed(1)} / 100
             </span>
           </div>
           <BofAGauge
             score={growth_macro_score}
-            bofaScale={bofaVal}
             capMax={capMax}
             euphMin={euphMin}
             anchors={historical_anchors}
           />
+          <p className="mt-1.5 text-center text-[10.5px] text-[#6B7280]">
+            Hitos históricos del modelo sobre escala 0–100
+          </p>
         </div>
 
-        {/* Columna central: Score principal + Desglose paralelo Macro Puro (70%) vs Mercado (30%) */}
+        {/* Columna central: Score principal + Desglose paralelo Macro (70%) vs Mercado (30%) */}
         <div className="lg:col-span-4">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold tracking-[0.08em] text-[#6B7280] uppercase">
-              MacroCompass Score
+              Puntuación Global
             </span>
             <span
               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${style.badge}`}
@@ -142,13 +142,17 @@ export function PlaybookBanner({ summary }: PlaybookBannerProps) {
               / 100
             </span>
             <div className="ml-auto flex items-center gap-2.5 text-xs text-[#6B7280] tabular-nums">
-              <span>1S: {formatSigned(score_1w_delta, "", 1)}</span>
-              <span>1M: {formatSigned(score_1m_delta, "", 1)}</span>
+              <span title="Cambio frente a hace 1 semana">1S: {formatSigned(score_1w_delta, "", 1)}</span>
+              <span title="Cambio frente a hace 1 mes">1M: {formatSigned(score_1m_delta, "", 1)}</span>
             </div>
           </div>
 
-          {/* Dos sub-scores independientes: Macro Puro (70%) vs Mercado & BofA (30%) */}
-          <div className="mt-4 grid grid-cols-2 gap-2.5">
+          <p className="mt-1 text-[11px] text-[#6B7280]">
+            0 = capitulación / oportunidad · 50 = neutral · 100 = euforia / recorte
+          </p>
+
+          {/* Dos sub-scores independientes: Macro (70%) vs Mercado (30%) */}
+          <div className="mt-3.5 grid grid-cols-2 gap-2.5">
             <div
               id="subscore-macro"
               className="rounded-xl border border-[#DBEAFE] bg-white p-3"
@@ -156,7 +160,7 @@ export function PlaybookBanner({ summary }: PlaybookBannerProps) {
               <div className="flex items-center justify-between gap-1 text-[10.5px] font-bold tracking-wide text-[#1E40AF] uppercase">
                 <span className="inline-flex items-center gap-1">
                   <Landmark className="h-3 w-3" />
-                  Macro Puro
+                  Macro
                 </span>
                 <span className="tabular-nums">{macro_weight_pct}%</span>
               </div>
@@ -177,7 +181,7 @@ export function PlaybookBanner({ summary }: PlaybookBannerProps) {
                 )}
               </div>
               <div className="mt-1 text-[10px] text-[#6B7280]">
-                Profits, Policy &amp; Credit
+                Liquidez, tipos, ciclo, inflación y crédito
               </div>
             </div>
 
@@ -188,7 +192,7 @@ export function PlaybookBanner({ summary }: PlaybookBannerProps) {
               <div className="flex items-center justify-between gap-1 text-[10.5px] font-bold tracking-wide text-[#374151] uppercase">
                 <span className="inline-flex items-center gap-1">
                   <TrendingUp className="h-3 w-3" />
-                  Mercado BofA
+                  Mercado
                 </span>
                 <span className="tabular-nums">{market_weight_pct}%</span>
               </div>
@@ -209,7 +213,7 @@ export function PlaybookBanner({ summary }: PlaybookBannerProps) {
                 )}
               </div>
               <div className="mt-1 text-[10px] text-[#6B7280]">
-                Positioning &amp; Técnicos
+                Técnicos, amplitud, volatilidad y rotación
               </div>
             </div>
           </div>
@@ -221,7 +225,7 @@ export function PlaybookBanner({ summary }: PlaybookBannerProps) {
               </strong>{" "}
               {macro_market_divergence < 0
                 ? "el mercado descuenta más miedo que los datos macro."
-                : "el mercado cotiza más caliente que el fondo macro."}
+                : "el mercado cotiza más optimista que el fondo macro."}
             </div>
           )}
         </div>
@@ -231,7 +235,7 @@ export function PlaybookBanner({ summary }: PlaybookBannerProps) {
           <div className={`rounded-xl border p-4 sm:p-5 ${style.barBg}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] font-semibold tracking-[0.08em] text-[#4B5563] uppercase">
-                Playbook táctico activo
+                Guía táctica activa
               </span>
             </div>
             <p
@@ -245,7 +249,7 @@ export function PlaybookBanner({ summary }: PlaybookBannerProps) {
                 {regime.sahm_caution && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF2F2] px-2.5 py-0.5 text-[11px] font-semibold text-[#B91C1C]">
                     <ShieldAlert className="h-3.5 w-3.5" />
-                    Sahm ≥ 0.50: espaciar tramos varias semanas
+                    Regla de Sahm ≥ 0.50: espaciar compras varias semanas
                   </span>
                 )}
                 {credit_priority_buy && (

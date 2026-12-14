@@ -376,8 +376,8 @@ export function BacktestPanel({
                       formatter={(value, name) => {
                         const labels: Record<string, string> = {
                           score: "MacroCompass Score",
-                          macro_score: "Sub-Score Macro Puro (70%)",
-                          market_score: "Sub-Score Mercado BofA (30%)",
+                          macro_score: "Score Macro (70%)",
+                          market_score: "Score Mercado (30%)",
                         };
                         return [`${Number(value).toFixed(1)} / 100`, labels[String(name)] || String(name)];
                       }}
@@ -420,6 +420,35 @@ export function BacktestPanel({
                 </ResponsiveContainer>
               </div>
             </div>
+          </div>
+
+          <div className="mt-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-[13px] leading-relaxed text-[#334155]">
+            <strong className="font-semibold text-[#111827]">Cómo leer el backtest:</strong>{" "}
+            compara el comportamiento histórico de {ticker} con las señales generadas en tiempo real por el score 0–100 (70% Macro / 30% Mercado). Históricamente, las zonas de capitulación (&lt; {capMax}) han precedido retornos medios más altos a 3 y 6 meses que la media general, mientras que las zonas de euforia (≥ {euphMin}) y las alertas tech suelen concentrar fases de mayor riesgo y menor rentabilidad esperada.
+          </div>
+
+          <div className="mt-2.5 rounded-xl border border-[#EEF0F4] bg-white px-4 py-3">
+            <div className="mb-1.5 text-[10.5px] font-bold tracking-[0.06em] text-[#64748B] uppercase">
+              Leyenda de siglas y términos
+            </div>
+            <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 text-[12px] leading-snug text-[#4B5563] sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <dt className="inline font-semibold text-[#111827]">Sin look-ahead bias: </dt>
+                <dd className="inline">cada fecha usa solo datos ya publicados ese día.</dd>
+              </div>
+              <div>
+                <dt className="inline font-semibold text-[#111827]">Retorno +3M / +6M: </dt>
+                <dd className="inline">rentabilidad media del activo 3 y 6 meses después de la señal.</dd>
+              </div>
+              <div>
+                <dt className="inline font-semibold text-[#111827]">Escala Log: </dt>
+                <dd className="inline">cambios porcentuales iguales ocupan la misma distancia vertical.</dd>
+              </div>
+              <div>
+                <dt className="inline font-semibold text-[#111827]">QQQ · SMH · SPY: </dt>
+                <dd className="inline">Nasdaq-100, Semiconductores y S&amp;P 500.</dd>
+              </div>
+            </dl>
           </div>
         </div>
       )}
