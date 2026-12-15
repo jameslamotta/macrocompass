@@ -117,8 +117,7 @@ def test_gemini_4_hydrogen_request_contract_grounding_and_validation(monkeypatch
     gen_cfg = req["body"]["generationConfig"]
     assert gen_cfg["thinkingConfig"] == {"thinkingLevel": "MEDIUM"}
     assert gen_cfg["responseMimeType"] == "application/json"
-    assert gen_cfg["responseJsonSchema"]["properties"]["paragraphs"]["minItems"] == 2
-    assert gen_cfg["responseJsonSchema"]["properties"]["paragraphs"]["maxItems"] == 4
+    assert "responseJsonSchema" not in gen_cfg
     # Reglas oficiales Gemini 4: no enviar temperature/top_p/top_k/candidateCount
     for forbidden in ("temperature", "topP", "top_p", "topK", "top_k", "candidateCount"):
         assert forbidden not in gen_cfg
@@ -274,4 +273,46 @@ def test_gemini_falls_back_cleanly_after_503_exhausted(monkeypatch):
     assert n_calls == 3
     assert res["source"] == "deterministic"
     assert res["headline"] == orig_headline
+
+
+def test_gemini_falls_back_to_plain_mode_on_json_mode_timeout(monkeypatch):
+    import requests
+
+    _, dash = _build_synthetic_dashboard()
+    modes_called: list[bool] = []
+
+    ok_payload = {
+        "headline": "Estrés técnico en zona baja: paciencia táctica y foco en confirmación",
+        "paragraphs": [
+            "MacroCompass sigue en fase de miedo con Macro y Mercado & Posicionamiento alineados y el análogo histórico 10A apuntando a asimetría constructiva a medio plazo si se evita precipitarse.",
+            "Con tipos reales exigentes y USD fuerte en EUR/USD, la operativa prioriza esperar confirmación en volatilidad y amplitud antes de desplegar los tramos fuertes en Big Tech y Semis.",
+        ],
+        "tactical_brief": [
+            {"label": "Escenario", "text": "Corrección financiera sin recesión real."},
+            {"label": "Giro de suelo", "text": "Vigilar caída de ^VXN y QQQ recuperando la SMA20."},
+            {"label": "Plan y EUR/USD", "text": "Mantener caja táctica y valorar cobertura EUR."},
+        ],
+        "market_catalyst": "",
+        "watch_next": "Cierre de QQQ frente a SMA20 y evolución del crédito CCC.",
+    }
+
+    def fake_post(url: str, headers: dict[str, str], json: dict[str, Any], timeout: float):
+        has_json_mime = "responseMimeType" in json.get("generationConfig", {})
+        modes_called.append(has_json_mime)
+        if has_json_mime:
+            raise requests.Timeout("simulated read timeout in json_mode")
+        wrapped = "```json\n" + __import__("json").dumps(ok_payload, ensure_ascii=False) + "\n```"
+        return _FakeResponse(200, {"candidates": [{"content": {"parts": [{"text": wrapped}]}}]})
+
+    monkeypatch.setattr("app.llm_briefing.requests.post", fake_post)
+    res = enrich_daily_briefing_with_gemini(
+        dash,
+        api_key="test-key",
+        enable_grounding=False,
+        retry_delays=(0.0, 0.0),
+    )
+    assert modes_called == [True, False]
+    assert res["source"] == "gemini"
+    assert res["model"] == "gemini-4-hydrogen"
+
 

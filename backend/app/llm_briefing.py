@@ -82,7 +82,10 @@ SYSTEM_INSTRUCTION = (
     "     (Fed, IPC/PCE, yields, resultados de semiconductores/Big Tech) apoyado en búsqueda web actual; "
     "     si no dispones de búsqueda web o no hay un catalizador claro verificado, devuelve cadena vacía \"\".\n"
     "   - watch_next: 1 frase breve (máx. 28 palabras) con el próximo nivel técnico o dato macro clave a vigilar.\n"
-    "5. Devuelve ÚNICAMENTE el objeto JSON válido."
+    "5. Devuelve ÚNICAMENTE un objeto JSON válido con exactamente estas 5 claves raíz: "
+    '{"headline": string, "paragraphs": [string, ...], '
+    '"tactical_brief": [{"label": string, "text": string}, {"label": string, "text": string}, {"label": string, "text": string}], '
+    '"market_catalyst": string, "watch_next": string}. Sin texto adicional ni bloques markdown.'
 )
 
 _FORBIDDEN_BRAND_RE = re.compile(r"\b(bofa|boa|bank\s+of\s+america)\b", re.IGNORECASE)
@@ -199,6 +202,12 @@ def _strip_json_fences(raw: str) -> str:
     if text.startswith("```"):
         text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
         text = re.sub(r"\s*```$", "", text)
+    text = text.strip()
+    if not text.startswith("{"):
+        start = text.find("{")
+        end = text.rfind("}")
+        if start != -1 and end > start:
+            text = text[start : end + 1]
     return text.strip()
 
 
@@ -287,8 +296,8 @@ def _call_gemini_generate_content(
     thinking_level: str,
     facts_json: str,
     use_grounding: bool,
-    use_schema: bool,
-    timeout_sec: float = 120.0,
+    use_json_mode: bool,
+    timeout_sec: float = 65.0,
 ) -> requests.Response:
     url = f"{GEMINI_API_BASE}/{model}:generateContent"
     level = thinking_level.upper() if thinking_level.upper() in VALID_THINKING_LEVELS else "LOW"
@@ -296,9 +305,10 @@ def _call_gemini_generate_content(
     gen_config: dict[str, Any] = {
         "thinkingConfig": {"thinkingLevel": level},
     }
-    if use_schema:
+    if use_json_mode:
+        # JSON mode ligero (sin responseJsonSchema/constrained-decoding pesado que provoca colas/timeouts);
+        # la estructura exacta (2-4 párrafos, 3 tarjetas tácticas, 0 menciones a BofA) se valida en Python.
         gen_config["responseMimeType"] = "application/json"
-        gen_config["responseJsonSchema"] = BRIEFING_JSON_SCHEMA
 
     body: dict[str, Any] = {
         "systemInstruction": {"parts": [{"text": SYSTEM_INSTRUCTION}]},
@@ -333,6 +343,20 @@ def _call_gemini_generate_content(
     )
 
 
+def _compute_retry_sleep(base_delay: float, resp: requests.Response | None = None) -> float:
+    if base_delay <= 0:
+        return 0.0
+    if resp is not None:
+        headers = getattr(resp, "headers", None) or {}
+        ra = headers.get("Retry-After") or headers.get("retry-after")
+        if ra:
+            try:
+                return min(max(float(ra), base_delay), 35.0)
+            except (TypeError, ValueError):
+                pass
+    return base_delay
+
+
 def enrich_daily_briefing_with_gemini(
     dashboard: dict[str, Any],
     euphoria: dict[str, Any] | None = None,
@@ -341,8 +365,8 @@ def enrich_daily_briefing_with_gemini(
     model: str | None = None,
     thinking_level: str | None = None,
     enable_grounding: bool | None = None,
-    timeout_sec: float = 120.0,
-    retry_delays: tuple[float, ...] = (5.0, 12.0, 25.0, 40.0),
+    timeout_sec: float = 65.0,
+    retry_delays: tuple[float, ...] = (5.0, 12.0, 25.0),
 ) -> dict[str, Any]:
     """Enriquece in-place `dashboard['summary']['daily_briefing']` con Gemini 4 Hydrogen.
 
@@ -376,8 +400,9 @@ def enrich_daily_briefing_with_gemini(
     attempts.append((False, False, "LOW"))
 
     max_retries = len(retry_delays)
-    for use_g, use_s, cur_think in attempts:
+    for use_g, use_jm, cur_think in attempts:
         for retry_idx in range(max_retries + 1):
+            t0 = time.monotonic()
             try:
                 resp = _call_gemini_generate_content(
                     api_key=key,
@@ -385,72 +410,83 @@ def enrich_daily_briefing_with_gemini(
                     thinking_level=cur_think,
                     facts_json=facts_json,
                     use_grounding=use_g,
-                    use_schema=use_s,
+                    use_json_mode=use_jm,
                     timeout_sec=timeout_sec,
                 )
             except (requests.Timeout, requests.ConnectionError) as exc:
+                elapsed = time.monotonic() - t0
                 logger.warning(
-                    "Error de red/timeout llamando a Gemini (%s, thinking=%s, grounding=%s, intento=%d/%d): %s",
+                    "Error de red/timeout llamando a Gemini (%s, thinking=%s, grounding=%s, json_mode=%s, "
+                    "intento=%d/%d, %.1fs): %s",
                     model_id,
                     cur_think,
                     use_g,
+                    use_jm,
                     retry_idx + 1,
                     max_retries + 1,
+                    elapsed,
                     exc,
                 )
-                if cur_think != "LOW":
+                # Si falla por timeout con grounding, thinking alto o json_mode, pasar rápido al siguiente fallback
+                if use_g or cur_think != "LOW" or use_jm:
                     break
                 if retry_idx < max_retries:
                     delay = retry_delays[retry_idx]
                     if delay > 0:
                         time.sleep(delay)
                     continue
-                if not use_g and not use_s:
-                    return base_briefing
-                break
+                return base_briefing
             except requests.RequestException as exc:
                 logger.warning(
-                    "Error HTTP llamando a Gemini (%s, thinking=%s, grounding=%s): %s",
+                    "Error HTTP llamando a Gemini (%s, thinking=%s, grounding=%s, json_mode=%s): %s",
                     model_id,
                     cur_think,
                     use_g,
+                    use_jm,
                     exc,
                 )
-                if not use_g and not use_s:
+                if not use_g and not use_jm:
                     return base_briefing
                 break
 
-            if resp.status_code == 400 and (use_g or use_s):
+            elapsed = time.monotonic() - t0
+            if resp.status_code == 400 and (use_g or use_jm):
                 logger.warning(
-                    "Gemini (%s) devolvió HTTP 400 (grounding=%s, schema=%s): %s. Probando fallback de parámetros.",
+                    "Gemini (%s) devolvió HTTP 400 (grounding=%s, json_mode=%s, %.1fs): %s. "
+                    "Probando fallback de parámetros.",
                     model_id,
                     use_g,
-                    use_s,
+                    use_jm,
+                    elapsed,
                     resp.text[:1200],
                 )
                 break
 
             if resp.status_code in (403, 429) and use_g:
                 logger.warning(
-                    "Gemini (%s) devolvió HTTP %s con google_search grounding: %s. Reintentando sin búsqueda web.",
+                    "Gemini (%s) devolvió HTTP %s con google_search grounding (%.1fs): %s. "
+                    "Reintentando sin búsqueda web.",
                     model_id,
                     resp.status_code,
+                    elapsed,
                     resp.text[:1200],
                 )
                 break
 
             if resp.status_code in (500, 502, 503, 504):
                 logger.warning(
-                    "Gemini (%s) devolvió HTTP %s transitorio (intento %d/%d, grounding=%s): %s",
+                    "Gemini (%s) devolvió HTTP %s transitorio (intento %d/%d, grounding=%s, json_mode=%s, %.1fs): %s",
                     model_id,
                     resp.status_code,
                     retry_idx + 1,
                     max_retries + 1,
                     use_g,
+                    use_jm,
+                    elapsed,
                     resp.text[:1200],
                 )
                 if retry_idx < max_retries:
-                    delay = retry_delays[retry_idx]
+                    delay = _compute_retry_sleep(retry_delays[retry_idx], resp)
                     if delay > 0:
                         time.sleep(delay)
                     continue
@@ -462,27 +498,34 @@ def enrich_daily_briefing_with_gemini(
                 body_lower = resp.text.lower()
                 is_hard_quota = "perday" in body_lower or "limit: 0" in body_lower
                 logger.warning(
-                    "Gemini (%s) devolvió HTTP 429 sin grounding (intento %d/%d): %s",
+                    "Gemini (%s) devolvió HTTP 429 sin grounding (intento %d/%d, %.1fs): %s",
                     model_id,
                     retry_idx + 1,
                     max_retries + 1,
+                    elapsed,
                     resp.text[:1200],
                 )
                 if not is_hard_quota and retry_idx < max_retries:
-                    delay = retry_delays[retry_idx]
+                    delay = _compute_retry_sleep(retry_delays[retry_idx], resp)
                     if delay > 0:
                         time.sleep(delay)
                     continue
                 return base_briefing
 
             if resp.status_code != 200:
-                logger.warning("Gemini (%s) devolvió HTTP %s: %s", model_id, resp.status_code, resp.text[:1200])
+                logger.warning(
+                    "Gemini (%s) devolvió HTTP %s (%.1fs): %s",
+                    model_id,
+                    resp.status_code,
+                    elapsed,
+                    resp.text[:1200],
+                )
                 return base_briefing
 
             try:
                 text, sources = _extract_text_and_sources(resp.json())
                 if not text:
-                    logger.warning("Gemini (%s) devolvió respuesta vacía.", model_id)
+                    logger.warning("Gemini (%s) devolvió respuesta vacía (%.1fs).", model_id, elapsed)
                     break
 
                 parsed = json.loads(_strip_json_fences(text))
@@ -492,10 +535,11 @@ def enrich_daily_briefing_with_gemini(
                     break
             except (ValueError, KeyError) as exc:
                 logger.warning(
-                    "Error parseando respuesta de Gemini (%s, thinking=%s, grounding=%s): %s",
+                    "Error parseando respuesta de Gemini (%s, thinking=%s, grounding=%s, json_mode=%s): %s",
                     model_id,
                     cur_think,
                     use_g,
+                    use_jm,
                     exc,
                 )
                 break
@@ -510,12 +554,15 @@ def enrich_daily_briefing_with_gemini(
                 enriched["sources"] = sources
             summary["daily_briefing"] = enriched
             logger.info(
-                "Briefing diario enriquecido con %s (thinking=%s, grounding=%s, fuentes=%d, párrafos=%d).",
+                "Briefing diario enriquecido con %s (thinking=%s, grounding=%s, json_mode=%s, "
+                "fuentes=%d, párrafos=%d, %.1fs).",
                 model_id,
                 cur_think,
                 use_g,
+                use_jm,
                 len(sources),
                 len(validated["paragraphs"]),
+                elapsed,
             )
             return enriched
 
