@@ -1,6 +1,7 @@
 "use client";
 
-import { BookOpen, Globe } from "lucide-react";
+import { Globe } from "lucide-react";
+import { CollapsibleLegend } from "@/components/CollapsibleLegend";
 import {
   CartesianGrid,
   Line,
@@ -258,12 +259,8 @@ export function GlobalContextPanel({ data }: { data: GlobalContext }) {
         {narrative}
       </div>
 
-      {/* Leyenda */}
-      <div className="mt-2.5 rounded-xl border border-[#EEF0F4] bg-white px-4 py-2.5">
-        <div className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-bold tracking-[0.06em] text-[#64748B] uppercase">
-          <BookOpen className="h-3.5 w-3.5 text-[#64748B]" />
-          <span>Leyenda de siglas y términos</span>
-        </div>
+      {/* Leyenda (minimizada por defecto) */}
+      <CollapsibleLegend id="legend-global-context" count={4}>
         <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-[12px] leading-snug text-[#4B5563] sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <dt className="inline font-semibold text-[#111827]">EUR/USD: </dt>
@@ -282,7 +279,7 @@ export function GlobalContextPanel({ data }: { data: GlobalContext }) {
             <dd className="inline">Las tres series arrancan en 100 hace 5 años para comparar su dirección relativa.</dd>
           </div>
         </dl>
-      </div>
+      </CollapsibleLegend>
     </section>
   );
 }

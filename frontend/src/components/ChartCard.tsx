@@ -1,7 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { BookOpen, Clock, History, TrendingUp } from "lucide-react";
+import { Clock, History, TrendingUp } from "lucide-react";
+import { CollapsibleLegend } from "@/components/CollapsibleLegend";
 import { formatDateES } from "@/lib/api";
 import { MODULE_GLOSSARY, type GlossaryEntry } from "@/lib/glossary";
 import type { BofASentiment, ModuleFreshness, SectionAnalysis } from "@/lib/types";
@@ -167,13 +168,9 @@ export function ChartCard({
         </p>
       </div>
 
-      {/* Leyenda clara de siglas y términos técnicos de la sección */}
+      {/* Leyenda clara de siglas y términos técnicos de la sección (minimizada por defecto) */}
       {legendItems.length > 0 && (
-        <div className="mt-2.5 rounded-xl border border-[#EEF0F4] bg-white px-4 py-3">
-          <div className="mb-2 flex items-center gap-1.5 text-[10.5px] font-bold tracking-[0.06em] text-[#64748B] uppercase">
-            <BookOpen className="h-3.5 w-3.5 text-[#64748B]" />
-            <span>Leyenda de siglas y términos</span>
-          </div>
+        <CollapsibleLegend id={`legend-${id}`} count={legendItems.length}>
           <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 text-[12px] leading-snug text-[#4B5563] sm:grid-cols-2 lg:grid-cols-3">
             {legendItems.map((entry) => (
               <div key={entry.term} className="flex flex-col sm:block">
@@ -182,7 +179,7 @@ export function ChartCard({
               </div>
             ))}
           </dl>
-        </div>
+        </CollapsibleLegend>
       )}
     </section>
   );

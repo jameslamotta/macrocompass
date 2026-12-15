@@ -14,6 +14,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { CollapsibleLegend } from "@/components/CollapsibleLegend";
 import { ChartZoomToolbar, useChartZoom } from "@/components/useChartZoom";
 import { formatDateES, formatSigned } from "@/lib/api";
 import type { BacktestPayload } from "@/lib/types";
@@ -698,10 +699,7 @@ export function BacktestPanel({
             compara el comportamiento histórico de {ticker} con las señales generadas en tiempo real por el score 0–100 (70% Macro / 30% Mercado &amp; Posicionamiento). Históricamente, las zonas de capitulación (&lt; {capMax}) han precedido retornos medios más altos a 3 y 6 meses que la media general, mientras que las zonas de euforia (≥ {euphMin}) y las alertas tech suelen concentrar fases de mayor riesgo y menor rentabilidad esperada.
           </div>
 
-          <div className="mt-2.5 rounded-xl border border-[#EEF0F4] bg-white px-4 py-3">
-            <div className="mb-1.5 text-[10.5px] font-bold tracking-[0.06em] text-[#64748B] uppercase">
-              Leyenda de siglas y términos
-            </div>
+          <CollapsibleLegend id="legend-backtest" count={6}>
             <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 text-[12px] leading-snug text-[#4B5563] sm:grid-cols-2 lg:grid-cols-3">
               <div>
                 <dt className="inline font-semibold text-[#111827]">Sin look-ahead bias: </dt>
@@ -728,7 +726,7 @@ export function BacktestPanel({
                 <dd className="inline">Nasdaq-100, Semiconductores y S&amp;P 500.</dd>
               </div>
             </dl>
-          </div>
+          </CollapsibleLegend>
         </div>
       )}
     </section>

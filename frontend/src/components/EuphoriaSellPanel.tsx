@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { BookOpen, Flame, Info, Landmark, Minus, Plus } from "lucide-react";
+import { Flame, Info, Landmark, Minus, Plus } from "lucide-react";
+import { CollapsibleLegend } from "@/components/CollapsibleLegend";
 import { EuphoriaAssetDetail, LEVEL_STYLES } from "@/components/EuphoriaAssetDetail";
 import { formatDateES, formatSigned } from "@/lib/api";
 import type { EuphoriaAsset, EuphoriaPayload } from "@/lib/types";
@@ -284,13 +285,10 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
 
         {current && <EuphoriaAssetDetail key={current.ticker} asset={current} corePct={data.core_pct} />}
 
-        {/* Glosario y nota fiscal */}
-        <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
-          <div className="rounded-xl border border-[#EDF0F3] p-3.5">
-            <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-[0.06em] text-[#1E293B] uppercase">
-              <BookOpen className="h-3.5 w-3.5" /> Glosario
-            </div>
-            <dl className="mt-2 space-y-1 text-[11.5px] leading-snug text-[#334155]">
+        {/* Glosario (minimizado por defecto) y nota fiscal */}
+        <div className="mt-4 grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
+          <CollapsibleLegend id="legend-euphoria" title="Glosario de siglas y términos" count={11} className="">
+            <dl className="space-y-1 text-[11.5px] leading-snug text-[#334155]">
               <div><dt className="inline font-bold">Big Tech (MAG7):</dt> <dd className="inline">cesta tecnológica seguida: NVIDIA (NVDA), Alphabet (GOOGL), Amazon (AMZN), Meta (META) y Tesla (TSLA).</dd></div>
               <div><dt className="inline font-bold">Semiconductores:</dt> <dd className="inline">ETFs SMH y SOXX junto a NVDA, TSMC (TSM), AMD, ASML, Micron (MU) y Marvell (MRVL).</dd></div>
               <div><dt className="inline font-bold">SMA200 / SMA50 / SMA20:</dt> <dd className="inline">medias simples de 200, 50 y 20 sesiones. La SMA200 marca la tendencia de fondo y la SMA50 el primer soporte táctico.</dd></div>
@@ -303,7 +301,7 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
               <div><dt className="inline font-bold">Puerta macro:</dt> <dd className="inline">Score MacroCompass ≥ 76 o Alerta Tech activa: adelanta el Recorte 2 a Euphoria Score ≥ 75 (con Extensión ≥ P82).</dd></div>
               <div><dt className="inline font-bold">Sharpe (escalera vs mantener):</dt> <dd className="inline">rentabilidad anual ajustada por volatilidad, remunerando la caja de recortes al tipo EFFR diario.</dd></div>
             </dl>
-          </div>
+          </CollapsibleLegend>
           <div className="rounded-xl border border-[#EDF0F3] p-3.5">
             <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-[0.06em] text-[#1E293B] uppercase">
               <Landmark className="h-3.5 w-3.5" /> Nota fiscal (inversor residente en España)
