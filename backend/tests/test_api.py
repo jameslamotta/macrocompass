@@ -37,6 +37,13 @@ def test_fastapi_endpoints_with_synthetic_data(synthetic_aligned_df, monkeypatch
     assert health["status"] == "ok"
     assert len(health["weights"]) == 9
 
+    r_eu = client.get("/api/euphoria")
+    assert r_eu.status_code == 200
+    eu = r_eu.json()
+    assert eu["profile"] == "conservadora"
+    assert len(eu["assets"]) >= 10
+    assert "bofa" not in r_eu.text.lower()
+
     r_dash = client.get("/api/dashboard")
     assert r_dash.status_code == 200
     dash = r_dash.json()

@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.alerts import evaluate_alert_trigger, format_alert_message
 from app.config import load_weights_config
 from app.data_fetcher import DataRepository
+from app.euphoria import build_euphoria_payload
 from app.indicators import compute_all_indicators
 from app.scoring import (
     build_backtest_payload,
@@ -116,6 +117,16 @@ def get_backtest(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         logger.exception("Error generando backtest")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/euphoria")
+def get_euphoria() -> dict[str, Any]:
+    try:
+        scored, _ = _cache.get_scored(force_refresh=False)
+        return build_euphoria_payload(scored)
+    except Exception as exc:
+        logger.exception("Error generando módulo de euforia")
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 

@@ -62,20 +62,106 @@ def _last_change_date(series: pd.Series) -> str | None:
 # 1. CUADRANTE MACRO (CRECIMIENTO × INFLACIÓN)
 # ======================================================================
 
+_QUADRANT_LABELS: dict[str, str] = {
+    "goldilocks": "Goldilocks",
+    "reflation": "Reflación",
+    "stagflation": "Estanflación",
+    "disinflation": "Desinflación / Enfriamiento",
+}
+
+
+def _quadrant_key(growth_up: bool, inflation_up: bool) -> str:
+    if growth_up and not inflation_up:
+        return "goldilocks"
+    if growth_up and inflation_up:
+        return "reflation"
+    if (not growth_up) and inflation_up:
+        return "stagflation"
+    return "disinflation"
+
+
+def _weighted_axis(parts: list[tuple[pd.Series, float]], index: pd.Index) -> pd.Series:
+    """Media ponderada fila a fila que renormaliza los pesos de los componentes disponibles."""
+    num = pd.Series(0.0, index=index, dtype=float)
+    den = pd.Series(0.0, index=index, dtype=float)
+    for s, w in parts:
+        valid = s.notna()
+        num = num + s.fillna(0.0) * w
+        den = den + valid.astype(float) * w
+    return pd.Series(np.where(den > 0, num / den.replace(0.0, np.nan), np.nan), index=index, dtype=float)
+
+
+def compute_growth_inflation_axes(df: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
+    """Ejes continuos (≈ −2 a +2) de Crecimiento e Inflación, estrictamente causales.
+
+    Eje Crecimiento > 0 = expansión; Eje Inflación > 0 = inflación alta o reacelerando.
+    """
+    idx = df.index
+    cfnai = _col_or_nan(df, "cfnai")
+    indpro = _col_or_nan(df, "indpro_yoy_pct")
+    permits = _col_or_nan(df, "permit_yoy_pct")
+    cg_roc = _col_or_nan(df, "copper_gold_roc_3m_pct")
+    icsa_gap = _col_or_nan(df, "icsa_vs_52w_min_pct")
+    sahm = _col_or_nan(df, "sahm")
+
+    growth = _weighted_axis(
+        [
+            (((cfnai + 0.15) / 0.35).clip(-2.0, 2.0), 0.40),
+            ((indpro / 2.0).clip(-2.0, 2.0), 0.20),
+            ((permits / 10.0).clip(-2.0, 2.0), 0.15),
+            ((cg_roc / 7.5).clip(-2.0, 2.0), 0.15),
+            ((1.0 - icsa_gap / 10.0).clip(-2.0, 2.0), 0.10),
+        ],
+        idx,
+    )
+    # La Regla de Sahm activada fuerza el eje a contracción
+    growth = growth.where(~(sahm >= 0.50), np.minimum(growth.fillna(-1.0), -1.0))
+
+    pce = _col_or_nan(df, "core_pce_yoy_pct")
+    pce_3m = _col_or_nan(df, "core_pce_3m_ann_pct")
+    t5yie = _col_or_nan(df, "t5yie")
+    t5yie_chg = _col_or_nan(df, "t5yie_chg_3m_bp")
+
+    inflation = _weighted_axis(
+        [
+            (((pce - 2.6) / 0.4).clip(-2.0, 2.0), 0.40),
+            (((pce_3m - 2.8) / 0.6).clip(-2.0, 2.0), 0.30),
+            (((t5yie - 2.4) / 0.25).clip(-2.0, 2.0), 0.20),
+            ((t5yie_chg / 25.0).clip(-2.0, 2.0), 0.10),
+        ],
+        idx,
+    )
+    return growth, inflation
+
+
 def build_macro_quadrant(scored: pd.DataFrame, latest: pd.Series) -> dict[str, Any]:
-    """Clasifica el entorno económico en uno de 4 cuadrantes causales (Crecimiento × Inflación)."""
+    """Clasifica el entorno económico en uno de 4 cuadrantes causales (Crecimiento × Inflación).
+
+    Incluye confianza (distancia a los ejes), frontera entre cuadrantes y deriva a 3 meses.
+    """
     cfnai = _clean_float(latest.get("cfnai"), 2)
     cfnai_3m = _delta_days_ago(_col_or_nan(scored, "cfnai"), 90)
     indpro_yoy = _clean_float(latest.get("indpro_yoy_pct"), 1)
     sahm = _clean_float(latest.get("sahm"), 2)
+    permits_yoy = _clean_float(latest.get("permit_yoy_pct"), 1)
 
     pce_yoy = _clean_float(latest.get("core_pce_yoy_pct"), 2)
     pce_3m = _clean_float(latest.get("core_pce_3m_ann_pct"), 2)
     t5yie = _clean_float(latest.get("t5yie"), 2)
     t5yie_3m_bp = _clean_float(latest.get("t5yie_chg_3m_bp"), 0)
 
-    # Eje Crecimiento: expansión estable/acelerando vs desaceleración/contracción
-    if sahm is not None and sahm >= 0.50:
+    growth_s, infl_s = compute_growth_inflation_axes(scored)
+    g_valid = growth_s.dropna()
+    i_valid = infl_s.dropna()
+    g_now = float(g_valid.iloc[-1]) if not g_valid.empty else None
+    i_now = float(i_valid.iloc[-1]) if not i_valid.empty else None
+    g_prev = float(g_valid.iloc[-64]) if len(g_valid) >= 64 else None
+    i_prev = float(i_valid.iloc[-64]) if len(i_valid) >= 64 else None
+
+    # Eje Crecimiento: continuo con respaldo binario si faltan datos
+    if g_now is not None:
+        growth_up = g_now >= 0.0
+    elif sahm is not None and sahm >= 0.50:
         growth_up = False
     elif cfnai is not None:
         growth_up = (cfnai >= -0.15) or (cfnai >= -0.35 and cfnai_3m is not None and cfnai_3m >= 0.15)
@@ -84,8 +170,10 @@ def build_macro_quadrant(scored: pd.DataFrame, latest: pd.Series) -> dict[str, A
     else:
         growth_up = True
 
-    # Eje Inflación: alta/reacelerando vs controlada/desinflando
-    if pce_yoy is not None:
+    # Eje Inflación: continuo con respaldo binario si faltan datos
+    if i_now is not None:
+        inflation_up = i_now >= 0.0
+    elif pce_yoy is not None:
         sticky_high = pce_yoy >= 2.6
         reaccelerating = (pce_3m is not None and pce_3m >= 2.8 and pce_3m > pce_yoy + 0.15)
         breakeven_hot = (t5yie is not None and t5yie >= 2.55) or (t5yie_3m_bp is not None and t5yie_3m_bp >= 25)
@@ -141,6 +229,8 @@ def build_macro_quadrant(scored: pd.DataFrame, latest: pd.Series) -> dict[str, A
         g_parts.append(f"CFNAI {cfnai:+.2f}")
     if indpro_yoy is not None:
         g_parts.append(f"INDPRO {indpro_yoy:+.1f}%")
+    if permits_yoy is not None:
+        g_parts.append(f"Permisos {permits_yoy:+.1f}%")
     if sahm is not None:
         g_parts.append(f"Sahm {sahm:.2f}")
 
@@ -151,6 +241,69 @@ def build_macro_quadrant(scored: pd.DataFrame, latest: pd.Series) -> dict[str, A
         i_parts.append(f"3M anual. {pce_3m:.2f}%")
     if t5yie is not None:
         i_parts.append(f"Breakeven 5A {t5yie:.2f}%")
+
+    # --- Confianza, frontera, deriva y posición continua ---
+    confidence = None
+    frontier = {"active": False, "label": None, "text": None}
+    drift = None
+    position = None
+    if g_now is not None and i_now is not None:
+        m = min(abs(g_now), abs(i_now))
+        if m >= 0.6:
+            conf_key, conf_label = "alta", "Confianza alta"
+            conf_text = "Ambos ejes están claramente lejos de la frontera: la clasificación es robusta."
+        elif m >= 0.3:
+            conf_key, conf_label = "media", "Confianza media"
+            conf_text = "Uno de los ejes está a distancia moderada de la frontera: clasificación razonable pero revisable."
+        else:
+            conf_key, conf_label = "baja", "Confianza baja"
+            conf_text = "Uno de los ejes está casi en cero: el entorno puede cambiar de cuadrante con un solo dato."
+        confidence = {"key": conf_key, "label": conf_label, "score": round(m, 2), "text": conf_text}
+
+        weak_is_growth = abs(g_now) <= abs(i_now)
+        weak_val = abs(g_now) if weak_is_growth else abs(i_now)
+        if weak_val < 0.3:
+            other_key = (
+                _quadrant_key(not growth_up, inflation_up) if weak_is_growth else _quadrant_key(growth_up, not inflation_up)
+            )
+            axis_name = "Crecimiento" if weak_is_growth else "Inflación"
+            frontier = {
+                "active": True,
+                "label": f"{label} ↔ {_QUADRANT_LABELS[other_key]}",
+                "other_key": other_key,
+                "text": (
+                    f"El eje de {axis_name} está en {(g_now if weak_is_growth else i_now):+.2f} (casi en la frontera): "
+                    f"un par de datos flojos/fuertes moverían el entorno a {_QUADRANT_LABELS[other_key]}. "
+                    "Diversificar la apuesta entre ambos cuadrantes en lugar de ir 'all-in' a uno."
+                ),
+            }
+
+        position = {"x": round(max(-2.0, min(2.0, g_now)), 2), "y": round(max(-2.0, min(2.0, i_now)), 2)}
+
+        if g_prev is not None and i_prev is not None:
+            dg = g_now - g_prev
+            di = i_now - i_prev
+            tgt_key = _quadrant_key((g_now + dg) >= 0.0, (i_now + di) >= 0.0)
+            g_word = "mejora" if dg > 0.1 else ("empeora" if dg < -0.1 else "estable")
+            i_word = "repunta" if di > 0.1 else ("cede" if di < -0.1 else "estable")
+            if tgt_key == key:
+                d_text = (
+                    f"En 3 meses el crecimiento {g_word} ({dg:+.2f}) y la inflación {i_word} ({di:+.2f}): "
+                    f"si la tendencia continúa, {label} se consolida."
+                )
+            else:
+                d_text = (
+                    f"En 3 meses el crecimiento {g_word} ({dg:+.2f}) y la inflación {i_word} ({di:+.2f}): "
+                    f"si la tendencia continúa, el entorno deriva hacia {_QUADRANT_LABELS[tgt_key]}."
+                )
+            drift = {
+                "growth_3m_delta": round(dg, 2),
+                "inflation_3m_delta": round(di, 2),
+                "toward_key": tgt_key,
+                "toward_label": _QUADRANT_LABELS[tgt_key],
+                "consolidating": tgt_key == key,
+                "text": d_text,
+            }
 
     return {
         "key": key,
@@ -165,6 +318,12 @@ def build_macro_quadrant(scored: pd.DataFrame, latest: pd.Series) -> dict[str, A
         "laggards": laggards,
         "growth_metrics": " · ".join(g_parts) if g_parts else "N/D",
         "inflation_metrics": " · ".join(i_parts) if i_parts else "N/D",
+        "growth_axis": round(g_now, 2) if g_now is not None else None,
+        "inflation_axis": round(i_now, 2) if i_now is not None else None,
+        "confidence": confidence,
+        "frontier": frontier,
+        "drift": drift,
+        "position": position,
     }
 
 
@@ -184,8 +343,14 @@ def build_asset_allocation_biases(
     pce_yoy_now: float | None,
     cap_max: float = 25.0,
     euph_min: float = 76.0,
-) -> list[dict[str, str]]:
-    """Traduce Score 0-100 + Cuadrante Macro + Señales tácticas en sesgos concretos por activo."""
+    phase_key: str | None = None,
+    monetary_headwind: bool = False,
+) -> list[dict[str, Any]]:
+    """Traduce Score 0-100 + Cuadrante Macro + Señales tácticas en sesgos concretos por activo.
+
+    Coherente con el Radar Táctico: en Capitulación con la señal aún cayendo o con freno monetario
+    no se recomienda vaciar caja ni defensivos (se despliega por tramos).
+    """
     q_key = quadrant["key"]
     sahm_alert = sahm_now is not None and sahm_now >= 0.50
     div = (market_sub - macro_sub) if (macro_sub is not None and market_sub is not None) else 0.0
@@ -274,6 +439,56 @@ def build_asset_allocation_biases(
         cash_stance = "neutral"
         cash_why = "Conservar reserva táctica habitual para oportunidades puntuales o retrocesos hacia <25."
 
+    # --- Ajustes de coherencia con el Radar Táctico y la regla de tipos reales ---
+    tech_adj = eq_adj = def_adj = bond_adj = cash_adj = None
+    cautious_cap = score_now < cap_max and (phase_key == "falling_knife" or monetary_headwind)
+    if score_now < cap_max:
+        if cautious_cap:
+            cash_stance = "neutral"
+            cash_why = (
+                "Desplegando por tramos: la señal aún cae o hay freno monetario, así que se ejecuta solo el tramo 1 "
+                "y se conserva la caja de los tramos 2–3 hasta ver estabilización."
+            )
+            cash_adj = "Fase táctica" if phase_key == "falling_knife" else "Freno monetario"
+            if def_stance == "infraponderar":
+                def_stance = "neutral"
+                def_why = (
+                    "No vaciar todavía los defensivos: mientras la señal siga cayendo, sirven de amortiguador "
+                    "y de fuente de liquidez para los tramos siguientes."
+                )
+                def_adj = cash_adj
+        elif phase_key in ("turning_up", "stabilizing"):
+            cash_stance = "infraponderar"
+            cash_why = "Señal estabilizada o girando al alza sin freno monetario: desplegar la caja reservada en los tramos 2–3."
+        if tech_stance == "sobreponderar" and cautious_cap:
+            tech_why = tech_why.rstrip(".") + ". Solo tramo 1 hasta confirmación; espaciar los siguientes 3–4 semanas."
+            tech_adj = cash_adj
+        if eq_stance == "sobreponderar" and cautious_cap:
+            eq_why = eq_why.rstrip(".") + ". Solo tramo 1 hasta confirmación; espaciar los siguientes 3–4 semanas."
+            eq_adj = cash_adj
+
+    real_yield_high = dfii10_now is not None and dfii10_now >= 2.5
+    if real_yield_high:
+        growth_down = not bool(quadrant.get("growth_up", True))
+        if score_now < 40.0 or growth_down:
+            if bond_stance != "sobreponderar":
+                bond_adj = "Tipos reales"
+            bond_stance = "sobreponderar"
+            bond_why = (
+                f"Tipos reales del {dfii10_now:.2f}% en un entorno de estrés: preferir TIPS e IEF (duración intermedia) "
+                "como refugio con rentabilidad real; evitar TLT mientras el Core PCE siga por encima del 2,8%."
+                if infl_high
+                else f"Tipos reales del {dfii10_now:.2f}% en un entorno de estrés: bonos del Tesoro (IEF/TLT) "
+                "con rentabilidad real elevada y potencial de revalorización si la Fed recorta."
+            )
+        elif bond_stance == "infraponderar":
+            bond_stance = "neutral"
+            bond_adj = "Tipos reales"
+            bond_why = (
+                f"Inflación pegajosa, pero tipos reales del {dfii10_now:.2f}% ya compensan: neutral con sesgo a tramos "
+                "cortos y TIPS; evitar duración muy larga (TLT)."
+            )
+
     labels = {
         "sobreponderar": "Sobreponderar",
         "neutral": "Neutral",
@@ -288,6 +503,7 @@ def build_asset_allocation_biases(
             "stance": tech_stance,
             "stance_label": labels[tech_stance],
             "rationale": tech_why,
+            "adjusted_by": tech_adj,
         },
         {
             "id": "broad_equity",
@@ -296,6 +512,7 @@ def build_asset_allocation_biases(
             "stance": eq_stance,
             "stance_label": labels[eq_stance],
             "rationale": eq_why,
+            "adjusted_by": eq_adj,
         },
         {
             "id": "defensives",
@@ -304,14 +521,16 @@ def build_asset_allocation_biases(
             "stance": def_stance,
             "stance_label": labels[def_stance],
             "rationale": def_why,
+            "adjusted_by": def_adj,
         },
         {
             "id": "bonds",
             "asset": "Bonos del Tesoro / Duración",
-            "tickers": "IEF · TLT",
+            "tickers": "IEF · TLT · TIPS",
             "stance": bond_stance,
             "stance_label": labels[bond_stance],
             "rationale": bond_why,
+            "adjusted_by": bond_adj,
         },
         {
             "id": "cash",
@@ -320,6 +539,7 @@ def build_asset_allocation_biases(
             "stance": cash_stance,
             "stance_label": labels[cash_stance],
             "rationale": cash_why,
+            "adjusted_by": cash_adj,
         },
     ]
 

@@ -5,6 +5,7 @@ Genera:
   - backtest-qqq.json
   - backtest-smh.json
   - backtest-spy.json
+  - euphoria.json
 
 Uso:
     python -m app.export_static --out ../frontend/public/data
@@ -24,6 +25,7 @@ if str(_BACKEND_DIR) not in sys.path:
 
 from app.config import PROJECT_ROOT, load_weights_config
 from app.data_fetcher import DataRepository
+from app.euphoria import build_euphoria_payload
 from app.indicators import compute_all_indicators
 from app.scoring import (
     build_backtest_payload,
@@ -68,6 +70,17 @@ def export_static_payloads(
             encoding="utf-8",
         )
         written[ticker] = bt_path
+
+    try:
+        eu_payload = build_euphoria_payload(scored)
+        eu_path = output_dir / "euphoria.json"
+        eu_path.write_text(
+            json.dumps(eu_payload, ensure_ascii=False, separators=(",", ":")),
+            encoding="utf-8",
+        )
+        written["euphoria"] = eu_path
+    except Exception:  # noqa: BLE001 - el módulo de euforia nunca debe tumbar el export principal
+        logger.exception("No se pudo generar euphoria.json")
 
     logger.info(
         "Exportación estática completada (%s · score %.1f · modo FRED: %s) -> %s",

@@ -1854,6 +1854,18 @@ def build_dashboard_payload(
     as_of_iso = pd.Timestamp(last_dt).strftime("%Y-%m-%d")
     top_movers_1m = enrich_modules_with_deltas_and_freshness(scored, all_modules, as_of_iso)
     macro_quadrant = build_macro_quadrant(scored, latest)
+    tactical_radar = build_tactical_radar(
+        scored=scored,
+        latest=latest,
+        score_now=score_now,
+        regime=regime,
+        early_warning=early_warning,
+        credit_buy=credit_buy_now,
+        credit_triggers=credit_triggers,
+        cap_max=cap_max,
+        euph_min=euph_min,
+        cfg=cfg,
+    )
     asset_biases = build_asset_allocation_biases(
         score_now=score_now,
         macro_sub=macro_sub_now,
@@ -1866,18 +1878,8 @@ def build_dashboard_payload(
         pce_yoy_now=pce_yoy_now,
         cap_max=cap_max,
         euph_min=euph_min,
-    )
-    tactical_radar = build_tactical_radar(
-        scored=scored,
-        latest=latest,
-        score_now=score_now,
-        regime=regime,
-        early_warning=early_warning,
-        credit_buy=credit_buy_now,
-        credit_triggers=credit_triggers,
-        cap_max=cap_max,
-        euph_min=euph_min,
-        cfg=cfg,
+        phase_key=tactical_radar["signal_phase"]["key"],
+        monetary_headwind=bool(tactical_radar["monetary_headwind"]["active"]),
     )
     global_context = build_global_context(scored, latest)
 

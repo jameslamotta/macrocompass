@@ -15,7 +15,9 @@ import pandas as pd
 from app.config import (
     CYCLICAL_ETFS,
     DEFENSIVE_ETFS,
+    EUPHORIA_TICKERS,
     GLOBAL_BREADTH_ETFS,
+    MAG7_TICKERS,
     SECTOR_ETFS,
 )
 
@@ -445,4 +447,18 @@ def compute_all_indicators(
         },
         index=df.index,
     )
-    return pd.concat([res, global_ctx], axis=1)
+    # ------------------------------------------------------------------
+    # Universo «Venta en Euforia» (Mag7 + Semis): solo precios causales
+    # ------------------------------------------------------------------
+    euph_cols: dict[str, pd.Series] = {}
+    for t in EUPHORIA_TICKERS:
+        if t in df.columns:
+            euph_cols[f"px_{t.lower()}"] = _safe_col(df, t)
+    mag7_avail = tuple(t for t in MAG7_TICKERS if t in df.columns)
+    if mag7_avail:
+        euph_cols["px_mag7"] = compute_equal_weight_index(df, mag7_avail)
+    ipg = _safe_col(df, "IPG3344S")
+    euph_cols["semis_ip_yoy_pct"] = (ipg / ipg.shift(252).replace(0.0, np.nan) - 1.0) * 100.0
+    euphoria_df = pd.DataFrame(euph_cols, index=df.index)
+
+    return pd.concat([res, global_ctx, euphoria_df], axis=1)

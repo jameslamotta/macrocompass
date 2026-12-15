@@ -88,6 +88,19 @@ export interface MacroQuadrant {
   laggards: string[];
   growth_metrics: string;
   inflation_metrics: string;
+  growth_axis?: number | null;
+  inflation_axis?: number | null;
+  confidence?: { key: "alta" | "media" | "baja" | string; label: string; score: number; text: string } | null;
+  frontier?: { active: boolean; label: string | null; other_key?: string; text: string | null } | null;
+  drift?: {
+    growth_3m_delta: number;
+    inflation_3m_delta: number;
+    toward_key: string;
+    toward_label: string;
+    consolidating: boolean;
+    text: string;
+  } | null;
+  position?: { x: number; y: number } | null;
 }
 
 export interface AssetBias {
@@ -97,6 +110,7 @@ export interface AssetBias {
   stance: "sobreponderar" | "neutral" | "infraponderar" | string;
   stance_label: string;
   rationale: string;
+  adjusted_by?: string | null;
 }
 
 export interface TacticalSignalPhase {
@@ -542,4 +556,135 @@ export interface BacktestPayload {
   };
   episodes?: BacktestEpisode[];
   series: BacktestPoint[];
+}
+
+// ======================================================================
+// Módulo «Venta en Euforia» · Mag7 y Semiconductores
+// ======================================================================
+
+export type EuphoriaLevelKey = "hold" | "watch" | "trim1" | "trim2" | "sell";
+
+export interface EuphoriaLadderStep {
+  key: EuphoriaLevelKey;
+  label: string;
+  range: string;
+  min: number;
+  sell_pct: number;
+  cum_pct: number;
+  tone: string;
+  action: string;
+}
+
+export interface EuphoriaComponent {
+  key: "extension" | "momentum" | "parabolic" | "relative" | "context" | string;
+  label: string;
+  weight: number;
+  score: number | null;
+  reading: string;
+}
+
+export interface EuphoriaBacktestRow {
+  threshold: number;
+  level_label: string;
+  episodes: number;
+  avg_1m_pct: number | null;
+  avg_3m_pct: number | null;
+  avg_6m_pct: number | null;
+  pct_positive_6m: number | null;
+  avg_max_dd_3m_pct: number | null;
+  avg_extra_upside_6m_pct: number | null;
+  median_days_to_peak: number | null;
+}
+
+export interface EuphoriaSeriesPoint {
+  date: string;
+  price: number | null;
+  sma200: number | null;
+  euphoria: number | null;
+  level: EuphoriaLevelKey | null;
+}
+
+export interface EuphoriaAsset {
+  ticker: string;
+  name: string;
+  baskets: string[];
+  price: number | null;
+  euphoria_score: number | null;
+  euphoria_1m_delta: number | null;
+  level: EuphoriaLevelKey | null;
+  level_label: string;
+  level_tone: string;
+  missing_confirmation: boolean;
+  action: string;
+  components: EuphoriaComponent[];
+  kpis: {
+    dist_sma200_pct: number | null;
+    rsi14: number | null;
+    roc126_pct: number | null;
+    ret63_pct: number | null;
+    rs_vs_bench_pct: number | null;
+    benchmark: string;
+    chandelier_stop: number | null;
+    stop_dist_pct: number | null;
+    drawdown_52w_pct: number | null;
+  };
+  price_levels: {
+    sma200: number | null;
+    rebuy: number | null;
+    trim1: number | null;
+    trim2: number | null;
+    sell: number | null;
+    trim1_dist_pct?: number | null;
+    trim2_dist_pct?: number | null;
+    sell_dist_pct?: number | null;
+  };
+  confirmation: {
+    confirmed: boolean;
+    below_sma20: boolean;
+    rsi_divergence: boolean;
+    sma20: number | null;
+    text: string;
+  };
+  backtest: {
+    years: number;
+    baseline_avg_6m_pct: number | null;
+    baseline_pct_positive_6m: number | null;
+    by_threshold: EuphoriaBacktestRow[];
+  };
+  strategy_comparison: {
+    years: number;
+    ladder_cagr_pct: number | null;
+    ladder_max_dd_pct: number | null;
+    hold_cagr_pct: number | null;
+    hold_max_dd_pct: number | null;
+    trades: number;
+    verdict: string | null;
+  } | null;
+  series: EuphoriaSeriesPoint[];
+}
+
+export interface EuphoriaPayload {
+  as_of_date: string | null;
+  profile: string;
+  profile_label: string;
+  ladder: EuphoriaLadderStep[];
+  core_pct: number;
+  component_weights: Record<string, number>;
+  macro_context: {
+    growth_macro_score: number | null;
+    vxn: number | null;
+    qqqe_qqq_roc_3m_pct: number | null;
+    tech_alert_active: boolean;
+    gate_active: boolean;
+    context_score: number | null;
+    text: string;
+  };
+  baskets: Record<string, { label: string; tickers: string[]; avg_euphoria: number | null; max_euphoria: number | null }>;
+  summary: {
+    counts: Record<EuphoriaLevelKey, number>;
+    top: Array<{ ticker: string; euphoria_score: number | null; level_label: string }>;
+    headline: string;
+  };
+  assets: EuphoriaAsset[];
+  disclaimer: string;
 }

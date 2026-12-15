@@ -14,6 +14,8 @@ import yfinance as yf
 from app.config import (
     ALL_MARKET_TICKERS,
     EQUITY_ETFS,
+    EUPHORIA_EXTRA_TICKERS,
+    EUPHORIA_FRED_SERIES,
     FRED_SERIES,
     VOL_INDICES,
     get_env_settings,
@@ -275,7 +277,7 @@ class DataRepository:
         refreshed_fred: list[str] = []
         errors: list[str] = []
 
-        for sid in FRED_SERIES:
+        for sid in (*FRED_SERIES, *EUPHORIA_FRED_SERIES):
             if not force and self._is_fresh("fred", sid, ttl):
                 meta = self.db.get_meta("fred", sid)
                 fred_modes[sid] = meta["fetch_mode"] if meta else "cache"
@@ -290,7 +292,7 @@ class DataRepository:
                 errors.append(f"FRED:{sid}: {exc}")
 
         stale_equities = tuple(
-            t for t in EQUITY_ETFS if force or not self._is_fresh("yfinance", t, ttl)
+            t for t in (*EQUITY_ETFS, *EUPHORIA_EXTRA_TICKERS) if force or not self._is_fresh("yfinance", t, ttl)
         )
         stale_vols = tuple(
             t for t in VOL_INDICES if force or not self._is_fresh("yfinance", t, ttl)
@@ -331,10 +333,18 @@ class DataRepository:
         market_data: dict[str, pd.Series] = {}
         for t in ALL_MARKET_TICKERS:
             market_data[t] = self.db.load_series("yfinance", t)
+        for t in EUPHORIA_EXTRA_TICKERS:
+            s = self.db.load_series("yfinance", t)
+            if not s.empty:
+                market_data[t] = s
 
         fred_data: dict[str, pd.Series] = {}
         for sid in FRED_SERIES:
             fred_data[sid] = self.db.load_series("fred", sid)
+        for sid in EUPHORIA_FRED_SERIES:
+            s = self.db.load_series("fred", sid)
+            if not s.empty:
+                fred_data[sid] = s
 
         df = align_all_to_trading_calendar(
             market_series=market_data,

@@ -113,6 +113,14 @@ VOL_INDICES: tuple[str, ...] = ("^VXN", "^VIX", "^VIX3M")
 
 ALL_MARKET_TICKERS: tuple[str, ...] = (*EQUITY_ETFS, *VOL_INDICES)
 
+# Módulo «Venta en Euforia»: Mag7 y Semiconductores (fuera del scoring principal)
+MAG7_TICKERS: tuple[str, ...] = ("AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA")
+SEMIS_TICKERS: tuple[str, ...] = ("SMH", "SOXX", "NVDA", "AVGO", "TSM", "AMD", "ASML", "MU")
+EUPHORIA_TICKERS: tuple[str, ...] = tuple(dict.fromkeys((*MAG7_TICKERS, *SEMIS_TICKERS)))
+EUPHORIA_EXTRA_TICKERS: tuple[str, ...] = tuple(t for t in EUPHORIA_TICKERS if t not in EQUITY_ETFS)
+# Producción industrial de semiconductores (ciclo físico del sector)
+EUPHORIA_FRED_SERIES: tuple[str, ...] = ("IPG3344S",)
+
 
 @lru_cache(maxsize=1)
 def load_weights_config(path: Path | None = None) -> dict[str, Any]:

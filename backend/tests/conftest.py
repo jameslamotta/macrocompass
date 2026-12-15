@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from app.config import ALL_MARKET_TICKERS, FRED_SERIES, load_weights_config
+from app.config import ALL_MARKET_TICKERS, EUPHORIA_EXTRA_TICKERS, FRED_SERIES, load_weights_config
 from app.data_fetcher import align_all_to_trading_calendar
 
 
@@ -177,6 +177,22 @@ def generate_synthetic_raw_data(
         fred["BAMLH0A3HYC"] = fred["BAMLH0A3HYC"].iloc[750:]
 
     assert set(fred.keys()) == set(FRED_SERIES)
+
+    # Universo «Venta en Euforia»: rng independiente (no altera las series anteriores).
+    rng_e = np.random.default_rng(seed + 1000)
+    for k, ticker in enumerate(EUPHORIA_EXTRA_TICKERS):
+        drift = np.full(n_days, 0.0004)
+        # Fase de boom parabólico seguida de corrección para ejercitar los niveles de euforia
+        start = int(rng_e.integers(low=min(400, n_days // 3), high=max(min(400, n_days // 3) + 1, n_days - 260)))
+        drift[start : start + 140] = 0.0045
+        drift[start + 140 : start + 220] = -0.0040
+        rets = drift + 0.9 * base_ret + rng_e.normal(0.0, 0.012, size=n_days)
+        market[ticker] = pd.Series(100.0 * np.exp(np.cumsum(rets)), index=dates, name=ticker, dtype=float)
+    fred["IPG3344S"] = pd.Series(
+        100.0 * np.exp(np.cumsum(rng_e.normal(0.004, 0.012, size=len(month_dates)))),
+        index=month_dates,
+        name="IPG3344S",
+    )
     return market, fred
 
 

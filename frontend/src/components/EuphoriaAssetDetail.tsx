@@ -1,0 +1,324 @@
+"use client";
+
+import { CheckCircle2, Circle, ShieldAlert } from "lucide-react";
+import {
+  CartesianGrid,
+  ComposedChart,
+  Line,
+  LineChart,
+  ReferenceArea,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { ChartZoomToolbar, useChartZoom } from "@/components/useChartZoom";
+import { formatDateES, formatSigned } from "@/lib/api";
+import type { EuphoriaAsset } from "@/lib/types";
+
+export const LEVEL_STYLES: Record<string, { badge: string; cell: string; dot: string }> = {
+  hold: { badge: "border-[#E5E7EB] bg-[#F3F4F6] text-[#374151]", cell: "bg-[#F8FAFC]", dot: "#94A3B8" },
+  watch: { badge: "border-[#99F6E4] bg-[#F0FDFA] text-[#115E59]", cell: "bg-[#F0FDFA]", dot: "#0D9488" },
+  trim1: { badge: "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]", cell: "bg-[#FFFBEB]", dot: "#D97706" },
+  trim2: { badge: "border-[#FED7AA] bg-[#FFF7ED] text-[#9A3412]", cell: "bg-[#FFF7ED]", dot: "#EA580C" },
+  sell: { badge: "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]", cell: "bg-[#FEF2F2]", dot: "#DC2626" },
+};
+
+function fmtPrice(v: number | null | undefined): string {
+  if (v === null || v === undefined) return "N/D";
+  return v >= 1000 ? `$${v.toFixed(0)}` : `$${v.toFixed(2)}`;
+}
+
+function fmtPct(v: number | null | undefined, digits = 1): string {
+  return formatSigned(v ?? null, "%", digits);
+}
+
+interface Props {
+  asset: EuphoriaAsset;
+  corePct: number;
+}
+
+export function EuphoriaAssetDetail({ asset, corePct }: Props) {
+  const zoom = useChartZoom(asset.series, ["6M", "1A", "2A", "Todo"], "2A");
+  const style = LEVEL_STYLES[asset.level ?? "hold"] ?? LEVEL_STYLES.hold;
+  const pl = asset.price_levels;
+  const cmp = asset.strategy_comparison;
+  const bt = asset.backtest;
+
+  const levelRows: Array<{ key: string; label: string; price: number | null | undefined; dist?: number | null; note: string }> = [
+    { key: "sell", label: "Venta táctica (+20%)", price: pl.sell, dist: pl.sell_dist_pct, note: "P97 histórico de extensión" },
+    { key: "trim2", label: "Recorte 2 (+15%)", price: pl.trim2, dist: pl.trim2_dist_pct, note: "P92 histórico de extensión" },
+    { key: "trim1", label: "Recorte 1 (10%)", price: pl.trim1, dist: pl.trim1_dist_pct, note: "P85 histórico de extensión" },
+    { key: "stop", label: "Stop dinámico (chandelier)", price: asset.kpis.chandelier_stop, note: "Máx. 22 sesiones − 3 × rango medio" },
+    { key: "rebuy", label: "Zona de recompra", price: pl.rebuy, note: "SMA200 (o Euphoria < 40)" },
+  ];
+
+  return (
+    <div id="euphoria-asset-detail" className="mt-4 rounded-2xl border border-[#E6E8EC] bg-white p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-[16px] font-bold text-[#111827]">
+              {asset.ticker} · {asset.name}
+            </h3>
+            <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${style.badge}`}>
+              {asset.level_label}
+            </span>
+          </div>
+          <p className="mt-1 max-w-3xl text-[12.5px] leading-relaxed text-[#334155]">
+            <strong>Acción sugerida:</strong> {asset.action}
+          </p>
+        </div>
+        <div className="text-right tabular-nums">
+          <div className="text-[22px] font-extrabold text-[#111827]">
+            {asset.euphoria_score !== null ? asset.euphoria_score.toFixed(1) : "N/D"}
+            <span className="text-[12px] font-semibold text-[#64748B]"> / 100</span>
+          </div>
+          <div className="text-[11px] text-[#64748B]">
+            Euphoria Score · Δ 1M {formatSigned(asset.euphoria_1m_delta, "", 1)}
+          </div>
+        </div>
+      </div>
+
+      {/* KPIs */}
+      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+        {[
+          { l: "Precio", v: fmtPrice(asset.price) },
+          { l: "vs SMA200", v: fmtPct(asset.kpis.dist_sma200_pct) },
+          { l: "RSI 14", v: asset.kpis.rsi14 !== null ? asset.kpis.rsi14.toFixed(0) : "N/D" },
+          { l: "ROC 6M", v: fmtPct(asset.kpis.roc126_pct) },
+          { l: `vs ${asset.kpis.benchmark}`, v: fmtPct(asset.kpis.rs_vs_bench_pct) },
+          { l: "Stop chandelier", v: `${fmtPrice(asset.kpis.chandelier_stop)} (${fmtPct(asset.kpis.stop_dist_pct)})` },
+          { l: "Desde máx. 52s", v: fmtPct(asset.kpis.drawdown_52w_pct) },
+        ].map((k) => (
+          <div key={k.l} className="rounded-lg bg-[#F8FAFC] px-2.5 py-1.5">
+            <div className="text-[10px] font-semibold text-[#64748B] uppercase">{k.l}</div>
+            <div className="text-[12.5px] font-bold text-[#111827] tabular-nums">{k.v}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Gráficos */}
+      {asset.series.length > 2 && (
+        <div className="mt-4">
+          <ChartZoomToolbar
+            presets={zoom.presets}
+            activePreset={zoom.activePreset}
+            isZoomed={zoom.isZoomed}
+            rangeLabel={zoom.rangeLabel}
+            onSelectPreset={zoom.selectPreset}
+            onZoomIn={zoom.zoomIn}
+            onZoomOut={zoom.zoomOut}
+            onReset={zoom.resetZoom}
+          />
+          <div className="space-y-2 select-none">
+            <div className="text-[12px] text-[#6B7280]">
+              Precio de <strong className="text-[#111827]">{asset.ticker}</strong> y su media de 200 sesiones (SMA200)
+            </div>
+            <div className="h-[230px] w-full cursor-crosshair">
+              <ResponsiveContainer width="100%" height="100%">
+                <ComposedChart
+                  data={zoom.visibleData}
+                  syncId={`euph-${asset.ticker}`}
+                  margin={{ top: 8, right: 18, left: 4, bottom: 0 }}
+                  {...zoom.dragHandlers}
+                >
+                  <CartesianGrid stroke="#EFEFEF" vertical={false} />
+                  <XAxis dataKey="date" ticks={zoom.ticks} tickFormatter={zoom.tickFormatter} tick={{ fill: "#8B929E", fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <YAxis width={56} domain={["auto", "auto"]} tick={{ fill: "#8B929E", fontSize: 11 }} tickFormatter={(v) => `$${Number(v).toFixed(0)}`} axisLine={false} tickLine={false} />
+                  <Tooltip
+                    labelFormatter={(l) => formatDateES(String(l))}
+                    formatter={(value, name) => [
+                      `$${Number(value).toFixed(2)}`,
+                      name === "price" ? asset.ticker : "SMA200",
+                    ]}
+                  />
+                  <Line type="monotone" dataKey="sma200" stroke="#94A3B8" strokeWidth={1.2} strokeDasharray="4 3" dot={false} isAnimationActive={false} connectNulls />
+                  <Line type="monotone" dataKey="price" stroke="#1F2937" strokeWidth={1.6} dot={false} isAnimationActive={false} />
+                  {zoom.refAreaLeft && zoom.refAreaRight && (
+                    <ReferenceArea x1={zoom.refAreaLeft} x2={zoom.refAreaRight} fill="#2573C2" fillOpacity={0.14} />
+                  )}
+                </ComposedChart>
+              </ResponsiveContainer>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6B7280]">
+              <span>Euphoria Score (0–100) con bandas de la escalera</span>
+              <span className="flex flex-wrap gap-3 text-[11px]">
+                <span className="text-[#0D9488]">60 Vigilar</span>
+                <span className="text-[#D97706]">70 Recorte 1</span>
+                <span className="text-[#EA580C]">80 Recorte 2</span>
+                <span className="text-[#DC2626]">90 Venta táctica</span>
+              </span>
+            </div>
+            <div className="h-[160px] w-full cursor-crosshair">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart
+                  data={zoom.visibleData}
+                  syncId={`euph-${asset.ticker}`}
+                  margin={{ top: 6, right: 18, left: 4, bottom: 0 }}
+                  {...zoom.dragHandlers}
+                >
+                  <CartesianGrid stroke="#EFEFEF" vertical={false} />
+                  <ReferenceArea y1={60} y2={70} fill="#0D9488" fillOpacity={0.06} />
+                  <ReferenceArea y1={70} y2={80} fill="#D97706" fillOpacity={0.08} />
+                  <ReferenceArea y1={80} y2={90} fill="#EA580C" fillOpacity={0.09} />
+                  <ReferenceArea y1={90} y2={100} fill="#DC2626" fillOpacity={0.1} />
+                  <ReferenceLine y={70} stroke="#D97706" strokeDasharray="3 3" />
+                  <XAxis dataKey="date" ticks={zoom.ticks} tickFormatter={zoom.tickFormatter} tick={{ fill: "#8B929E", fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <YAxis width={56} domain={[0, 100]} ticks={[0, 60, 70, 80, 90, 100]} tick={{ fill: "#8B929E", fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <Tooltip
+                    labelFormatter={(l) => formatDateES(String(l))}
+                    formatter={(value) => [`${Number(value).toFixed(1)} / 100`, "Euphoria Score"]}
+                  />
+                  <Line type="monotone" dataKey="euphoria" stroke="#7C3AED" strokeWidth={1.7} dot={false} isAnimationActive={false} />
+                  {zoom.refAreaLeft && zoom.refAreaRight && (
+                    <ReferenceArea x1={zoom.refAreaLeft} x2={zoom.refAreaRight} fill="#2573C2" fillOpacity={0.14} />
+                  )}
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {/* Niveles de precio */}
+        <div className="rounded-xl border border-[#EDF0F3] p-3.5">
+          <div className="text-[11px] font-bold tracking-[0.06em] text-[#1E293B] uppercase">Niveles de precio orientativos</div>
+          <table className="mt-2 w-full text-[12px] tabular-nums">
+            <tbody className="divide-y divide-[#F1F5F9]">
+              {levelRows.map((r) => (
+                <tr key={r.key}>
+                  <td className="py-1.5 pr-2 font-semibold text-[#111827]">{r.label}</td>
+                  <td className="py-1.5 pr-2 text-right font-bold text-[#111827]">{fmtPrice(r.price ?? null)}</td>
+                  <td className="py-1.5 text-right text-[11px] text-[#64748B]">
+                    {r.dist !== undefined && r.dist !== null ? `SMA200 ${fmtPct(r.dist, 0)} · ` : ""}
+                    {r.note}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="mt-2 text-[11px] leading-snug text-[#64748B]">
+            Los precios de recorte se recalculan cada día: equivalen a la SMA200 actual más la extensión que históricamente
+            solo se supera el 15%, 8% y 3% del tiempo. El núcleo del {corePct}% no se vende por euforia.
+          </p>
+        </div>
+
+        {/* Confirmación */}
+        <div className="rounded-xl border border-[#EDF0F3] p-3.5">
+          <div className="text-[11px] font-bold tracking-[0.06em] text-[#1E293B] uppercase">Checklist de confirmación (venta táctica)</div>
+          <ul className="mt-2 space-y-1.5 text-[12px]">
+            <li className="flex items-start gap-2">
+              {(asset.euphoria_score ?? 0) >= 90 ? <CheckCircle2 className="mt-0.5 h-4 w-4 text-[#DC2626]" /> : <Circle className="mt-0.5 h-4 w-4 text-[#CBD5E1]" />}
+              <span>Euphoria Score ≥ 90 <span className="text-[#64748B]">(actual {asset.euphoria_score?.toFixed(1) ?? "N/D"})</span></span>
+            </li>
+            <li className="flex items-start gap-2">
+              {asset.confirmation.below_sma20 ? <CheckCircle2 className="mt-0.5 h-4 w-4 text-[#DC2626]" /> : <Circle className="mt-0.5 h-4 w-4 text-[#CBD5E1]" />}
+              <span>Cierre por debajo de la SMA20 <span className="text-[#64748B]">(SMA20 {fmtPrice(asset.confirmation.sma20)})</span></span>
+            </li>
+            <li className="flex items-start gap-2">
+              {asset.confirmation.rsi_divergence ? <CheckCircle2 className="mt-0.5 h-4 w-4 text-[#DC2626]" /> : <Circle className="mt-0.5 h-4 w-4 text-[#CBD5E1]" />}
+              <span>Divergencia bajista del RSI <span className="text-[#64748B]">(precio en máximos con RSI ≥ 8 pts bajo su pico)</span></span>
+            </li>
+          </ul>
+          <p className="mt-2 flex items-start gap-1.5 text-[11.5px] leading-snug text-[#475569]">
+            <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#7C3AED]" />
+            {asset.confirmation.text} Basta una de las dos señales de precio junto con un Score ≥ 90.
+          </p>
+          <div className="mt-3 border-t border-[#F1F5F9] pt-2">
+            <div className="text-[11px] font-bold text-[#1E293B] uppercase">Componentes del Score</div>
+            <div className="mt-1.5 space-y-1.5">
+              {asset.components.map((c) => (
+                <div key={c.key} className="text-[11.5px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[#111827]">
+                      {c.label} <span className="font-normal text-[#94A3B8]">({Math.round(c.weight * 100)}%)</span>
+                    </span>
+                    <span className="font-bold tabular-nums text-[#111827]">{c.score !== null ? c.score.toFixed(0) : "N/D"}</span>
+                  </div>
+                  <div className="mt-0.5 h-1.5 w-full rounded-full bg-[#F1F5F9]">
+                    <div className="h-1.5 rounded-full bg-[#7C3AED]" style={{ width: `${Math.max(0, Math.min(100, c.score ?? 0))}%` }} />
+                  </div>
+                  <div className="mt-0.5 text-[10.5px] text-[#64748B]">{c.reading}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Backtest por umbral */}
+      <div className="mt-4 rounded-xl border border-[#EDF0F3] p-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-[11px] font-bold tracking-[0.06em] text-[#1E293B] uppercase">
+            ¿Qué pasó tras cada señal? · {asset.ticker} · últimos {bt.years} años
+          </div>
+          <div className="text-[11px] text-[#64748B] tabular-nums">
+            Referencia (cualquier día): {fmtPct(bt.baseline_avg_6m_pct)} a 6M · {bt.baseline_pct_positive_6m ?? "N/D"}% positivos
+          </div>
+        </div>
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full min-w-[640px] text-[12px] tabular-nums">
+            <thead>
+              <tr className="text-left text-[10.5px] text-[#64748B] uppercase">
+                <th className="py-1 pr-2">Señal</th>
+                <th className="py-1 pr-2 text-right">Episodios</th>
+                <th className="py-1 pr-2 text-right">1M</th>
+                <th className="py-1 pr-2 text-right">3M</th>
+                <th className="py-1 pr-2 text-right">6M</th>
+                <th className="py-1 pr-2 text-right">% positivos 6M</th>
+                <th className="py-1 pr-2 text-right">Caída máx. 3M</th>
+                <th className="py-1 pr-2 text-right">Subida extra hasta techo</th>
+                <th className="py-1 text-right">Días al techo</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#F1F5F9]">
+              {bt.by_threshold.map((r) => (
+                <tr key={r.threshold}>
+                  <td className="py-1.5 pr-2 font-semibold text-[#111827]">≥ {r.threshold} · {r.level_label}</td>
+                  <td className="py-1.5 pr-2 text-right">{r.episodes}</td>
+                  <td className="py-1.5 pr-2 text-right">{fmtPct(r.avg_1m_pct)}</td>
+                  <td className="py-1.5 pr-2 text-right">{fmtPct(r.avg_3m_pct)}</td>
+                  <td className="py-1.5 pr-2 text-right font-bold">{fmtPct(r.avg_6m_pct)}</td>
+                  <td className="py-1.5 pr-2 text-right">{r.pct_positive_6m !== null ? `${r.pct_positive_6m}%` : "N/D"}</td>
+                  <td className="py-1.5 pr-2 text-right text-[#B91C1C]">{fmtPct(r.avg_max_dd_3m_pct)}</td>
+                  <td className="py-1.5 pr-2 text-right text-[#15803D]">{fmtPct(r.avg_extra_upside_6m_pct)}</td>
+                  <td className="py-1.5 text-right">{r.median_days_to_peak ?? "N/D"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-2 text-[11px] leading-snug text-[#64748B]">
+          Un episodio empieza el primer día en que el Score cruza el umbral tras 10 sesiones por debajo. «Subida extra hasta techo» mide
+          cuánto más subió el activo antes de su máximo de los 6 meses siguientes: es el coste de vender pronto y la razón de recortar
+          por tramos en lugar de vender todo de golpe.
+        </p>
+      </div>
+
+      {/* Comparativa estrategia */}
+      {cmp && (
+        <div className="mt-4 rounded-xl border border-[#EDE9FE] bg-[#FAF5FF] p-3.5">
+          <div className="text-[11px] font-bold tracking-[0.06em] text-[#5B21B6] uppercase">
+            Escalera conservadora vs. comprar y mantener · {cmp.years} años
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-2 text-[12px] sm:grid-cols-5 tabular-nums">
+            <div className="rounded-lg bg-white px-2.5 py-1.5"><div className="text-[10px] text-[#64748B] uppercase">Rentab. anual escalera</div><div className="font-bold">{fmtPct(cmp.ladder_cagr_pct)}</div></div>
+            <div className="rounded-lg bg-white px-2.5 py-1.5"><div className="text-[10px] text-[#64748B] uppercase">Rentab. anual mantener</div><div className="font-bold">{fmtPct(cmp.hold_cagr_pct)}</div></div>
+            <div className="rounded-lg bg-white px-2.5 py-1.5"><div className="text-[10px] text-[#64748B] uppercase">Caída máx. escalera</div><div className="font-bold text-[#B91C1C]">{fmtPct(cmp.ladder_max_dd_pct)}</div></div>
+            <div className="rounded-lg bg-white px-2.5 py-1.5"><div className="text-[10px] text-[#64748B] uppercase">Caída máx. mantener</div><div className="font-bold text-[#B91C1C]">{fmtPct(cmp.hold_max_dd_pct)}</div></div>
+            <div className="rounded-lg bg-white px-2.5 py-1.5"><div className="text-[10px] text-[#64748B] uppercase">Operaciones</div><div className="font-bold">{cmp.trades}</div></div>
+          </div>
+          {cmp.verdict && <p className="mt-2 text-[12px] leading-snug text-[#4C1D95]">{cmp.verdict}</p>}
+          <p className="mt-1 text-[10.5px] text-[#7C3AED]/80">
+            Simulación: vende 10/15/20% de la posición inicial del ciclo al cierre del día siguiente a cada señal y recompra con toda la
+            caja cuando el precio vuelve a la SMA200 o el Score baja de 40. Caja sin remunerar, sin comisiones ni impuestos.
+          </p>
+        </div>
+      )}
+
+    </div>
+  );
+}

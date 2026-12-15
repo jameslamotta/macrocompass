@@ -1,4 +1,4 @@
-import type { BacktestPayload, DashboardPayload } from "./types";
+import type { BacktestPayload, DashboardPayload, EuphoriaPayload } from "./types";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://localhost:8000";
@@ -31,6 +31,18 @@ export async function fetchBacktest(
   if (!res.ok) {
     const text = await res.text();
     throw new Error(`Error ${res.status} cargando backtest ${ticker}: ${text}`);
+  }
+  return res.json();
+}
+
+export async function fetchEuphoria(): Promise<EuphoriaPayload> {
+  const url = IS_STATIC_MODE
+    ? `${BASE_PATH}/data/euphoria.json?t=${Date.now()}`
+    : `${API_BASE}/api/euphoria`;
+  const res = await fetch(url, { cache: "no-store" });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Error ${res.status} cargando módulo de euforia: ${text}`);
   }
   return res.json();
 }

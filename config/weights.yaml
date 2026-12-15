@@ -68,6 +68,9 @@ publication_lags:
   INDPRO:
     unit: calendar_days
     lag: 45
+  IPG3344S:
+    unit: calendar_days
+    lag: 45
   ICSA:
     unit: calendar_days
     lag: 5

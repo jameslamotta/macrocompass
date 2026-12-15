@@ -79,9 +79,25 @@ export function StrategyMatrixPanel({
                 Estrategia · Régimen Macro (4 Cuadrantes)
               </span>
             </div>
-            <span className="rounded-md bg-[#F3F4F6] px-2 py-0.5 text-[11px] font-bold text-[#111827]">
-              {quadrant.label}
-            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {quadrant.confidence && (
+                <span
+                  title={quadrant.confidence.text}
+                  className={`rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${
+                    quadrant.confidence.key === "alta"
+                      ? "border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D]"
+                      : quadrant.confidence.key === "media"
+                        ? "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]"
+                        : "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]"
+                  }`}
+                >
+                  {quadrant.confidence.label}
+                </span>
+              )}
+              <span className="rounded-md bg-[#F3F4F6] px-2 py-0.5 text-[11px] font-bold text-[#111827]">
+                {quadrant.label}
+              </span>
+            </div>
           </div>
 
           {/* Matriz visual 2x2 */}
@@ -91,7 +107,7 @@ export function StrategyMatrixPanel({
               <span>Inflación ↑ arriba · ↓ abajo</span>
               <span>Crecimiento sólido →</span>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="relative grid grid-cols-2 gap-2">
               {QUADRANTS.map((q) => {
                 const isActive = quadrant.key === q.key;
                 return (
@@ -119,12 +135,42 @@ export function StrategyMatrixPanel({
                   </div>
                 );
               })}
+              {quadrant.position && (
+                <span
+                  aria-label={`Posición actual: crecimiento ${quadrant.position.x.toFixed(2)}, inflación ${quadrant.position.y.toFixed(2)}`}
+                  title={`Eje Crecimiento ${quadrant.position.x >= 0 ? "+" : ""}${quadrant.position.x.toFixed(2)} · Eje Inflación ${quadrant.position.y >= 0 ? "+" : ""}${quadrant.position.y.toFixed(2)} (escala −2 a +2)`}
+                  className="pointer-events-auto absolute h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-[#162C4E] shadow-[0_0_0_2px_rgba(22,44,78,0.35)]"
+                  style={{
+                    left: `${((quadrant.position.x + 2) / 4) * 100}%`,
+                    top: `${((2 - quadrant.position.y) / 4) * 100}%`,
+                  }}
+                />
+              )}
             </div>
+            {quadrant.position && (
+              <div className="mt-1 text-[10px] text-[#64748B] tabular-nums">
+                ● Posición continua: Crecimiento {quadrant.position.x >= 0 ? "+" : ""}
+                {quadrant.position.x.toFixed(2)} · Inflación {quadrant.position.y >= 0 ? "+" : ""}
+                {quadrant.position.y.toFixed(2)} (escala −2 a +2; cuanto más cerca del centro, más frágil la clasificación)
+              </div>
+            )}
           </div>
 
           <p className="mt-3 text-[12.5px] leading-relaxed text-[#334155]">
             {quadrant.summary}
           </p>
+
+          {quadrant.frontier?.active && quadrant.frontier.text && (
+            <div className="mt-2.5 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[11.5px] leading-snug text-[#92400E]">
+              <strong>En la frontera {quadrant.frontier.label}:</strong> {quadrant.frontier.text}
+            </div>
+          )}
+          {quadrant.drift && (
+            <div className="mt-2 rounded-lg bg-[#F8FAFC] px-3 py-2 text-[11.5px] leading-snug text-[#334155]">
+              <strong>Deriva 3M → {quadrant.drift.consolidating ? `${quadrant.label} (se consolida)` : quadrant.drift.toward_label}:</strong>{" "}
+              {quadrant.drift.text}
+            </div>
+          )}
 
           <div className="mt-3 space-y-1.5 border-t border-[#F1F5F9] pt-2.5 text-[11.5px]">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -188,6 +234,11 @@ export function StrategyMatrixPanel({
                       {st.icon}
                       {row.stance_label}
                     </span>
+                    {row.adjusted_by && (
+                      <span className="mt-1 block text-[10px] font-semibold text-[#7C3AED]">
+                        ↻ Ajustado por: {row.adjusted_by}
+                      </span>
+                    )}
                   </div>
                   <p className="text-[12px] leading-snug text-[#4B5563] sm:col-span-5">
                     {row.rationale}

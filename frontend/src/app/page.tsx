@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Landmark, Layers, TrendingUp } from "lucide-react";
 import { BacktestPanel } from "@/components/BacktestPanel";
+import { EuphoriaSellPanel } from "@/components/EuphoriaSellPanel";
 import { GlobalContextPanel } from "@/components/GlobalContextPanel";
 import { HeaderBar } from "@/components/HeaderBar";
 import { MacroBriefingCard } from "@/components/MacroBriefingCard";
@@ -19,11 +20,12 @@ import { PriceOfRiskModule } from "@/components/modules/PriceOfRiskModule";
 import { RealRatesModule } from "@/components/modules/RealRatesModule";
 import { TechExtensionModule } from "@/components/modules/TechExtensionModule";
 import { VolatilityModule } from "@/components/modules/VolatilityModule";
-import { fetchBacktest, fetchDashboard, triggerRefresh } from "@/lib/api";
+import { fetchBacktest, fetchDashboard, fetchEuphoria, triggerRefresh } from "@/lib/api";
 import type {
   AnyModuleData,
   BacktestPayload,
   DashboardPayload,
+  EuphoriaPayload,
 } from "@/lib/types";
 
 type ModuleFilter = "all" | "macro" | "market";
@@ -54,6 +56,7 @@ function renderModule(mod: AnyModuleData) {
 export default function MacroCompassPage() {
   const [dashboard, setDashboard] = useState<DashboardPayload | null>(null);
   const [backtest, setBacktest] = useState<BacktestPayload | null>(null);
+  const [euphoria, setEuphoria] = useState<EuphoriaPayload | null>(null);
   const [ticker, setTicker] = useState<"QQQ" | "SMH" | "SPY">("QQQ");
   const [filter, setFilter] = useState<ModuleFilter>("all");
   const [loading, setLoading] = useState(true);
@@ -70,6 +73,7 @@ export default function MacroCompassPage() {
       setError(null);
       setDashboard(dashData);
       setBacktest(btData);
+      fetchEuphoria().then(setEuphoria).catch(() => setEuphoria(null));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error cargando datos macro.");
     } finally {
@@ -96,6 +100,13 @@ export default function MacroCompassPage() {
         if (active) setLoading(false);
       }
     })();
+    fetchEuphoria()
+      .then((eu) => {
+        if (active) setEuphoria(eu);
+      })
+      .catch(() => {
+        if (active) setEuphoria(null);
+      });
     return () => {
       active = false;
     };
@@ -343,6 +354,9 @@ export default function MacroCompassPage() {
             </div>
           </div>
         )}
+
+        {/* Sección III: Venta en Euforia · Mag7 y Semiconductores */}
+        {filter === "all" && <EuphoriaSellPanel data={euphoria} />}
 
         {/* Contexto Global Diario (informativo · peso 0% en el Score) */}
         {dashboard.summary.global_context && (
