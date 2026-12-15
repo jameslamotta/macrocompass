@@ -18,6 +18,7 @@ import { formatDateES, formatSigned } from "@/lib/api";
 import type { EuphoriaAsset } from "@/lib/types";
 
 export const LEVEL_STYLES: Record<string, { badge: string; cell: string; dot: string }> = {
+  rebuy: { badge: "border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D]", cell: "bg-[#ECFDF5]", dot: "#16A34A" },
   hold: { badge: "border-[#E5E7EB] bg-[#F3F4F6] text-[#374151]", cell: "bg-[#F8FAFC]", dot: "#94A3B8" },
   watch: { badge: "border-[#99F6E4] bg-[#F0FDFA] text-[#115E59]", cell: "bg-[#F0FDFA]", dot: "#0D9488" },
   trim1: { badge: "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]", cell: "bg-[#FFFBEB]", dot: "#D97706" },
@@ -51,7 +52,8 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
     { key: "trim2", label: "Recorte 2 (+15%)", price: pl.trim2, dist: pl.trim2_dist_pct, note: "P92 histórico de extensión" },
     { key: "trim1", label: "Recorte 1 (10%)", price: pl.trim1, dist: pl.trim1_dist_pct, note: "P85 histórico de extensión" },
     { key: "stop", label: "Stop dinámico (chandelier)", price: asset.kpis.chandelier_stop, note: "Máx. 22 sesiones − 3 × rango medio" },
-    { key: "rebuy", label: "Zona de recompra", price: pl.rebuy, note: "SMA200 (o Euphoria < 40)" },
+    ...(pl.sma50 ? [{ key: "sma50", label: "Recompra táctica (SMA50)", price: pl.sma50, note: "Si Euphoria < 48 tras recorte" }] : []),
+    { key: "rebuy", label: "Zona de recompra (SMA200)", price: pl.rebuy, note: "Tendencia de fondo / recompra principal" },
   ];
 
   return (
@@ -86,7 +88,15 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
         {[
           { l: "Precio", v: fmtPrice(asset.price) },
           { l: "vs SMA200", v: fmtPct(asset.kpis.dist_sma200_pct) },
-          { l: "RSI 14", v: asset.kpis.rsi14 !== null ? asset.kpis.rsi14.toFixed(0) : "N/D" },
+          {
+            l: "RSI 14S / 14D",
+            v:
+              asset.kpis.rsi14_weekly != null
+                ? `${asset.kpis.rsi14_weekly.toFixed(0)} / ${asset.kpis.rsi14?.toFixed(0) ?? "N/D"}`
+                : asset.kpis.rsi14 !== null
+                ? asset.kpis.rsi14.toFixed(0)
+                : "N/D",
+          },
           { l: "ROC 6M", v: fmtPct(asset.kpis.roc126_pct) },
           { l: `vs ${asset.kpis.benchmark}`, v: fmtPct(asset.kpis.rs_vs_bench_pct) },
           { l: "Stop chandelier", v: `${fmtPrice(asset.kpis.chandelier_stop)} (${fmtPct(asset.kpis.stop_dist_pct)})` },
@@ -143,11 +153,12 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
               </ResponsiveContainer>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6B7280]">
-              <span>Euphoria Score (0–100) con bandas de la escalera</span>
+              <span>Euphoria Score (0–100) con bandas de recompra y escalera de venta</span>
               <span className="flex flex-wrap gap-3 text-[11px]">
-                <span className="text-[#0D9488]">60 Vigilar</span>
-                <span className="text-[#D97706]">70 Recorte 1</span>
-                <span className="text-[#EA580C]">80 Recorte 2</span>
+                <span className="text-[#15803D]">≤22 Recompra</span>
+                <span className="text-[#0D9488]">65 Vigilar</span>
+                <span className="text-[#D97706]">75 Recorte 1</span>
+                <span className="text-[#EA580C]">85 Recorte 2</span>
                 <span className="text-[#DC2626]">90 Venta táctica</span>
               </span>
             </div>
@@ -160,13 +171,14 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
                   {...zoom.dragHandlers}
                 >
                   <CartesianGrid stroke="#EFEFEF" vertical={false} />
-                  <ReferenceArea y1={60} y2={70} fill="#0D9488" fillOpacity={0.06} />
-                  <ReferenceArea y1={70} y2={80} fill="#D97706" fillOpacity={0.08} />
-                  <ReferenceArea y1={80} y2={90} fill="#EA580C" fillOpacity={0.09} />
+                  <ReferenceArea y1={0} y2={22} fill="#16A34A" fillOpacity={0.07} />
+                  <ReferenceArea y1={65} y2={75} fill="#0D9488" fillOpacity={0.06} />
+                  <ReferenceArea y1={75} y2={85} fill="#D97706" fillOpacity={0.08} />
+                  <ReferenceArea y1={85} y2={90} fill="#EA580C" fillOpacity={0.09} />
                   <ReferenceArea y1={90} y2={100} fill="#DC2626" fillOpacity={0.1} />
-                  <ReferenceLine y={70} stroke="#D97706" strokeDasharray="3 3" />
+                  <ReferenceLine y={75} stroke="#D97706" strokeDasharray="3 3" />
                   <XAxis dataKey="date" ticks={zoom.ticks} tickFormatter={zoom.tickFormatter} tick={{ fill: "#8B929E", fontSize: 11 }} axisLine={false} tickLine={false} />
-                  <YAxis width={56} domain={[0, 100]} ticks={[0, 60, 70, 80, 90, 100]} tick={{ fill: "#8B929E", fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <YAxis width={56} domain={[0, 100]} ticks={[0, 22, 65, 75, 85, 90, 100]} tick={{ fill: "#8B929E", fontSize: 11 }} axisLine={false} tickLine={false} />
                   <Tooltip
                     labelFormatter={(l) => formatDateES(String(l))}
                     formatter={(value) => [`${Number(value).toFixed(1)} / 100`, "Euphoria Score"]}
@@ -222,10 +234,14 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
               {asset.confirmation.rsi_divergence ? <CheckCircle2 className="mt-0.5 h-4 w-4 text-[#DC2626]" /> : <Circle className="mt-0.5 h-4 w-4 text-[#CBD5E1]" />}
               <span>Divergencia bajista del RSI <span className="text-[#64748B]">(precio en máximos con RSI ≥ 8 pts bajo su pico)</span></span>
             </li>
+            <li className="flex items-start gap-2">
+              {asset.confirmation.below_stop ? <CheckCircle2 className="mt-0.5 h-4 w-4 text-[#DC2626]" /> : <Circle className="mt-0.5 h-4 w-4 text-[#CBD5E1]" />}
+              <span>Ruptura del stop chandelier <span className="text-[#64748B]">(stop {fmtPrice(asset.kpis.chandelier_stop)})</span></span>
+            </li>
           </ul>
           <p className="mt-2 flex items-start gap-1.5 text-[11.5px] leading-snug text-[#475569]">
             <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#7C3AED]" />
-            {asset.confirmation.text} Basta una de las dos señales de precio junto con un Score ≥ 90.
+            {asset.confirmation.text} Basta una de las tres señales de precio junto con un Score ≥ 90.
           </p>
           <div className="mt-3 border-t border-[#F1F5F9] pt-2">
             <div className="text-[11px] font-bold text-[#1E293B] uppercase">Componentes del Score</div>
@@ -288,13 +304,26 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
                   <td className="py-1.5 text-right">{r.median_days_to_peak ?? "N/D"}</td>
                 </tr>
               ))}
+              {bt.rebuy_stats && (
+                <tr className="bg-[#ECFDF5]/60">
+                  <td className="py-1.5 pr-2 font-semibold text-[#15803D]">{bt.rebuy_stats.level_label}</td>
+                  <td className="py-1.5 pr-2 text-right">{bt.rebuy_stats.episodes}</td>
+                  <td className="py-1.5 pr-2 text-right">{fmtPct(bt.rebuy_stats.avg_1m_pct)}</td>
+                  <td className="py-1.5 pr-2 text-right">{fmtPct(bt.rebuy_stats.avg_3m_pct)}</td>
+                  <td className="py-1.5 pr-2 text-right font-bold text-[#15803D]">{fmtPct(bt.rebuy_stats.avg_6m_pct)}</td>
+                  <td className="py-1.5 pr-2 text-right">{bt.rebuy_stats.pct_positive_6m !== null ? `${bt.rebuy_stats.pct_positive_6m}%` : "N/D"}</td>
+                  <td className="py-1.5 pr-2 text-right text-[#B91C1C]">{fmtPct(bt.rebuy_stats.avg_max_dd_3m_pct)}</td>
+                  <td className="py-1.5 pr-2 text-right text-[#15803D]">{fmtPct(bt.rebuy_stats.avg_extra_upside_6m_pct)}</td>
+                  <td className="py-1.5 text-right">{bt.rebuy_stats.median_days_to_peak ?? "N/D"}</td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
         <p className="mt-2 text-[11px] leading-snug text-[#64748B]">
-          Un episodio empieza el primer día en que el Score cruza el umbral tras 10 sesiones por debajo. «Subida extra hasta techo» mide
+          Un episodio empieza el primer día en que el Score cruza el umbral tras 12 sesiones fuera. «Subida extra hasta techo» mide
           cuánto más subió el activo antes de su máximo de los 6 meses siguientes: es el coste de vender pronto y la razón de recortar
-          por tramos en lugar de vender todo de golpe.
+          por tramos. La fila verde muestra lo ocurrido históricamente cuando el activo cayó a Zona de Recompra (≤ 22).
         </p>
       </div>
 
@@ -304,21 +333,22 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
           <div className="text-[11px] font-bold tracking-[0.06em] text-[#5B21B6] uppercase">
             Escalera conservadora vs. comprar y mantener · {cmp.years} años
           </div>
-          <div className="mt-2 grid grid-cols-2 gap-2 text-[12px] sm:grid-cols-5 tabular-nums">
-            <div className="rounded-lg bg-white px-2.5 py-1.5"><div className="text-[10px] text-[#64748B] uppercase">Rentab. anual escalera</div><div className="font-bold">{fmtPct(cmp.ladder_cagr_pct)}</div></div>
-            <div className="rounded-lg bg-white px-2.5 py-1.5"><div className="text-[10px] text-[#64748B] uppercase">Rentab. anual mantener</div><div className="font-bold">{fmtPct(cmp.hold_cagr_pct)}</div></div>
-            <div className="rounded-lg bg-white px-2.5 py-1.5"><div className="text-[10px] text-[#64748B] uppercase">Caída máx. escalera</div><div className="font-bold text-[#B91C1C]">{fmtPct(cmp.ladder_max_dd_pct)}</div></div>
-            <div className="rounded-lg bg-white px-2.5 py-1.5"><div className="text-[10px] text-[#64748B] uppercase">Caída máx. mantener</div><div className="font-bold text-[#B91C1C]">{fmtPct(cmp.hold_max_dd_pct)}</div></div>
+          <div className="mt-2 grid grid-cols-2 gap-2 text-[12px] sm:grid-cols-4 lg:grid-cols-7 tabular-nums">
+            <div className="rounded-lg bg-white px-2.5 py-1.5"><div className="text-[10px] text-[#64748B] uppercase">CAGR escalera</div><div className="font-bold">{fmtPct(cmp.ladder_cagr_pct)}</div></div>
+            <div className="rounded-lg bg-white px-2.5 py-1.5"><div className="text-[10px] text-[#64748B] uppercase">CAGR mantener</div><div className="font-bold">{fmtPct(cmp.hold_cagr_pct)}</div></div>
+            <div className="rounded-lg bg-white px-2.5 py-1.5"><div className="text-[10px] text-[#64748B] uppercase">Caída máx. esc.</div><div className="font-bold text-[#B91C1C]">{fmtPct(cmp.ladder_max_dd_pct)}</div></div>
+            <div className="rounded-lg bg-white px-2.5 py-1.5"><div className="text-[10px] text-[#64748B] uppercase">Caída máx. mant.</div><div className="font-bold text-[#B91C1C]">{fmtPct(cmp.hold_max_dd_pct)}</div></div>
+            <div className="rounded-lg bg-white px-2.5 py-1.5"><div className="text-[10px] text-[#64748B] uppercase">Sharpe escalera</div><div className="font-bold text-[#5B21B6]">{cmp.ladder_sharpe != null ? cmp.ladder_sharpe.toFixed(2) : "N/D"}</div></div>
+            <div className="rounded-lg bg-white px-2.5 py-1.5"><div className="text-[10px] text-[#64748B] uppercase">Sharpe mantener</div><div className="font-bold">{cmp.hold_sharpe != null ? cmp.hold_sharpe.toFixed(2) : "N/D"}</div></div>
             <div className="rounded-lg bg-white px-2.5 py-1.5"><div className="text-[10px] text-[#64748B] uppercase">Operaciones</div><div className="font-bold">{cmp.trades}</div></div>
           </div>
           {cmp.verdict && <p className="mt-2 text-[12px] leading-snug text-[#4C1D95]">{cmp.verdict}</p>}
           <p className="mt-1 text-[10.5px] text-[#7C3AED]/80">
-            Simulación: vende 10/15/20% de la posición inicial del ciclo al cierre del día siguiente a cada señal y recompra con toda la
-            caja cuando el precio vuelve a la SMA200 o el Score baja de 40. Caja sin remunerar, sin comisiones ni impuestos.
+            Simulación: vende 10/15/20% de la posición inicial del ciclo al cierre de t+1, remunera la caja al tipo monetario EFFR y recompra cuando
+            el precio vuelve a la SMA200, digiere en la SMA50 con Euphoria &lt; 48 o el Score MacroCompass cae bajo 30. Sin comisiones ni impuestos.
           </p>
         </div>
       )}
-
     </div>
   );
 }

@@ -83,12 +83,18 @@ def test_fastapi_endpoints_with_synthetic_data(synthetic_aligned_df, monkeypatch
     assert len(summary["asset_allocation_biases"]) == 5
     assert summary["tactical_radar"]["consecutive_days_in_regime"] >= 1
     assert len(summary["tactical_radar"]["tranche_plan"]["steps"]) >= 3
+    assert len(summary["tactical_radar"]["bottom_confirmation"]["checks"]) == 4
+    assert len(summary["tactical_radar"]["key_levels"]) == 2
+    assert summary["tactical_radar"]["equity_exposure_guide"]["band"]
+    assert len(summary["daily_briefing"]["tactical_brief"]) == 3
     assert "rising" in summary["top_movers_1m"] and "falling" in summary["top_movers_1m"]
     assert all("freshness" in m and "weighted_contribution" in m for m in dash["modules"])
 
-    # Bloque 2: Contexto global diario (Dólar UUP y Cobre/Oro)
+    # Bloque 2: Contexto global diario (Dólar UUP, EUR/USD y Cobre/Oro)
     assert summary["global_context"] is not None
     assert summary["global_context"]["kpis"]["uup_price"] is not None
+    assert summary["global_context"]["kpis"]["eurusd_price"] is not None
+    assert summary["global_context"]["eurusd_signal"] is not None
     assert summary["global_context"]["kpis"]["copper_gold_ratio"] is not None
     assert len(summary["global_context"]["series"]) > 50
 

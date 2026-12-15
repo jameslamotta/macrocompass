@@ -100,13 +100,14 @@ def compute_equal_weight_index(df: pd.DataFrame, tickers: tuple[str, ...]) -> pd
 def _pct_above_sma200(
     df: pd.DataFrame,
     tickers: tuple[str, ...],
+    window: int = 200,
 ) -> tuple[pd.Series, pd.Series, pd.Series]:
-    """Calcula causalmente cuántos activos de una cesta cotizan sobre su SMA 200 (denominador dinámico)."""
+    """Calcula causalmente cuántos activos de una cesta cotizan sobre su SMA de `window` sesiones."""
     above_counts = pd.Series(0.0, index=df.index, dtype=float)
     valid_counts = pd.Series(0.0, index=df.index, dtype=float)
     for ticker in tickers:
         p = _safe_col(df, ticker)
-        sma = p.rolling(window=200, min_periods=200).mean()
+        sma = p.rolling(window=window, min_periods=window).mean()
         is_valid = p.notna() & sma.notna()
         valid_counts = valid_counts + is_valid.astype(float)
         above_counts = above_counts + (is_valid & (p > sma)).astype(float)
@@ -425,20 +426,45 @@ def compute_all_indicators(
     res["eem_spy_2y_pct"] = eem_spy_2y_pct
 
     # ------------------------------------------------------------------
-    # Contexto Global Diario (informativo): Dólar (UUP) y Cobre/Oro (CPER/GLD)
+    # Contexto Global Diario (informativo): Dólar (UUP), EUR/USD y Cobre/Oro (CPER/GLD)
+    # + métricas tácticas de suelos/niveles (SMA20/50, amplitud SMA20)
     # ------------------------------------------------------------------
     uup = _safe_col(df, "UUP")
     cper = _safe_col(df, "CPER")
     gld = _safe_col(df, "GLD")
+    eurusd = _safe_col(df, "EURUSD=X")
 
     uup_sma200 = uup.rolling(window=200, min_periods=126).mean()
+    eurusd_sma200 = eurusd.rolling(window=200, min_periods=126).mean()
     copper_gold_ratio = cper / gld.replace(0.0, np.nan)
+
+    qqq_eur = qqq / eurusd.replace(0.0, np.nan)
+    smh_eur = smh / eurusd.replace(0.0, np.nan)
+    _, sec_above20, pct_sec20 = _pct_above_sma200(df, SECTOR_ETFS, window=20)
+
     global_ctx = pd.DataFrame(
         {
             "uup_price": uup,
             "uup_dist_sma200_pct": (uup / uup_sma200.replace(0.0, np.nan) - 1.0) * 100.0,
             "uup_roc_3m_pct": (uup / uup.shift(63).replace(0.0, np.nan) - 1.0) * 100.0,
             "uup_2y_pct": rolling_percentile_0_100(uup, window=504, min_periods=126),
+            "eurusd_price": eurusd,
+            "eurusd_sma200": eurusd_sma200,
+            "eurusd_dist_sma200_pct": (eurusd / eurusd_sma200.replace(0.0, np.nan) - 1.0) * 100.0,
+            "eurusd_roc_3m_pct": (eurusd / eurusd.shift(63).replace(0.0, np.nan) - 1.0) * 100.0,
+            "eurusd_2y_pct": rolling_percentile_0_100(eurusd, window=504, min_periods=126),
+            "qqq_roc_3m_pct": (qqq / qqq.shift(63).replace(0.0, np.nan) - 1.0) * 100.0,
+            "smh_roc_3m_pct": (smh / smh.shift(63).replace(0.0, np.nan) - 1.0) * 100.0,
+            "qqq_eur_roc_3m_pct": (qqq_eur / qqq_eur.shift(63).replace(0.0, np.nan) - 1.0) * 100.0,
+            "smh_eur_roc_3m_pct": (smh_eur / smh_eur.shift(63).replace(0.0, np.nan) - 1.0) * 100.0,
+            "qqq_sma20": qqq.rolling(window=20, min_periods=20).mean(),
+            "qqq_sma50": qqq.rolling(window=50, min_periods=50).mean(),
+            "qqq_52w_high": qqq.rolling(window=252, min_periods=60).max(),
+            "smh_sma20": smh.rolling(window=20, min_periods=20).mean(),
+            "smh_sma50": smh.rolling(window=50, min_periods=50).mean(),
+            "smh_52w_high": smh.rolling(window=252, min_periods=60).max(),
+            "sectors_above_sma20_count": sec_above20,
+            "pct_sectors_above_sma20": pct_sec20,
             "gld_price": gld,
             "cper_price": cper,
             "copper_gold_ratio": copper_gold_ratio,

@@ -821,6 +821,152 @@ def build_tactical_radar(
             ],
         }
 
+    # --- Checklist objetiva de confirmación de suelo (evitar atrapar cuchillos cayendo) ---
+    hy_series = _col_or_nan(scored, "hy_oas_bp").dropna()
+    hy_5d_peak = float(hy_series.iloc[-6:].max()) if len(hy_series) >= 6 else None
+    hy_easing = bool(hy_now is not None and hy_5d_peak is not None and hy_now <= hy_5d_peak - 3.0)
+
+    vix_calming = bool(
+        vix_term_now is not None
+        and vix_term_now < 0.95
+        and (vix_term_5d is None or vix_term_5d <= 0.0)
+    )
+    pct_sec20_now = _clean_float(latest.get("pct_sectors_above_sma20"), 0)
+    sec20_cnt = int(latest["sectors_above_sma20_count"]) if pd.notna(latest.get("sectors_above_sma20_count")) else None
+    breadth_thrust = bool(pct_sec20_now is not None and pct_sec20_now >= 45.0)
+
+    qqq_px = _clean_float(latest.get("price_qqq"), 2)
+    qqq_sma20 = _clean_float(latest.get("qqq_sma20"), 2)
+    qqq_sma50 = _clean_float(latest.get("qqq_sma50"), 2)
+    qqq_sma200 = _clean_float(latest.get("qqq_sma200"), 2)
+    qqq_52w = _clean_float(latest.get("qqq_52w_high"), 2)
+
+    smh_px = _clean_float(latest.get("price_smh"), 2)
+    smh_sma50 = _clean_float(latest.get("smh_sma50"), 2)
+    smh_sma200 = _clean_float(latest.get("smh_sma200"), 2)
+    smh_52w = _clean_float(latest.get("smh_52w_high"), 2)
+
+    qqq_reclaiming = bool(
+        (qqq_px is not None and qqq_sma20 is not None and qqq_px > qqq_sma20)
+        or (rebound_from_low >= 3.0 and score_5d is not None and score_5d > 0.5)
+    )
+
+    bottom_checks = [
+        {
+            "id": "b_vix",
+            "label": "Curva VIX calmándose (contango < 0.95 y cediendo)",
+            "met": vix_calming,
+            "reading": (
+                f"VIX/VIX3M {vix_term_now:.2f} (1S: {vix_term_5d:+.2f})"
+                if (vix_term_now is not None and vix_term_5d is not None)
+                else (f"VIX/VIX3M {vix_term_now:.2f}" if vix_term_now is not None else "N/D")
+            ),
+        },
+        {
+            "id": "b_breadth",
+            "label": "Impulso de amplitud corto plazo (≥45% sectores US > SMA20)",
+            "met": breadth_thrust,
+            "reading": (
+                f"{pct_sec20_now:.0f}% ({sec20_cnt}/11 sectores)"
+                if (pct_sec20_now is not None and sec20_cnt is not None)
+                else (f"{pct_sec20_now:.0f}%" if pct_sec20_now is not None else "N/D")
+            ),
+        },
+        {
+            "id": "b_credit",
+            "label": "Crédito HY frenando tensión (bajo su máximo de 5 sesiones)",
+            "met": hy_easing,
+            "reading": (
+                f"HY {hy_now:.0f} pb vs máx. 5D {hy_5d_peak:.0f} pb"
+                if (hy_now is not None and hy_5d_peak is not None)
+                else "N/D"
+            ),
+        },
+        {
+            "id": "b_price",
+            "label": "Tracción tech / giro del score (QQQ > SMA20 o rebote ≥ +3 pts)",
+            "met": qqq_reclaiming,
+            "reading": (
+                f"QQQ ${qqq_px:.0f} vs SMA20 ${qqq_sma20:.0f} · Rebote +{rebound_from_low:.1f} pts"
+                if (qqq_px is not None and qqq_sma20 is not None)
+                else f"Rebote +{rebound_from_low:.1f} pts"
+            ),
+        },
+    ]
+    bottom_met = sum(1 for c in bottom_checks if c["met"])
+    if bottom_met >= 3:
+        b_status, b_tone = "Giro de suelo confirmado", "green"
+        b_text = f"{bottom_met}/4 señales activas: la presión vendedora remite y el mercado empieza a construir suelo. Ventana favorable para ejecutar tramos 2–3."
+    elif bottom_met == 2:
+        b_status, b_tone = "Primeras señales de estabilización", "teal"
+        b_text = "2/4 señales activas: el estrés frena pero falta confirmación de precio o amplitud. Preparar tramo 2 sin apresurarse."
+    else:
+        b_status, b_tone = "Suelo aún sin confirmar", "amber"
+        b_text = f"Solo {bottom_met}/4 señales activas: el ajuste sigue en marcha. Limitarse a preparar niveles o a un tramo 1 pequeño y esperar confirmación antes de cargar tramos 2–3."
+
+    bottom_confirmation = {
+        "relevant": bool(score_now < 40.0 or credit_buy),
+        "met_count": bottom_met,
+        "total": len(bottom_checks),
+        "status": b_status,
+        "tone": b_tone,
+        "summary": b_text,
+        "checks": bottom_checks,
+    }
+
+    # --- Niveles clave de precio tácticos (QQQ y SMH) ---
+    def _levels_for(ticker: str, px: float | None, s50: float | None, s200: float | None, hi52: float | None, trim_ext: float) -> dict[str, Any] | None:
+        if px is None:
+            return None
+        dd52 = round((px / hi52 - 1.0) * 100.0, 1) if (hi52 and hi52 > 0) else None
+        dist200 = round((px / s200 - 1.0) * 100.0, 1) if (s200 and s200 > 0) else None
+        return {
+            "ticker": ticker,
+            "price": px,
+            "sma50": s50,
+            "sma200": s200,
+            "dist_sma200_pct": dist200,
+            "drawdown_52w_pct": dd52,
+            "deep_buy_zone": round(hi52 * 0.80, 2) if hi52 else None,
+            "trim_zone": round(s200 * (1.0 + trim_ext), 2) if s200 else None,
+        }
+
+    key_levels = [
+        lv
+        for lv in (
+            _levels_for("QQQ", qqq_px, qqq_sma50, qqq_sma200, qqq_52w, 0.16),
+            _levels_for("SMH", smh_px, smh_sma50, smh_sma200, smh_52w, 0.25),
+        )
+        if lv is not None
+    ]
+
+    # --- Banda orientativa de exposición a bolsa sobre el peso estratégico del inversor ---
+    p_key = phase["key"]
+    if score_now >= euph_min or early_warning.get("active"):
+        exp_band = "60–75% de tu peso objetivo"
+        exp_note = "Recortar 15–30% de forma escalonada (ver Sección 3 para Mag7/Semis) y aparcar en caja/monetario remunerado."
+    elif score_now >= 65.0:
+        exp_band = "80–90% de tu peso objetivo"
+        exp_note = "No añadir capital nuevo; subir stops dinámicos y dejar definida la escalera de recorte."
+    elif score_now < cap_max:
+        if p_key == "falling_knife" or monetary_headwind_active:
+            exp_band = "85–95% (desplegando Tramo 1)"
+            exp_note = "Aún sin confirmación de giro o con freno monetario: desplegar solo tramo 1 y reservar 10–20% de pólvora seca para tramos 2–3."
+        else:
+            exp_band = "100–110% (zona contrarian)"
+            exp_note = "Señal estabilizada en capitulación: desplegar progresivamente la caja reservada hacia líderes tech y bolsa amplia."
+    elif score_now < 40.0:
+        exp_band = "90–100% (preparando liquidez)"
+        exp_note = "Mantener núcleo invertido sin vender por pánico; reservar caja táctica por si perfora <25."
+    else:
+        exp_band = "95–100% (cartera núcleo)"
+        exp_note = "Régimen equilibrado: mantener tu asignación estratégica sin sobreoperar."
+
+    equity_exposure_guide = {
+        "band": exp_band,
+        "note": exp_note,
+    }
+
     return {
         "consecutive_days_in_regime": consec_days,
         "score_5d_delta": score_5d,
@@ -840,6 +986,9 @@ def build_tactical_radar(
             "credit_triggers": credit_triggers,
         },
         "tranche_plan": tranche_plan,
+        "bottom_confirmation": bottom_confirmation,
+        "key_levels": key_levels,
+        "equity_exposure_guide": equity_exposure_guide,
     }
 
 
@@ -848,33 +997,110 @@ def build_tactical_radar(
 # ======================================================================
 
 def build_global_context(scored: pd.DataFrame, latest: pd.Series) -> dict[str, Any] | None:
-    """Construye el panel informativo de contexto global diario (Dólar UUP y Cobre/Oro)."""
+    """Construye el panel informativo de contexto global diario: Dólar (UUP), EUR/USD (lente inversor EUR) y Cobre/Oro."""
     uup = _clean_float(latest.get("uup_price"), 2)
     uup_3m = _clean_float(latest.get("uup_roc_3m_pct"), 1)
     uup_dist = _clean_float(latest.get("uup_dist_sma200_pct"), 1)
     uup_pct = _clean_float(latest.get("uup_2y_pct"), 0)
 
+    eurusd = _clean_float(latest.get("eurusd_price"), 4)
+    eurusd_sma200 = _clean_float(latest.get("eurusd_sma200"), 4)
+    eurusd_dist = _clean_float(latest.get("eurusd_dist_sma200_pct"), 1)
+    eurusd_3m = _clean_float(latest.get("eurusd_roc_3m_pct"), 1)
+    eurusd_pct = _clean_float(latest.get("eurusd_2y_pct"), 0)
+    qqq_3m_usd = _clean_float(latest.get("qqq_roc_3m_pct"), 1)
+    qqq_3m_eur = _clean_float(latest.get("qqq_eur_roc_3m_pct"), 1)
+    smh_3m_usd = _clean_float(latest.get("smh_roc_3m_pct"), 1)
+    smh_3m_eur = _clean_float(latest.get("smh_eur_roc_3m_pct"), 1)
+
     cg_ratio = _clean_float(latest.get("copper_gold_ratio"), 4)
     cg_3m = _clean_float(latest.get("copper_gold_roc_3m_pct"), 1)
     cg_pct = _clean_float(latest.get("copper_gold_2y_pct"), 0)
 
-    if uup is None and cg_ratio is None:
+    if uup is None and cg_ratio is None and eurusd is None:
         return None
 
-    # Diagnóstico del Dólar
-    if uup_3m is not None and uup_3m >= 3.0:
+    # Diagnóstico del Dólar (UUP) — considerar TANTO momentum 3M como percentil extremo 2A
+    if (uup_3m is not None and uup_3m >= 3.0) or (uup_pct is not None and uup_pct >= 85.0):
         usd_label = "Dólar fuerte (viento en contra)"
         usd_tone = "red"
-        usd_text = f"El dólar (UUP) sube {uup_3m:+.1f}% en 3 meses, endureciendo las condiciones financieras globales y presionando beneficios exteriores de megacaps y emergentes."
-    elif uup_3m is not None and uup_3m <= -3.0:
+        usd_text = (
+            f"El dólar (UUP) cotiza en zona exigente (percentil {uup_pct:.0f} de 2A; {uup_3m:+.1f}% en 3M), "
+            "endureciendo la liquidez global y presionando beneficios exteriores de megacaps USA."
+            if (uup_pct is not None and uup_3m is not None)
+            else "El dólar (UUP) muestra fortaleza elevada, endureciendo las condiciones financieras globales."
+        )
+    elif (uup_3m is not None and uup_3m <= -3.0) or (uup_pct is not None and uup_pct <= 15.0):
         usd_label = "Dólar débil (viento de cola)"
         usd_tone = "green"
-        usd_text = f"El dólar (UUP) cede {uup_3m:+.1f}% en 3 meses, relajando la presión financiera global y apoyando a tecnología, emergentes y materias primas."
+        usd_text = (
+            f"El dólar (UUP) cotiza débil ({uup_3m:+.1f}% en 3M; percentil {uup_pct:.0f} de 2A), "
+            "relajando la presión financiera global y apoyando a tecnología, emergentes y materias primas."
+            if (uup_pct is not None and uup_3m is not None)
+            else "El dólar (UUP) cede terreno, aportando viento de cola a activos de riesgo."
+        )
     else:
         usd_label = "Dólar estable"
         usd_tone = "slate"
-        usd_text = f"El dólar (UUP) se mueve estable ({uup_3m:+.1f}% en 3 meses)" if uup_3m is not None else "Dólar en rango estable"
+        usd_text = f"El dólar (UUP) se mueve estable ({uup_3m:+.1f}% en 3M)" if uup_3m is not None else "Dólar en rango estable"
         usd_text += ", sin generar distorsiones cambiarias relevantes sobre los activos de riesgo."
+
+    # Señal Euro / Dólar (EUR/USD) para inversor residente en zona Euro
+    eurusd_signal: dict[str, Any] | None = None
+    eurusd_text = ""
+    if eurusd is not None:
+        usd_expensive = (eurusd_pct is not None and eurusd_pct <= 20.0) or eurusd <= 1.05 or (uup_pct is not None and uup_pct >= 85.0 and eurusd_dist is not None and eurusd_dist <= -1.0)
+        usd_cheap = (eurusd_pct is not None and eurusd_pct >= 80.0) or eurusd >= 1.15
+        if usd_expensive:
+            eur_label = "USD caro · Valorar cobertura EUR"
+            eur_tone = "amber"
+            eur_stance = "cubrir_nuevos_tramos"
+            eur_action = (
+                "Priorizar clases cubiertas en EUR (EUR-Hedged) para nuevas compras tácticas en bolsa USA: "
+                "comprar USD en máximos suma riesgo de divisa si el euro rebota hacia su media. "
+                "En ventas en euforia, repatriar a EUR captura además un tipo de cambio favorable."
+            )
+            eurusd_text = (
+                f"EUR/USD en {eurusd:.4f} ({eurusd_dist:+.1f}% vs SMA200; P{eurusd_pct:.0f} de 2A): "
+                "el dólar está históricamente caro frente al euro, por lo que conviene valorar cobertura EUR en tramos nuevos."
+                if (eurusd_dist is not None and eurusd_pct is not None)
+                else f"EUR/USD en {eurusd:.4f}: dólar caro frente al euro, valorar cobertura EUR en nuevas compras."
+            )
+        elif usd_cheap:
+            eur_label = "USD barato · Comprar sin cubrir"
+            eur_tone = "green"
+            eur_stance = "sin_cubrir"
+            eur_action = (
+                "Comprar activos USA sin cubrir divisa: el euro está fuerte frente al dólar, abaratando la entrada en EUR "
+                "y dejando margen de amortiguador natural si el USD rebota en futuras correcciones."
+            )
+            eurusd_text = (
+                f"EUR/USD en {eurusd:.4f} ({eurusd_dist:+.1f}% vs SMA200; P{eurusd_pct:.0f} de 2A): "
+                "el euro cotiza fuerte frente al dólar; ventana favorable para aportar a tech USA sin coste de cobertura."
+                if (eurusd_dist is not None and eurusd_pct is not None)
+                else f"EUR/USD en {eurusd:.4f}: dólar barato frente al euro, favorable para invertir sin cubrir."
+            )
+        else:
+            eur_label = "EUR/USD equilibrado"
+            eur_tone = "slate"
+            eur_stance = "neutral"
+            eur_action = (
+                "Divisa en zona intermedia: no hace falta pagar el coste de cobertura (diferencial de tipos Fed–BCE); "
+                "decidir entradas y salidas por señal macro y valoración."
+            )
+            eurusd_text = (
+                f"EUR/USD en {eurusd:.4f} ({eurusd_dist:+.1f}% vs SMA200; P{eurusd_pct:.0f} de 2A): "
+                "tipo de cambio equilibrado sin sesgo extremo para un inversor en euros."
+                if (eurusd_dist is not None and eurusd_pct is not None)
+                else f"EUR/USD en {eurusd:.4f}: tipo de cambio en rango equilibrado."
+            )
+        eurusd_signal = {
+            "label": eur_label,
+            "tone": eur_tone,
+            "hedging_stance": eur_stance,
+            "action_note": eur_action,
+            "summary": eurusd_text,
+        }
 
     # Diagnóstico Cobre/Oro
     if cg_3m is not None and cg_3m >= 5.0:
@@ -894,15 +1120,18 @@ def build_global_context(scored: pd.DataFrame, latest: pd.Series) -> dict[str, A
             else "Ratio Cobre/Oro en rango equilibrado."
         )
 
-    # Serie 5 años normalizada a base 100 para visualizar ambos juntos con claridad
+    # Serie 5 años normalizada a base 100 para visualizar UUP, EUR/USD y Cobre/Oro juntos
     cutoff = scored.index[-1] - pd.DateOffset(years=5)
     sub = scored[scored.index >= cutoff].copy()
     uup_s = _col_or_nan(sub, "uup_price")
     cg_s = _col_or_nan(sub, "copper_gold_ratio")
+    eur_s = _col_or_nan(sub, "eurusd_price")
     if not uup_s.dropna().empty:
         sub["uup_base100"] = (uup_s / uup_s.dropna().iloc[0]) * 100.0
     if not cg_s.dropna().empty:
         sub["cg_base100"] = (cg_s / cg_s.dropna().iloc[0]) * 100.0
+    if not eur_s.dropna().empty:
+        sub["eurusd_base100"] = (eur_s / eur_s.dropna().iloc[0]) * 100.0
 
     # Stride 3 para JSON ligero
     idx_pos = list(range(0, len(sub), 3))
@@ -914,14 +1143,20 @@ def build_global_context(scored: pd.DataFrame, latest: pd.Series) -> dict[str, A
     for dt, row in sampled.iterrows():
         u_v = _clean_float(row.get("uup_base100"), 1)
         c_v = _clean_float(row.get("cg_base100"), 1)
-        if u_v is not None or c_v is not None:
+        e_v = _clean_float(row.get("eurusd_base100"), 1)
+        e_spot = _clean_float(row.get("eurusd_price"), 4)
+        if u_v is not None or c_v is not None or e_v is not None:
             series.append(
                 {
                     "date": pd.Timestamp(dt).strftime("%Y-%m-%d"),
                     "uup_base100": u_v,
                     "copper_gold_base100": c_v,
+                    "eurusd_base100": e_v,
+                    "eurusd": e_spot,
                 }
             )
+
+    narrative_parts = [p for p in (eurusd_text, usd_text, cg_text) if p]
 
     return {
         "kpis": {
@@ -929,13 +1164,23 @@ def build_global_context(scored: pd.DataFrame, latest: pd.Series) -> dict[str, A
             "uup_roc_3m_pct": uup_3m,
             "uup_dist_sma200_pct": uup_dist,
             "uup_2y_pct": uup_pct,
+            "eurusd_price": eurusd,
+            "eurusd_sma200": eurusd_sma200,
+            "eurusd_dist_sma200_pct": eurusd_dist,
+            "eurusd_roc_3m_pct": eurusd_3m,
+            "eurusd_2y_pct": eurusd_pct,
+            "qqq_roc_3m_pct": qqq_3m_usd,
+            "qqq_eur_roc_3m_pct": qqq_3m_eur,
+            "smh_roc_3m_pct": smh_3m_usd,
+            "smh_eur_roc_3m_pct": smh_3m_eur,
             "copper_gold_ratio": cg_ratio,
             "copper_gold_roc_3m_pct": cg_3m,
             "copper_gold_2y_pct": cg_pct,
         },
         "dollar_signal": {"label": usd_label, "tone": usd_tone},
+        "eurusd_signal": eurusd_signal,
         "copper_gold_signal": {"label": cg_label, "tone": cg_tone},
-        "narrative": f"{usd_text} {cg_text}".strip(),
+        "narrative": " ".join(narrative_parts).strip(),
         "series": series,
     }
 

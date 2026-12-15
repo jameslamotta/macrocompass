@@ -121,6 +121,9 @@ EUPHORIA_EXTRA_TICKERS: tuple[str, ...] = tuple(t for t in EUPHORIA_TICKERS if t
 # Producción industrial de semiconductores (ciclo físico del sector)
 EUPHORIA_FRED_SERIES: tuple[str, ...] = ("IPG3344S",)
 
+# Divisas para la lente de inversor en EUR (fuera del scoring principal)
+FX_TICKERS: tuple[str, ...] = ("EURUSD=X",)
+
 
 @lru_cache(maxsize=1)
 def load_weights_config(path: Path | None = None) -> dict[str, Any]:

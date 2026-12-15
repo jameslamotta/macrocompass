@@ -201,13 +201,22 @@ export function ModuleScoreStrip({
             aporte ponderado, variación 1M y clic para ir al detalle
           </span>
         </div>
-        <a
-          href="#backtest-section"
-          className="inline-flex items-center gap-1 rounded-full border border-[#DBEAFE] bg-[#F8FAFF] px-3 py-1 text-[11.5px] font-semibold text-[#1D4ED8] transition hover:border-[#93C5FD]"
-        >
-          Backtest Histórico 10A (QQQ · SMH · SPY)
-          <ArrowRight className="h-3.5 w-3.5" />
-        </a>
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href="#backtest-section"
+            className="inline-flex items-center gap-1 rounded-full border border-[#DBEAFE] bg-[#F8FAFF] px-3 py-1 text-[11.5px] font-semibold text-[#1D4ED8] transition hover:border-[#93C5FD]"
+          >
+            Backtest Histórico 10A (QQQ · SMH · SPY)
+            <ArrowRight className="h-3.5 w-3.5" />
+          </a>
+          <a
+            href="#section-3-euphoria"
+            className="inline-flex items-center gap-1 rounded-full border border-[#DDD6FE] bg-[#FAF5FF] px-3 py-1 text-[11.5px] font-semibold text-[#6D28D9] transition hover:border-[#C4B5FD]"
+          >
+            Sección 3 · Mag7 y Semis
+            <ArrowRight className="h-3.5 w-3.5" />
+          </a>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

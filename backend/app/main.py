@@ -151,14 +151,28 @@ def preview_alert() -> dict[str, Any]:
     try:
         scored, metadata = _cache.get_scored(force_refresh=False)
         payload = build_dashboard_payload(scored, metadata=metadata)
+        try:
+            euphoria_payload = build_euphoria_payload(scored)
+        except Exception:
+            euphoria_payload = None
         repo = DataRepository()
         last_alert = repo.db.get_last_alert()
-        should_send, reasons = evaluate_alert_trigger(payload, last_alert=last_alert, force=False)
+        should_send, reasons = evaluate_alert_trigger(
+            payload,
+            last_alert=last_alert,
+            force=False,
+            euphoria_payload=euphoria_payload,
+        )
         return {
             "should_send": should_send,
             "reasons": reasons,
             "last_alert": last_alert,
-            "preview_message": format_alert_message(payload, reasons=reasons, last_alert=last_alert),
+            "preview_message": format_alert_message(
+                payload,
+                reasons=reasons,
+                last_alert=last_alert,
+                euphoria_payload=euphoria_payload,
+            ),
         }
     except Exception as exc:
         logger.exception("Error generando vista previa de alerta")

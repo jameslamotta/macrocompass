@@ -63,9 +63,15 @@ export interface BriefingContextPill {
   value: string;
 }
 
+export interface TacticalBriefCard {
+  label: string;
+  text: string;
+}
+
 export interface DailyBriefing {
   headline: string;
   paragraphs: string[];
+  tactical_brief?: TacticalBriefCard[];
   context_pills?: BriefingContextPill[];
 }
 
@@ -151,6 +157,34 @@ export interface TranchePlan {
   steps: TrancheStep[];
 }
 
+export interface BottomCheckItem {
+  id: string;
+  label: string;
+  met: boolean;
+  reading: string;
+}
+
+export interface BottomConfirmation {
+  relevant: boolean;
+  met_count: number;
+  total: number;
+  status: string;
+  tone: string;
+  summary: string;
+  checks: BottomCheckItem[];
+}
+
+export interface TacticalKeyLevel {
+  ticker: string;
+  price: number;
+  sma50: number | null;
+  sma200: number | null;
+  dist_sma200_pct: number | null;
+  drawdown_52w_pct: number | null;
+  deep_buy_zone: number | null;
+  trim_zone: number | null;
+}
+
 export interface TacticalRadar {
   consecutive_days_in_regime: number;
   score_5d_delta: number | null;
@@ -161,6 +195,9 @@ export interface TacticalRadar {
   monetary_headwind: MonetaryHeadwind;
   proximity: TacticalProximity;
   tranche_plan: TranchePlan;
+  bottom_confirmation?: BottomConfirmation;
+  key_levels?: TacticalKeyLevel[];
+  equity_exposure_guide?: { band: string; note: string };
 }
 
 export interface ModuleMover {
@@ -181,6 +218,16 @@ export interface GlobalContextPoint {
   date: string;
   uup_base100: number | null;
   copper_gold_base100: number | null;
+  eurusd_base100?: number | null;
+  eurusd?: number | null;
+}
+
+export interface EurUsdSignal {
+  label: string;
+  tone: string;
+  hedging_stance: "cubrir_nuevos_tramos" | "sin_cubrir" | "neutral" | string;
+  action_note: string;
+  summary: string;
 }
 
 export interface GlobalContext {
@@ -189,11 +236,21 @@ export interface GlobalContext {
     uup_roc_3m_pct: number | null;
     uup_dist_sma200_pct: number | null;
     uup_2y_pct: number | null;
+    eurusd_price?: number | null;
+    eurusd_sma200?: number | null;
+    eurusd_dist_sma200_pct?: number | null;
+    eurusd_roc_3m_pct?: number | null;
+    eurusd_2y_pct?: number | null;
+    qqq_roc_3m_pct?: number | null;
+    qqq_eur_roc_3m_pct?: number | null;
+    smh_roc_3m_pct?: number | null;
+    smh_eur_roc_3m_pct?: number | null;
     copper_gold_ratio: number | null;
     copper_gold_roc_3m_pct: number | null;
     copper_gold_2y_pct: number | null;
   };
   dollar_signal: { label: string; tone: string };
+  eurusd_signal?: EurUsdSignal | null;
   copper_gold_signal: { label: string; tone: string };
   narrative: string;
   series: GlobalContextPoint[];
@@ -562,7 +619,7 @@ export interface BacktestPayload {
 // Módulo «Venta en Euforia» · Mag7 y Semiconductores
 // ======================================================================
 
-export type EuphoriaLevelKey = "hold" | "watch" | "trim1" | "trim2" | "sell";
+export type EuphoriaLevelKey = "rebuy" | "hold" | "watch" | "trim1" | "trim2" | "sell";
 
 export interface EuphoriaLadderStep {
   key: EuphoriaLevelKey;
@@ -586,6 +643,7 @@ export interface EuphoriaComponent {
 export interface EuphoriaBacktestRow {
   threshold: number;
   level_label: string;
+  kind?: "sell" | "rebuy" | string;
   episodes: number;
   avg_1m_pct: number | null;
   avg_3m_pct: number | null;
@@ -620,6 +678,7 @@ export interface EuphoriaAsset {
   kpis: {
     dist_sma200_pct: number | null;
     rsi14: number | null;
+    rsi14_weekly?: number | null;
     roc126_pct: number | null;
     ret63_pct: number | null;
     rs_vs_bench_pct: number | null;
@@ -630,6 +689,7 @@ export interface EuphoriaAsset {
   };
   price_levels: {
     sma200: number | null;
+    sma50?: number | null;
     rebuy: number | null;
     trim1: number | null;
     trim2: number | null;
@@ -642,6 +702,7 @@ export interface EuphoriaAsset {
     confirmed: boolean;
     below_sma20: boolean;
     rsi_divergence: boolean;
+    below_stop?: boolean;
     sma20: number | null;
     text: string;
   };
@@ -650,13 +711,16 @@ export interface EuphoriaAsset {
     baseline_avg_6m_pct: number | null;
     baseline_pct_positive_6m: number | null;
     by_threshold: EuphoriaBacktestRow[];
+    rebuy_stats?: EuphoriaBacktestRow | null;
   };
   strategy_comparison: {
     years: number;
     ladder_cagr_pct: number | null;
     ladder_max_dd_pct: number | null;
+    ladder_sharpe?: number | null;
     hold_cagr_pct: number | null;
     hold_max_dd_pct: number | null;
+    hold_sharpe?: number | null;
     trades: number;
     verdict: string | null;
   } | null;
@@ -681,8 +745,11 @@ export interface EuphoriaPayload {
   };
   baskets: Record<string, { label: string; tickers: string[]; avg_euphoria: number | null; max_euphoria: number | null }>;
   summary: {
-    counts: Record<EuphoriaLevelKey, number>;
+    counts: Record<string, number>;
+    trim_count?: number;
+    rebuy_count?: number;
     top: Array<{ ticker: string; euphoria_score: number | null; level_label: string }>;
+    most_oversold?: Array<{ ticker: string; euphoria_score: number | null; dist_sma200_pct: number | null }>;
     headline: string;
   };
   assets: EuphoriaAsset[];

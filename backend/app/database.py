@@ -47,7 +47,8 @@ CREATE TABLE IF NOT EXISTS alert_log (
     tech_conditions_met INTEGER NOT NULL,
     channels TEXT NOT NULL,
     message TEXT NOT NULL,
-    dry_run INTEGER NOT NULL DEFAULT 0
+    dry_run INTEGER NOT NULL DEFAULT 0,
+    euphoria_signature TEXT NOT NULL DEFAULT ''
 );
 """
 
@@ -77,6 +78,9 @@ class MacroDatabase:
     def _init_schema(self) -> None:
         with self.connect() as conn:
             conn.executescript(SCHEMA_SQL)
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(alert_log)").fetchall()}
+            if "euphoria_signature" not in cols:
+                conn.execute("ALTER TABLE alert_log ADD COLUMN euphoria_signature TEXT NOT NULL DEFAULT ''")
 
     def upsert_series(
         self,
@@ -189,6 +193,7 @@ class MacroDatabase:
         channels: list[str],
         message: str,
         dry_run: bool = False,
+        euphoria_signature: str = "",
     ) -> int:
         now_iso = datetime.now(timezone.utc).isoformat()
         with self.connect() as conn:
@@ -196,9 +201,9 @@ class MacroDatabase:
                 """
                 INSERT INTO alert_log (
                     sent_at_utc, as_of_date, score, regime_key, regime_label,
-                    tech_early_warning, tech_conditions_met, channels, message, dry_run
+                    tech_early_warning, tech_conditions_met, channels, message, dry_run, euphoria_signature
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     now_iso,
@@ -211,6 +216,7 @@ class MacroDatabase:
                     ",".join(channels),
                     message,
                     1 if dry_run else 0,
+                    str(euphoria_signature or ""),
                 ),
             )
             return int(cur.lastrowid)

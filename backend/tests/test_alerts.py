@@ -93,9 +93,9 @@ def test_format_alert_message_and_sqlite_state(tmp_path):
     msg = format_alert_message(payload, reasons=["Cambio de régimen"])
     assert "MacroCompass" in msg
     assert "83.6 / 100" in msg
-    assert "8.4/10 BofA" in msg
-    assert "Macro Puro (70%)" in msg
-    assert "Mercado & BofA (30%)" in msg
+    assert "Macro (70%)" in msg
+    assert "Mercado & Posicionamiento (30%)" in msg
+    assert "bofa" not in msg.lower()
     assert "ALERTA TEMPRANA TECH ACTIVA" in msg
     assert "ACCIÓN TÁCTICA" in msg
     assert "TENDENCIA Y PROXIMIDAD" in msg
@@ -110,11 +110,59 @@ def test_format_alert_message_and_sqlite_state(tmp_path):
         channels=["local_log_only"],
         message=msg,
         dry_run=False,
+        euphoria_signature="NVDA:trim1",
     )
     last = db.get_last_alert()
     assert last is not None
     assert last["regime_key"] == "euforia_extrema"
     assert last["tech_early_warning"] == 1
+    assert last["euphoria_signature"] == "NVDA:trim1"
+
+
+def test_mag7_semis_euphoria_alert_triggers_escalates_and_deduplicates():
+    p_neutral = _sample_payload(68.0, "calentamiento", "Calentamiento", ew_active=False)
+    p_neutral["summary"]["global_context"] = {
+        "kpis": {"eurusd_price": 1.045, "eurusd_dist_sma200_pct": -3.2},
+        "eurusd_signal": {"label": "USD caro · Valorar cobertura EUR", "hedging_stance": "cubrir_nuevos_tramos"},
+    }
+    prev = {
+        "as_of_date": "2026-12-10",
+        "score": 68.0,
+        "regime_key": "calentamiento",
+        "regime_label": "Calentamiento",
+        "tech_early_warning": 0,
+        "euphoria_signature": "",
+    }
+    euph_trim1 = {
+        "assets": [
+            {"ticker": "NVDA", "euphoria_score": 78.5, "level": "trim1", "level_label": "Recorte 1", "kpis": {"dist_sma200_pct": 35.0}},
+            {"ticker": "AAPL", "euphoria_score": 45.0, "level": "hold", "level_label": "Mantener", "kpis": {"dist_sma200_pct": 6.0}},
+        ]
+    }
+    # 1) NVDA entra en Recorte 1 -> dispara alerta
+    should, reasons = evaluate_alert_trigger(p_neutral, last_alert=prev, euphoria_payload=euph_trim1)
+    assert should is True
+    assert any("Mag7/Semis" in r and "NVDA" in r for r in reasons)
+
+    msg = format_alert_message(p_neutral, reasons, last_alert=prev, euphoria_payload=euph_trim1)
+    assert "MAG7 & SEMIS" in msg
+    assert "NVDA" in msg
+    assert "EUR/USD" in msg
+
+    # 2) Al día siguiente sigue exactamente igual -> silencio (sin spam)
+    prev_sent = dict(prev, euphoria_signature="NVDA:trim1")
+    should_dup, _ = evaluate_alert_trigger(p_neutral, last_alert=prev_sent, euphoria_payload=euph_trim1)
+    assert should_dup is False
+
+    # 3) NVDA escala a Recorte 2 -> vuelve a disparar
+    euph_trim2 = {
+        "assets": [
+            {"ticker": "NVDA", "euphoria_score": 86.2, "level": "trim2", "level_label": "Recorte 2", "kpis": {"dist_sma200_pct": 48.0}},
+        ]
+    }
+    should_esc, reasons_esc = evaluate_alert_trigger(p_neutral, last_alert=prev_sent, euphoria_payload=euph_trim2)
+    assert should_esc is True
+    assert any("NVDA" in r and "Recorte 2" in r for r in reasons_esc)
 
 
 def test_proximity_pre_warnings_and_telegram_html_escaping():

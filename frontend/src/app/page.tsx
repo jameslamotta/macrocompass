@@ -197,179 +197,253 @@ export default function MacroCompassPage() {
         euphMin={euphMin}
       />
 
-      <main className="mx-auto max-w-[1260px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <main className="mx-auto max-w-[1260px] space-y-8 px-4 py-6 sm:px-6 lg:px-8">
         {error && (
           <div className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-2.5 text-xs font-medium text-[#92400E]">
             Aviso: {error}
           </div>
         )}
 
-        {dashboard.summary.daily_briefing && (
-          <MacroBriefingCard
-            asOfDate={dashboard.as_of_date}
-            briefing={dashboard.summary.daily_briefing}
-          />
-        )}
-
-        <PlaybookBanner summary={dashboard.summary} />
-
-        {dashboard.summary.tactical_radar && (
-          <TacticalRadarPanel
-            score={dashboard.summary.growth_macro_score}
-            capMax={capMax}
-            euphMin={euphMin}
-            radar={dashboard.summary.tactical_radar}
-          />
-        )}
-
-        {(dashboard.summary.macro_quadrant ||
-          (dashboard.summary.asset_allocation_biases &&
-            dashboard.summary.asset_allocation_biases.length > 0)) && (
-          <StrategyMatrixPanel
-            quadrant={dashboard.summary.macro_quadrant}
-            biases={dashboard.summary.asset_allocation_biases}
-          />
-        )}
-
-        <ModuleScoreStrip
-          modules={dashboard.modules}
-          macroSubscore={dashboard.summary.macro_subscore}
-          marketSubscore={dashboard.summary.market_subscore}
-          macroWeightPct={macroWeightPct}
-          marketWeightPct={marketWeightPct}
-          topMovers1m={dashboard.summary.top_movers_1m}
-        />
-
-        {/* Barra de filtro interactivo por categoría (Macro vs Mercado) */}
-        <div
-          id="module-filter-bar"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#EAECF0] bg-[#FAFBFD] px-4 py-2.5"
+        {/* ================================================================
+            SECCIÓN 1 · VISIÓN GENERAL, ESTRATEGIA, TÁCTICA Y RESUMEN
+           ================================================================ */}
+        <section
+          id="section-1-overview"
+          aria-label="Sección 1 · Visión General, Estrategia y Táctica"
+          className="scroll-mt-24 space-y-5"
         >
-          <span className="text-xs font-semibold text-[#4B5563]">
-            Filtrar secciones por bloque:
-          </span>
-          <div
-            className="inline-flex flex-wrap items-center gap-1.5"
-            role="group"
-            aria-label="Filtro de bloques de indicadores"
-          >
-            <button
-              id="filter-all"
-              type="button"
-              onClick={() => setFilter("all")}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                filter === "all"
-                  ? "bg-[#111827] text-white shadow-xs"
-                  : "bg-white text-[#4B5563] ring-1 ring-[#E5E7EB] hover:bg-[#F3F4F6]"
-              }`}
-            >
-              <Layers className="h-3.5 w-3.5" />
-              Todos ({dashboard.modules.length})
-            </button>
-            <button
-              id="filter-macro"
-              type="button"
-              onClick={() => setFilter("macro")}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                filter === "macro"
-                  ? "bg-[#162C4E] text-white shadow-xs"
-                  : "bg-white text-[#1E40AF] ring-1 ring-[#BFDBFE] hover:bg-[#EFF6FF]"
-              }`}
-            >
-              <Landmark className="h-3.5 w-3.5" />
-              Solo Macro ({macroModules.length} · {macroWeightPct}%)
-            </button>
-            <button
-              id="filter-market"
-              type="button"
-              onClick={() => setFilter("market")}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                filter === "market"
-                  ? "bg-[#334155] text-white shadow-xs"
-                  : "bg-white text-[#374151] ring-1 ring-[#D1D5DB] hover:bg-[#F3F4F6]"
-              }`}
-            >
-              <TrendingUp className="h-3.5 w-3.5" />
-              Solo Mercado &amp; Posicionamiento ({marketModules.length} · {marketWeightPct}%)
-            </button>
-          </div>
-        </div>
-
-        {/* Sección I: Bloque Macro (70%) */}
-        {(filter === "all" || filter === "macro") && (
-          <div id="section-macro" className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF]/65 px-4 py-3">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#162C4E] text-white">
-                  <Landmark className="h-4 w-4" />
-                </span>
-                <div>
-                  <h2 className="text-[14px] font-bold tracking-tight text-[#162C4E]">
-                    Sección I · Indicadores Macroeconómicos ({macroWeightPct}%)
-                  </h2>
-                  <p className="text-[12px] text-[#3B5984]">
-                    Política monetaria, liquidez de la Fed, crecimiento real, empleo, inflación y salud del crédito corporativo
-                  </p>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#BFDBFE] bg-gradient-to-r from-[#EFF6FF] to-[#F8FAFC] px-4 py-3.5">
+            <div className="flex items-center gap-3">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#162C4E] text-xs font-extrabold text-white shadow-2xs">
+                1
+              </span>
+              <div>
+                <div className="text-[10.5px] font-bold tracking-[0.08em] text-[#1D4ED8] uppercase">
+                  Sección 1 · Lectura Ejecutiva
                 </div>
+                <h2 className="text-[16px] font-bold tracking-tight text-[#162C4E]">
+                  Visión General, Táctica, Estrategia, Mapa de Posicionamiento y Resumen
+                </h2>
+                <p className="text-[12px] text-[#3B5984]">
+                  Diagnóstico del ciclo, confirmación de suelos/techos, sesgos por clase de activo, divisa EUR/USD y tablero por módulo
+                </p>
               </div>
+            </div>
+            <span className="rounded-lg bg-white px-3 py-1 text-xs font-extrabold text-[#162C4E] ring-1 ring-[#BFDBFE] tabular-nums">
+              Score {dashboard.summary.growth_macro_score?.toFixed(1) ?? "N/D"} / 100 · {dashboard.summary.regime.label}
+            </span>
+          </div>
+
+          {dashboard.summary.daily_briefing && (
+            <MacroBriefingCard
+              asOfDate={dashboard.as_of_date}
+              briefing={dashboard.summary.daily_briefing}
+            />
+          )}
+
+          <PlaybookBanner summary={dashboard.summary} />
+
+          {dashboard.summary.tactical_radar && (
+            <TacticalRadarPanel
+              score={dashboard.summary.growth_macro_score}
+              capMax={capMax}
+              euphMin={euphMin}
+              radar={dashboard.summary.tactical_radar}
+            />
+          )}
+
+          {(dashboard.summary.macro_quadrant ||
+            (dashboard.summary.asset_allocation_biases &&
+              dashboard.summary.asset_allocation_biases.length > 0)) && (
+            <StrategyMatrixPanel
+              quadrant={dashboard.summary.macro_quadrant}
+              biases={dashboard.summary.asset_allocation_biases}
+              globalContext={dashboard.summary.global_context}
+            />
+          )}
+
+          <ModuleScoreStrip
+            modules={dashboard.modules}
+            macroSubscore={dashboard.summary.macro_subscore}
+            marketSubscore={dashboard.summary.market_subscore}
+            macroWeightPct={macroWeightPct}
+            marketWeightPct={marketWeightPct}
+            topMovers1m={dashboard.summary.top_movers_1m}
+          />
+        </section>
+
+        {/* ================================================================
+            SECCIÓN 2 · INDICADORES MACRO, MERCADO Y BACKTEST HISTÓRICO
+           ================================================================ */}
+        <section
+          id="section-2-indicators"
+          aria-label="Sección 2 · Indicadores Macro, Mercado & Posicionamiento y Backtest Histórico"
+          className="scroll-mt-24 space-y-5 border-t-2 border-[#E2E8F0] pt-6"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#CBD5E1] bg-gradient-to-r from-[#F8FAFC] to-[#F1F5F9] px-4 py-3.5">
+            <div className="flex items-center gap-3">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#1E293B] text-xs font-extrabold text-white shadow-2xs">
+                2
+              </span>
+              <div>
+                <div className="text-[10.5px] font-bold tracking-[0.08em] text-[#475569] uppercase">
+                  Sección 2 · Motor de Señales y Evidencia Histórica
+                </div>
+                <h2 className="text-[16px] font-bold tracking-tight text-[#0F172A]">
+                  Indicadores Macro ({macroWeightPct}%), Mercado &amp; Posicionamiento ({marketWeightPct}%), EUR/USD y Backtest 10A
+                </h2>
+                <p className="text-[12px] text-[#475569]">
+                  Desglose de los 9 módulos puntuados (M1–M9), contexto cambiario EUR/USD y validación histórica de alertas sobre QQQ, SMH y SPY
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs font-bold tabular-nums">
               {dashboard.summary.macro_subscore !== null && dashboard.summary.macro_subscore !== undefined && (
-                <span className="rounded-lg bg-white px-3 py-1 text-xs font-extrabold text-[#162C4E] ring-1 ring-[#BFDBFE] tabular-nums">
-                  Score Macro: {dashboard.summary.macro_subscore.toFixed(1)} / 100
+                <span className="rounded-lg bg-white px-2.5 py-1 text-[#162C4E] ring-1 ring-[#BFDBFE]">
+                  Macro: {dashboard.summary.macro_subscore.toFixed(1)}
                 </span>
               )}
-            </div>
-
-            <div className="space-y-4">
-              {macroModules.map((mod) => renderModule(mod))}
-            </div>
-          </div>
-        )}
-
-        {/* Sección II: Bloque Mercado & Posicionamiento (30%) */}
-        {(filter === "all" || filter === "market") && (
-          <div id="section-mercado" className="space-y-4 pt-2">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#D1D5DB] bg-[#F3F4F6]/80 px-4 py-3">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#334155] text-white">
-                  <TrendingUp className="h-4 w-4" />
-                </span>
-                <div>
-                  <h2 className="text-[14px] font-bold tracking-tight text-[#1E293B]">
-                    Sección II · Mercado &amp; Posicionamiento ({marketWeightPct}%)
-                  </h2>
-                  <p className="text-[12px] text-[#475569]">
-                    Sobreextensión en tecnología y semiconductores, amplitud bursátil, volatilidad y rotación entre activos
-                  </p>
-                </div>
-              </div>
               {dashboard.summary.market_subscore !== null && dashboard.summary.market_subscore !== undefined && (
-                <span className="rounded-lg bg-white px-3 py-1 text-xs font-extrabold text-[#1E293B] ring-1 ring-[#CBD5E1] tabular-nums">
-                  Score Mercado &amp; Posicionamiento: {dashboard.summary.market_subscore.toFixed(1)} / 100
+                <span className="rounded-lg bg-white px-2.5 py-1 text-[#334155] ring-1 ring-[#CBD5E1]">
+                  Mercado: {dashboard.summary.market_subscore.toFixed(1)}
                 </span>
               )}
             </div>
+          </div>
 
-            <div className="space-y-4">
-              {marketModules.map((mod) => renderModule(mod))}
+          {/* Barra de filtro interactivo por bloque (Macro vs Mercado) */}
+          <div
+            id="module-filter-bar"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#EAECF0] bg-[#FAFBFD] px-4 py-2.5"
+          >
+            <span className="text-xs font-semibold text-[#4B5563]">
+              Filtrar módulos de la Sección 2:
+            </span>
+            <div
+              className="inline-flex flex-wrap items-center gap-1.5"
+              role="group"
+              aria-label="Filtro de bloques de indicadores"
+            >
+              <button
+                id="filter-all"
+                type="button"
+                onClick={() => setFilter("all")}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  filter === "all"
+                    ? "bg-[#111827] text-white shadow-xs"
+                    : "bg-white text-[#4B5563] ring-1 ring-[#E5E7EB] hover:bg-[#F3F4F6]"
+                }`}
+              >
+                <Layers className="h-3.5 w-3.5" />
+                Todos ({dashboard.modules.length})
+              </button>
+              <button
+                id="filter-macro"
+                type="button"
+                onClick={() => setFilter("macro")}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  filter === "macro"
+                    ? "bg-[#162C4E] text-white shadow-xs"
+                    : "bg-white text-[#1E40AF] ring-1 ring-[#BFDBFE] hover:bg-[#EFF6FF]"
+                }`}
+              >
+                <Landmark className="h-3.5 w-3.5" />
+                Solo Macro ({macroModules.length} · {macroWeightPct}%)
+              </button>
+              <button
+                id="filter-market"
+                type="button"
+                onClick={() => setFilter("market")}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  filter === "market"
+                    ? "bg-[#334155] text-white shadow-xs"
+                    : "bg-white text-[#374151] ring-1 ring-[#D1D5DB] hover:bg-[#F3F4F6]"
+                }`}
+              >
+                <TrendingUp className="h-3.5 w-3.5" />
+                Solo Mercado &amp; Posicionamiento ({marketModules.length} · {marketWeightPct}%)
+              </button>
             </div>
           </div>
-        )}
 
-        {/* Sección III: Venta en Euforia · Mag7 y Semiconductores */}
-        {filter === "all" && <EuphoriaSellPanel data={euphoria} />}
+          {/* Bloque 2A: Indicadores Macroeconómicos (70%) */}
+          {(filter === "all" || filter === "macro") && (
+            <div id="section-macro" className="scroll-mt-24 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF]/65 px-4 py-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#162C4E] text-white">
+                    <Landmark className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <h3 className="text-[14px] font-bold tracking-tight text-[#162C4E]">
+                      2A · Indicadores Macroeconómicos ({macroWeightPct}%)
+                    </h3>
+                    <p className="text-[12px] text-[#3B5984]">
+                      Política monetaria, liquidez de la Fed, crecimiento real, empleo, inflación y salud del crédito corporativo
+                    </p>
+                  </div>
+                </div>
+                {dashboard.summary.macro_subscore !== null && dashboard.summary.macro_subscore !== undefined && (
+                  <span className="rounded-lg bg-white px-3 py-1 text-xs font-extrabold text-[#162C4E] ring-1 ring-[#BFDBFE] tabular-nums">
+                    Score Macro: {dashboard.summary.macro_subscore.toFixed(1)} / 100
+                  </span>
+                )}
+              </div>
 
-        {/* Contexto Global Diario (informativo · peso 0% en el Score) */}
-        {dashboard.summary.global_context && (
-          <GlobalContextPanel data={dashboard.summary.global_context} />
-        )}
+              <div className="space-y-4">
+                {macroModules.map((mod) => renderModule(mod))}
+              </div>
+            </div>
+          )}
 
-        {/* Backtest Histórico 10 años */}
-        <BacktestPanel
-          data={backtest}
-          ticker={ticker}
-          loading={btLoading}
-          onSelectTicker={handleSelectTicker}
-        />
+          {/* Bloque 2B: Mercado & Posicionamiento (30%) */}
+          {(filter === "all" || filter === "market") && (
+            <div id="section-mercado" className="scroll-mt-24 space-y-4 pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#D1D5DB] bg-[#F3F4F6]/80 px-4 py-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#334155] text-white">
+                    <TrendingUp className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <h3 className="text-[14px] font-bold tracking-tight text-[#1E293B]">
+                      2B · Mercado &amp; Posicionamiento ({marketWeightPct}%)
+                    </h3>
+                    <p className="text-[12px] text-[#475569]">
+                      Sobreextensión en tecnología y semiconductores, amplitud bursátil, volatilidad y rotación entre activos
+                    </p>
+                  </div>
+                </div>
+                {dashboard.summary.market_subscore !== null && dashboard.summary.market_subscore !== undefined && (
+                  <span className="rounded-lg bg-white px-3 py-1 text-xs font-extrabold text-[#1E293B] ring-1 ring-[#CBD5E1] tabular-nums">
+                    Score Mercado &amp; Posicionamiento: {dashboard.summary.market_subscore.toFixed(1)} / 100
+                  </span>
+                )}
+              </div>
+
+              <div className="space-y-4">
+                {marketModules.map((mod) => renderModule(mod))}
+              </div>
+            </div>
+          )}
+
+          {/* Contexto Global Diario y Señal EUR/USD (informativo · peso 0% en el Score) */}
+          {dashboard.summary.global_context && (
+            <GlobalContextPanel data={dashboard.summary.global_context} />
+          )}
+
+          {/* Backtest Histórico de Alertas (10 años) */}
+          <BacktestPanel
+            data={backtest}
+            ticker={ticker}
+            loading={btLoading}
+            onSelectTicker={handleSelectTicker}
+          />
+        </section>
+
+        {/* ================================================================
+            SECCIÓN 3 · VENTA EN EUFORIA Y RECOMPRA · MAG7 Y SEMICONDUCTORES
+           ================================================================ */}
+        <EuphoriaSellPanel data={euphoria} />
 
         <footer className="border-t border-[#E6E8EC] pt-5 pb-8 text-[11.5px] text-[#7B8494]">
           <div className="flex flex-wrap items-center justify-between gap-2">

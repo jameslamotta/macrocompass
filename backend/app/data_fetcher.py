@@ -17,6 +17,7 @@ from app.config import (
     EUPHORIA_EXTRA_TICKERS,
     EUPHORIA_FRED_SERIES,
     FRED_SERIES,
+    FX_TICKERS,
     VOL_INDICES,
     get_env_settings,
     load_weights_config,
@@ -169,6 +170,16 @@ def fetch_yfinance_tickers(
                     break
             except Exception as exc:
                 logger.error("Error descargando ticker %s desde yfinance (intento %d): %s", t, attempt + 1, exc)
+        # Respaldo adicional via Ticker.history() ante errores transitorios de yf.download
+        if t not in results or results[t].empty:
+            time.sleep(1.0)
+            try:
+                hist = yf.Ticker(t).history(start=start_date, auto_adjust=auto_adjust)
+                s = _extract_close_from_yf(hist, t)
+                if not s.empty:
+                    results[t] = s
+            except Exception as exc:
+                logger.error("Error en fallback Ticker.history para %s: %s", t, exc)
 
     return results
 
@@ -295,7 +306,7 @@ class DataRepository:
             t for t in (*EQUITY_ETFS, *EUPHORIA_EXTRA_TICKERS) if force or not self._is_fresh("yfinance", t, ttl)
         )
         stale_vols = tuple(
-            t for t in VOL_INDICES if force or not self._is_fresh("yfinance", t, ttl)
+            t for t in (*VOL_INDICES, *FX_TICKERS) if force or not self._is_fresh("yfinance", t, ttl)
         )
         refreshed_yf: list[str] = []
 
@@ -333,7 +344,7 @@ class DataRepository:
         market_data: dict[str, pd.Series] = {}
         for t in ALL_MARKET_TICKERS:
             market_data[t] = self.db.load_series("yfinance", t)
-        for t in EUPHORIA_EXTRA_TICKERS:
+        for t in (*EUPHORIA_EXTRA_TICKERS, *FX_TICKERS):
             s = self.db.load_series("yfinance", t)
             if not s.empty:
                 market_data[t] = s

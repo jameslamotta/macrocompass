@@ -1,11 +1,13 @@
 "use client";
 
 import { ArrowDownRight, ArrowUpRight, Compass, Minus, PieChart } from "lucide-react";
-import type { AssetBias, MacroQuadrant } from "@/lib/types";
+import { formatSigned } from "@/lib/api";
+import type { AssetBias, GlobalContext, MacroQuadrant } from "@/lib/types";
 
 interface StrategyMatrixPanelProps {
   quadrant?: MacroQuadrant;
   biases?: AssetBias[];
+  globalContext?: GlobalContext | null;
 }
 
 const QUADRANTS = [
@@ -58,6 +60,7 @@ function stanceClasses(stance: string): { badge: string; icon: React.ReactNode }
 export function StrategyMatrixPanel({
   quadrant,
   biases = [],
+  globalContext,
 }: StrategyMatrixPanelProps) {
   if (!quadrant && biases.length === 0) return null;
 
@@ -247,6 +250,39 @@ export function StrategyMatrixPanel({
               );
             })}
           </div>
+
+          {globalContext?.eurusd_signal && (
+            <div className="mt-3.5 rounded-xl border border-[#DCE4EE] bg-[#F8FAFD] px-3.5 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-bold tracking-wide text-[#162C4E] uppercase">
+                    Divisa EUR/USD · Lente inversor en euros
+                  </span>
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${
+                      globalContext.eurusd_signal.tone === "amber"
+                        ? "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]"
+                        : globalContext.eurusd_signal.tone === "green"
+                        ? "border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D]"
+                        : "border-[#E5E7EB] bg-white text-[#374151]"
+                    }`}
+                  >
+                    {globalContext.eurusd_signal.label}
+                  </span>
+                </div>
+                <a
+                  href="#global-context-panel"
+                  className="text-[11px] font-semibold text-[#2573C2] tabular-nums hover:underline"
+                >
+                  EUR/USD {globalContext.kpis.eurusd_price?.toFixed(4) ?? "N/D"} (
+                  {formatSigned(globalContext.kpis.eurusd_dist_sma200_pct, "%", 1)} vs SMA200) →
+                </a>
+              </div>
+              <p className="mt-1 text-[11.5px] leading-snug text-[#334155]">
+                {globalContext.eurusd_signal.action_note}
+              </p>
+            </div>
+          )}
         </div>
       )}
     </section>

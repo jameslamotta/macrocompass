@@ -58,6 +58,24 @@ export function MacroBriefingCard({
           <p key={idx}>{paragraph}</p>
         ))}
       </div>
+
+      {briefing.tactical_brief && briefing.tactical_brief.length > 0 && (
+        <div className="mt-4 grid grid-cols-1 gap-2.5 border-t border-[#E6EDF5] pt-3.5 md:grid-cols-3">
+          {briefing.tactical_brief.map((item) => (
+            <div
+              key={item.label}
+              className="rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5"
+            >
+              <div className="text-[10.5px] font-bold tracking-[0.06em] text-[#162C4E] uppercase">
+                {item.label}
+              </div>
+              <p className="mt-1 text-[12px] leading-snug text-[#334155]">
+                {item.text}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

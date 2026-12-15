@@ -30,14 +30,15 @@ function signalPill(tone: string): string {
 }
 
 export function GlobalContextPanel({ data }: { data: GlobalContext }) {
-  const { kpis, dollar_signal, copper_gold_signal, narrative, series } = data;
+  const { kpis, dollar_signal, eurusd_signal, copper_gold_signal, narrative, series } = data;
   const zoom = useChartZoom(series, ["3M", "6M", "1A", "2A", "Todo"], "Todo");
+  const hasEurUsd = kpis.eurusd_price !== null && kpis.eurusd_price !== undefined;
 
   return (
     <section
       id="global-context-panel"
-      aria-label="Contexto global diario: Dólar estadounidense y ratio Cobre sobre Oro"
-      className="rounded-2xl border border-[#E6E8EC] bg-white p-5"
+      aria-label="Contexto global diario: Euro/Dólar, Dólar estadounidense y ratio Cobre sobre Oro"
+      className="scroll-mt-24 rounded-2xl border border-[#E6E8EC] bg-white p-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
@@ -46,21 +47,30 @@ export function GlobalContextPanel({ data }: { data: GlobalContext }) {
               <Globe className="h-3.5 w-3.5" />
             </span>
             <span className="text-[11px] font-bold tracking-[0.07em] text-[#0F766E] uppercase">
-              Contexto Global Diario · Informativo (sin peso en el Score)
+              Contexto Global Diario · Divisas y Ciclo (sin peso en el Score)
             </span>
             <span className="rounded-md bg-[#F8FAFC] px-2 py-0.5 text-[10.5px] font-medium text-[#64748B] ring-1 ring-[#E2E8F0]">
               Frecuencia: Diario
             </span>
           </div>
           <h3 className="text-[18px] font-bold tracking-[-0.02em] text-[#111827]">
-            Dólar EE. UU. (UUP) y Termómetro Cíclico Cobre / Oro (CPER / GLD)
+            Euro / Dólar (EUR/USD), Índice Dólar (UUP) y Cobre / Oro (CPER / GLD)
           </h3>
           <p className="text-[12.5px] text-[#64748B]">
-            Pulso diario de liquidez global (dólar) y apetito industrial frente a refugio (cobre/oro), sin el retardo de los datos macro mensuales
+            Señal cambiaria para inversor en euros (cobertura vs. sin cubrir), pulso diario de liquidez dólar y demanda industrial frente a refugio
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {eurusd_signal && (
+            <span
+              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${signalPill(
+                eurusd_signal.tone
+              )}`}
+            >
+              {eurusd_signal.label}
+            </span>
+          )}
           <span
             className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${signalPill(
               dollar_signal.tone
@@ -79,7 +89,29 @@ export function GlobalContextPanel({ data }: { data: GlobalContext }) {
       </div>
 
       {/* KPIs */}
-      <div className="mt-3.5 flex flex-wrap items-baseline gap-x-8 gap-y-2 rounded-xl bg-[#F5F6F8] px-4 py-3">
+      <div className="mt-3.5 grid grid-cols-1 gap-3 rounded-xl bg-[#F5F6F8] px-4 py-3 md:grid-cols-3">
+        {hasEurUsd && (
+          <div>
+            <div className="text-[11px] font-medium text-[#6B7280]">
+              Euro / Dólar (EUR/USD · 3M: {formatSigned(kpis.eurusd_roc_3m_pct, "%", 1)})
+            </div>
+            <div className="text-[22px] leading-tight font-bold text-[#111827] tabular-nums">
+              {kpis.eurusd_price!.toFixed(4)}
+              <span className="ml-2 text-xs font-medium text-[#6B7280]">
+                (vs SMA200: {formatSigned(kpis.eurusd_dist_sma200_pct, "%", 1)} · P{kpis.eurusd_2y_pct?.toFixed(0) ?? "—"})
+              </span>
+            </div>
+            {(kpis.qqq_eur_roc_3m_pct != null || kpis.smh_eur_roc_3m_pct != null) && (
+              <div className="mt-1 text-[11px] text-[#475569] tabular-nums">
+                Impacto 3M en EUR: QQQ{" "}
+                <strong>{formatSigned(kpis.qqq_eur_roc_3m_pct, "%", 1)}</strong>{" "}
+                <span className="text-[#64748B]">(USD {formatSigned(kpis.qqq_roc_3m_pct, "%", 1)})</span> · SMH{" "}
+                <strong>{formatSigned(kpis.smh_eur_roc_3m_pct, "%", 1)}</strong>
+              </div>
+            )}
+          </div>
+        )}
+
         <div>
           <div className="text-[11px] font-medium text-[#6B7280]">
             Dólar EE. UU. (UUP · 3M)
@@ -105,6 +137,14 @@ export function GlobalContextPanel({ data }: { data: GlobalContext }) {
         </div>
       </div>
 
+      {/* Recomendación táctica de cobertura EUR/USD */}
+      {eurusd_signal && (
+        <div className="mt-3 rounded-xl border border-[#DCE4EE] bg-[#F8FAFD] px-4 py-2.5 text-[12.5px] leading-snug text-[#1E293B]">
+          <strong className="text-[#162C4E]">Guía de divisa (EUR/USD): </strong>
+          {eurusd_signal.action_note}
+        </div>
+      )}
+
       {/* Gráfico base 100 */}
       {series.length > 0 && (
         <div className="mt-4">
@@ -120,9 +160,14 @@ export function GlobalContextPanel({ data }: { data: GlobalContext }) {
             compact
           />
 
-          <div className="mb-1 flex items-center justify-between text-[11.5px] text-[#6B7280]">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#6B7280]">
             <span>Evolución comparada (inicio de periodo = 100 · 5 años)</span>
-            <span className="flex items-center gap-3 text-[11px]">
+            <span className="flex flex-wrap items-center gap-3 text-[11px]">
+              {hasEurUsd && (
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-0.5 w-3 bg-[#0D9488]" /> EUR/USD
+                </span>
+              )}
               <span className="inline-flex items-center gap-1">
                 <span className="h-0.5 w-3 bg-[#1E3A5F]" /> Dólar (UUP)
               </span>
@@ -132,7 +177,7 @@ export function GlobalContextPanel({ data }: { data: GlobalContext }) {
             </span>
           </div>
 
-          <div className="h-[200px] w-full cursor-crosshair select-none">
+          <div className="h-[205px] w-full cursor-crosshair select-none">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
                 data={zoom.visibleData}
@@ -158,11 +203,26 @@ export function GlobalContextPanel({ data }: { data: GlobalContext }) {
                 />
                 <Tooltip
                   labelFormatter={(l) => formatDateES(String(l))}
-                  formatter={(value, name) => [
-                    Number(value).toFixed(1),
-                    name === "uup_base100" ? "Dólar UUP (base 100)" : "Cobre/Oro (base 100)",
-                  ]}
+                  formatter={(value, name) => {
+                    const labels: Record<string, string> = {
+                      eurusd_base100: "EUR/USD (base 100)",
+                      uup_base100: "Dólar UUP (base 100)",
+                      copper_gold_base100: "Cobre/Oro (base 100)",
+                    };
+                    return [Number(value).toFixed(1), labels[String(name)] || String(name)];
+                  }}
                 />
+                {hasEurUsd && (
+                  <Line
+                    type="monotone"
+                    dataKey="eurusd_base100"
+                    stroke="#0D9488"
+                    strokeWidth={1.7}
+                    dot={false}
+                    isAnimationActive={false}
+                    connectNulls
+                  />
+                )}
                 <Line
                   type="monotone"
                   dataKey="uup_base100"
@@ -204,18 +264,22 @@ export function GlobalContextPanel({ data }: { data: GlobalContext }) {
           <BookOpen className="h-3.5 w-3.5 text-[#64748B]" />
           <span>Leyenda de siglas y términos</span>
         </div>
-        <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-[12px] leading-snug text-[#4B5563] sm:grid-cols-3">
+        <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-[12px] leading-snug text-[#4B5563] sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <dt className="inline font-semibold text-[#111827]">EUR/USD: </dt>
+            <dd className="inline">Dólares por 1 euro; percentil bajo = dólar caro (valorar cobertura EUR en compras nuevas).</dd>
+          </div>
           <div>
             <dt className="inline font-semibold text-[#111827]">UUP: </dt>
             <dd className="inline">ETF del índice Dólar EE. UU.; subidas rápidas endurecen la liquidez global.</dd>
           </div>
           <div>
             <dt className="inline font-semibold text-[#111827]">CPER / GLD: </dt>
-            <dd className="inline">Ratio entre cobre industrial (CPER) y oro refugio (GLD); termómetro diario del ciclo global.</dd>
+            <dd className="inline">Ratio cobre industrial / oro refugio; termómetro diario del ciclo global.</dd>
           </div>
           <div>
             <dt className="inline font-semibold text-[#111827]">Base 100: </dt>
-            <dd className="inline">Ambas series arrancan en 100 hace 5 años para comparar su dirección relativa.</dd>
+            <dd className="inline">Las tres series arrancan en 100 hace 5 años para comparar su dirección relativa.</dd>
           </div>
         </dl>
       </div>

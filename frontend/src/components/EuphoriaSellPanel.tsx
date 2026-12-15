@@ -17,11 +17,11 @@ const TABS: Array<{ id: Tab; label: string }> = [
 function heat(score: number | null): string {
   if (score === null) return "bg-[#F8FAFC] text-[#94A3B8]";
   if (score >= 90) return "bg-[#FECACA] text-[#7F1D1D]";
-  if (score >= 80) return "bg-[#FED7AA] text-[#7C2D12]";
-  if (score >= 70) return "bg-[#FDE68A] text-[#78350F]";
-  if (score >= 60) return "bg-[#CCFBF1] text-[#134E4A]";
-  if (score >= 40) return "bg-[#F1F5F9] text-[#334155]";
-  return "bg-[#F8FAFC] text-[#64748B]";
+  if (score >= 85) return "bg-[#FED7AA] text-[#7C2D12]";
+  if (score >= 75) return "bg-[#FDE68A] text-[#78350F]";
+  if (score >= 65) return "bg-[#CCFBF1] text-[#134E4A]";
+  if (score <= 22) return "bg-[#DCFCE7] text-[#166534]";
+  return "bg-[#F1F5F9] text-[#334155]";
 }
 
 interface Props {
@@ -49,35 +49,42 @@ export function EuphoriaSellPanel({ data }: Props) {
   const counts = data.summary.counts;
 
   return (
-    <section id="section-euphoria" aria-label="Sección III · Venta en Euforia · Mag7 y Semiconductores" className="space-y-4 pt-2">
-      {/* Cabecera de sección */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E9D5FF] bg-[#FAF5FF] px-4 py-3">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#6D28D9] text-white">
+    <section
+      id="section-3-euphoria"
+      aria-label="Sección 3 · Venta en Euforia y Recompra · Mag7 y Semiconductores"
+      className="scroll-mt-24 space-y-4 border-t-2 border-[#E9D5FF] pt-6"
+    >
+      {/* Cabecera de Sección 3 */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DDD6FE] bg-gradient-to-r from-[#FAF5FF] to-[#F5F3FF] px-4 py-3.5">
+        <div className="flex items-center gap-3">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#6D28D9] text-white shadow-2xs">
             <Flame className="h-4 w-4" />
           </span>
           <div>
-            <h2 className="text-[14px] font-bold tracking-tight text-[#4C1D95]">
-              Sección III · Venta en Euforia · Mag7 y Semiconductores
+            <div className="text-[10.5px] font-bold tracking-[0.08em] text-[#7C3AED] uppercase">
+              Sección 3 · Gestión Táctica de Posiciones Tech
+            </div>
+            <h2 className="text-[16px] font-bold tracking-tight text-[#4C1D95]">
+              Venta en Euforia y Zona de Recompra · Mag7 y Semiconductores
             </h2>
             <p className="text-[12px] text-[#6D28D9]">
-              Cuándo recoger beneficios en las grandes tecnológicas y en los semiconductores sin vender el núcleo de la cartera
+              Escalera sistemática para recoger beneficios en excesos sin tocar el núcleo ({data.core_pct}%) y detectar zonas de recompra en correcciones
             </p>
           </div>
         </div>
-        <span className="rounded-lg bg-white px-3 py-1 text-xs font-extrabold text-[#4C1D95] ring-1 ring-[#E9D5FF]">
+        <span className="rounded-lg bg-white px-3 py-1 text-xs font-extrabold text-[#4C1D95] ring-1 ring-[#DDD6FE]">
           {data.profile_label}
         </span>
       </div>
 
       <div className="rounded-2xl border border-[#E6E8EC] bg-white p-5">
         <p className="text-[13px] leading-relaxed text-[#334155]">
-          El <strong>Euphoria Score (0–100)</strong> mide para cada activo cuánto se ha alejado de su tendencia, con qué velocidad
-          sube y si el mercado en conjunto está caliente. Combina cinco piezas: <strong>Extensión</strong> sobre la SMA200 (30%),
-          <strong> Momento</strong> (20%), <strong>Parabolicidad</strong> (15%), <strong>Fuerza relativa</strong> frente a su
-          referencia (15%) y <strong>Contexto</strong> de mercado (20%). Cada pieza se compara con los últimos 10 años del propio
-          activo, de modo que 90 significa «más extremo que el 90% de su historia reciente». La regla es vender por tramos: nadie
-          acierta el techo, pero recortar en los excesos reduce las caídas sin renunciar a la tendencia.
+          El <strong>Euphoria Score (0–100)</strong> mide para cada líder tecnológico cuánto se ha separado de su tendencia y si la
+          subida es vertical. Combina cinco piezas calibradas sobre 10 años de historia propia (100% causal):{" "}
+          <strong>Extensión</strong> sobre SMA200 y SMA50 (34%), <strong>Momento maduro</strong> con RSI semanal 14S y ROC 6M (22%),{" "}
+          <strong>Parabolicidad</strong> condicionada a tendencia alcista (15%), <strong>Fuerza relativa</strong> frente a QQQ/SMH (14%) y{" "}
+          <strong>Contexto</strong> macro-tech (15%). La regla es recortar por tramos en euforia —exigiendo confirmación de giro en el
+          tercer tramo— y señalar <strong>Zona de Recompra</strong> cuando un líder cotiza muy lavado (Score ≤ 22 y ≥ 5% bajo su SMA200).
         </p>
 
         {/* Escalera */}
@@ -99,9 +106,10 @@ export function EuphoriaSellPanel({ data }: Props) {
           })}
         </div>
         <p className="mt-2 text-[11px] text-[#64748B]">
-          Porcentajes sobre la posición inicial de cada activo. El núcleo del <strong>{data.core_pct}%</strong> se mantiene siempre:
-          es la parte que captura la tendencia de largo plazo. La recompra se activa cuando el precio vuelve a la SMA200 o el Score
-          cae por debajo de 40.
+          Porcentajes sobre la posición inicial de cada activo. El núcleo del <strong>{data.core_pct}%</strong> se mantiene siempre para
+          capturar el compounding de largo plazo. El capital recortado (remunerado al tipo libre de riesgo en la simulación) se recompone
+          cuando el precio vuelve a la <strong>SMA200</strong>, toca la <strong>SMA50</strong> con Score &lt; 48 tras un recorte, o el
+          Score MacroCompass cae por debajo de 30.
         </p>
 
         {/* Titular y contexto */}
@@ -110,6 +118,9 @@ export function EuphoriaSellPanel({ data }: Props) {
             <div className="text-[10.5px] font-bold text-[#64748B] uppercase">Lectura de hoy {data.as_of_date ? `· ${formatDateES(data.as_of_date)}` : ""}</div>
             <p className="mt-1 text-[12.5px] font-semibold leading-snug text-[#111827]">{data.summary.headline}</p>
             <div className="mt-2 flex flex-wrap gap-1.5">
+              <span className={`rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${LEVEL_STYLES.rebuy.badge}`}>
+                Zona recompra: {counts.rebuy ?? 0}
+              </span>
               {data.ladder.map((lv) => (
                 <span key={lv.key} className={`rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${(LEVEL_STYLES[lv.key] ?? LEVEL_STYLES.hold).badge}`}>
                   {lv.label}: {counts[lv.key] ?? 0}
@@ -119,7 +130,7 @@ export function EuphoriaSellPanel({ data }: Props) {
           </div>
           <div className="rounded-xl bg-[#F8FAFC] px-3.5 py-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[10.5px] font-bold text-[#64748B] uppercase">Contexto de mercado (20% del Score)</span>
+              <span className="text-[10.5px] font-bold text-[#64748B] uppercase">Contexto de mercado (15% del Score)</span>
               <span className="rounded-md bg-white px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#111827] ring-1 ring-[#E5E7EB]">
                 {ctx.context_score ?? "N/D"} / 100
               </span>
@@ -217,7 +228,15 @@ export function EuphoriaSellPanel({ data }: Props) {
                       {a.missing_confirmation && <div className="mt-0.5 text-[10px] text-[#B91C1C]">falta confirmación</div>}
                     </td>
                     <td className="py-1.5 text-[11px] text-[#475569]">
-                      {lv && lv.sell_pct > 0 ? `Vender ${lv.sell_pct}% (acum. ${lv.cum_pct}%)` : a.level === "watch" ? "Preparar órdenes" : "Mantener"}
+                      {a.level === "rebuy" ? (
+                        <span className="font-semibold text-[#15803D]">Recompra escalonada</span>
+                      ) : lv && lv.sell_pct > 0 ? (
+                        `Vender ${lv.sell_pct}% (acum. ${lv.cum_pct}%)`
+                      ) : a.level === "watch" ? (
+                        "Preparar órdenes"
+                      ) : (
+                        "Mantener"
+                      )}
                     </td>
                   </tr>
                 );
@@ -236,14 +255,15 @@ export function EuphoriaSellPanel({ data }: Props) {
             </div>
             <dl className="mt-2 space-y-1 text-[11.5px] leading-snug text-[#334155]">
               <div><dt className="inline font-bold">Mag7:</dt> <dd className="inline">«Magnificent 7»: Apple, Microsoft, NVIDIA, Alphabet, Amazon, Meta y Tesla.</dd></div>
-              <div><dt className="inline font-bold">SMA200 / SMA20:</dt> <dd className="inline">media simple de los últimos 200 / 20 cierres. La SMA200 marca la tendencia de fondo.</dd></div>
-              <div><dt className="inline font-bold">RSI 14:</dt> <dd className="inline">índice de fuerza relativa (0–100) de 14 sesiones; por encima de 70 indica sobrecompra.</dd></div>
+              <div><dt className="inline font-bold">SMA200 / SMA50 / SMA20:</dt> <dd className="inline">medias simples de 200, 50 y 20 sesiones. La SMA200 marca la tendencia de fondo y la SMA50 el primer soporte táctico.</dd></div>
+              <div><dt className="inline font-bold">RSI 14S / RSI 14D:</dt> <dd className="inline">fuerza relativa semanal causal (14 semanas, evita ruido de rebotes cortos) y diaria (14 sesiones); sobre 70 señala sobrecompra.</dd></div>
               <div><dt className="inline font-bold">ROC 6M:</dt> <dd className="inline">rentabilidad de las últimas 126 sesiones (≈ 6 meses).</dd></div>
-              <div><dt className="inline font-bold">Parabolicidad:</dt> <dd className="inline">si los últimos 3 meses suben mucho más rápido que el ritmo medio del año: subidas verticales.</dd></div>
-              <div><dt className="inline font-bold">Stop chandelier:</dt> <dd className="inline">nivel de salida que «cuelga» del máximo reciente (máx. 22 sesiones − 3 × movimiento medio diario, aproximación del ATR).</dd></div>
-              <div><dt className="inline font-bold">P85 / P92 / P97:</dt> <dd className="inline">percentiles: extensión que solo se ha superado el 15%, 8% o 3% del tiempo en 10 años.</dd></div>
+              <div><dt className="inline font-bold">Parabolicidad:</dt> <dd className="inline">mide si los últimos 3 meses aceleran muy por encima del ritmo anual positivo (solo penaliza en tendencia alcista madura).</dd></div>
+              <div><dt className="inline font-bold">Stop chandelier:</dt> <dd className="inline">nivel de salida que «cuelga» del máximo reciente (máx. 22 sesiones − 3 × movimiento medio diario).</dd></div>
+              <div><dt className="inline font-bold">Zona recompra:</dt> <dd className="inline">Euphoria Score ≤ 22 y precio ≥ 5% bajo la SMA200: activo muy lavado donde preparar recompras graduales cuando gire la volatilidad.</dd></div>
               <div><dt className="inline font-bold">Núcleo:</dt> <dd className="inline">parte de la posición que no se vende por euforia ({data.core_pct}%).</dd></div>
-              <div><dt className="inline font-bold">Puerta macro:</dt> <dd className="inline">Score MacroCompass ≥ 76 o Alerta Tech activa: adelanta el Recorte 2 a un Euphoria Score ≥ 70.</dd></div>
+              <div><dt className="inline font-bold">Puerta macro:</dt> <dd className="inline">Score MacroCompass ≥ 76 o Alerta Tech activa: adelanta el Recorte 2 a Euphoria Score ≥ 75 (con Extensión ≥ P82).</dd></div>
+              <div><dt className="inline font-bold">Sharpe (escalera vs mantener):</dt> <dd className="inline">rentabilidad anual ajustada por volatilidad, remunerando la caja de recortes al tipo EFFR diario.</dd></div>
             </dl>
           </div>
           <div className="rounded-xl border border-[#EDF0F3] p-3.5">

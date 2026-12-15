@@ -46,6 +46,9 @@ export function TacticalRadarPanel({
     monetary_headwind,
     proximity,
     tranche_plan,
+    bottom_confirmation,
+    key_levels,
+    equity_exposure_guide,
   } = radar;
 
   const clampedScore = Math.max(0, Math.min(100, score));
@@ -81,6 +84,15 @@ export function TacticalRadarPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-[#4B5563] tabular-nums">
+          {equity_exposure_guide && (
+            <span
+              title={equity_exposure_guide.note}
+              className="rounded-lg bg-[#EFF6FF] px-2.5 py-1 text-[#1E3A8A] ring-1 ring-[#BFDBFE]"
+            >
+              Exposición orientativa:{" "}
+              <strong className="text-[#162C4E]">{equity_exposure_guide.band}</strong>
+            </span>
+          )}
           <span className="rounded-lg bg-[#F8FAFC] px-2.5 py-1 ring-1 ring-[#E2E8F0]">
             Persistencia:{" "}
             <strong className="text-[#111827]">
@@ -225,6 +237,117 @@ export function TacticalRadarPanel({
           })}
         </div>
       </div>
+
+      {/* Checklist de Confirmación de Suelo (visible en Miedo / Capitulación / Crédito) */}
+      {bottom_confirmation && bottom_confirmation.relevant && (
+        <div
+          id="bottom-confirmation-panel"
+          className="mt-4 rounded-xl border border-[#DCE4EE] bg-[#F8FAFD] p-3.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11.5px] font-bold tracking-wide text-[#162C4E] uppercase">
+                Confirmación de Giro de Suelo ({bottom_confirmation.met_count}/{bottom_confirmation.total})
+              </span>
+              <span
+                className={`rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${phaseBadgeClass(
+                  bottom_confirmation.tone
+                )}`}
+              >
+                {bottom_confirmation.status}
+              </span>
+            </div>
+            <span className="text-[11px] text-[#64748B]">
+              Señal práctica para no atrapar cuchillos cayendo
+            </span>
+          </div>
+          <p className="mt-1.5 text-[12px] leading-snug text-[#334155]">
+            {bottom_confirmation.summary}
+          </p>
+          <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {bottom_confirmation.checks.map((chk) => (
+              <div
+                key={chk.id}
+                className={`flex items-start gap-2 rounded-lg border px-2.5 py-2 text-[11.5px] ${
+                  chk.met
+                    ? "border-[#BBF7D0] bg-[#ECFDF5] text-[#14532D]"
+                    : "border-[#E2E8F0] bg-white text-[#475569]"
+                }`}
+              >
+                {chk.met ? (
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#16A34A]" />
+                ) : (
+                  <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#CBD5E1]" />
+                )}
+                <div className="min-w-0">
+                  <div className="font-semibold leading-snug">{chk.label}</div>
+                  <div className="mt-0.5 font-mono text-[10.5px] opacity-85 tabular-nums">
+                    {chk.reading}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Niveles clave de precio tácticos (QQQ y SMH) */}
+      {key_levels && key_levels.length > 0 && (
+        <div className="mt-4 rounded-xl border border-[#EDF0F3] bg-white px-3.5 py-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-bold tracking-wide text-[#1E293B] uppercase">
+              Niveles Tácticos de Referencia (QQQ · SMH)
+            </span>
+            <span className="text-[11px] text-[#64748B]">
+              Guía para órdenes limitadas escalonadas (compra en soporte / recorte en extensión)
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+            {key_levels.map((lv) => (
+              <div
+                key={lv.ticker}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#F8FAFC] px-3 py-2 text-[11.5px] tabular-nums"
+              >
+                <div>
+                  <span className="font-bold text-[#111827]">{lv.ticker}</span>{" "}
+                  <span className="font-bold text-[#1E3A8A]">${lv.price.toFixed(2)}</span>
+                  <span className="ml-1.5 text-[10.5px] text-[#64748B]">
+                    ({formatSigned(lv.dist_sma200_pct, "%", 1)} vs SMA200 · {formatSigned(lv.drawdown_52w_pct, "%", 1)} máx. 52s)
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-[#475569]">
+                  {lv.deep_buy_zone !== null && (
+                    <span className="text-[#15803D]">
+                      <strong>−20% máx.:</strong> ${lv.deep_buy_zone.toFixed(0)}
+                      {lv.price <= lv.deep_buy_zone && (
+                        <span className="ml-1 rounded bg-[#DCFCE7] px-1 py-0.5 text-[9.5px] font-bold">en zona</span>
+                      )}
+                    </span>
+                  )}
+                  {lv.sma50 !== null && (
+                    <span>
+                      <strong>SMA50:</strong> ${lv.sma50.toFixed(0)}
+                    </span>
+                  )}
+                  {lv.sma200 !== null && (
+                    <span>
+                      <strong>SMA200:</strong> ${lv.sma200.toFixed(0)}
+                    </span>
+                  )}
+                  {lv.trim_zone !== null && (
+                    <span className="text-[#B45309]">
+                      <strong>Recorte:</strong> ${lv.trim_zone.toFixed(0)}
+                      {lv.price >= lv.trim_zone && (
+                        <span className="ml-1 rounded bg-[#FEF3C7] px-1 py-0.5 text-[9.5px] font-bold">en zona</span>
+                      )}
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

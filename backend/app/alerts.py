@@ -1,7 +1,11 @@
 """Sistema de alertas diarias al cierre de NY (Telegram Bot + Email SMTP opcional).
 
-Solo envía notificación cuando cambia el régimen de temperatura o se activa la
-Alerta Temprana Tech (transición de inactiva a activa), salvo que se pase --force.
+Envía notificación únicamente cuando ocurre un evento relevante (salvo --force):
+  1) Cambio de régimen de temperatura (Capitulación / Miedo / Neutral / Calentamiento / Euforia).
+  2) Activación de la Alerta Temprana Tech (transición de inactiva a activa).
+  3) Aproximación a ±4 pts de Euforia o Capitulación (aviso único).
+  4) Nueva señal o escalada de venta en euforia en Mag7 / Semiconductores (Recorte 1 / Recorte 2 / Venta táctica).
+  5) Resumen semanal único al cierre del viernes (con --weekly-summary).
 
 Uso:
     python -m app.alerts --dry-run
@@ -31,6 +35,7 @@ if str(_BACKEND_DIR) not in sys.path:
 from app.config import get_env_settings, load_weights_config
 from app.data_fetcher import DataRepository
 from app.database import MacroDatabase
+from app.euphoria import build_euphoria_payload
 from app.indicators import compute_all_indicators
 from app.scoring import build_dashboard_payload, compute_module_scores_and_composite
 
@@ -59,8 +64,13 @@ _HTML_BOLD_PREFIXES: tuple[str, ...] = (
     "📈 ",
     "⚖️ ",
     "⚡ ",
+    "🔥 ",
+    "💶 ",
     "🔎 ",
 )
+
+_SELL_LEVEL_RANK: dict[str, int] = {"trim1": 1, "trim2": 2, "sell": 3}
+_SELL_LEVEL_SHORT: dict[str, str] = {"trim1": "Recorte 1 (10%)", "trim2": "Recorte 2 (+15%)", "sell": "Venta táctica (+20%)"}
 
 
 def _get_zone_bounds(summary: dict[str, Any]) -> tuple[float, float, float]:
@@ -87,6 +97,46 @@ def _score_bar(score: float, width: int = 10) -> str:
     clamped = max(0.0, min(100.0, score))
     filled = int(round((clamped / 100.0) * width))
     return "█" * filled + "░" * (width - filled)
+
+
+def _parse_euphoria_signature(sig: str | None) -> dict[str, str]:
+    """Convierte 'NVDA:trim2,SMH:trim1' en {'NVDA': 'trim2', 'SMH': 'trim1'}."""
+    out: dict[str, str] = {}
+    if not sig:
+        return out
+    for part in str(sig).split(","):
+        if ":" in part:
+            t, lv = part.split(":", 1)
+            t, lv = t.strip(), lv.strip()
+            if t and lv in _SELL_LEVEL_RANK:
+                out[t] = lv
+    return out
+
+
+def _extract_euphoria_alert_state(euphoria_payload: dict[str, Any] | None) -> dict[str, Any]:
+    """Extrae activos en zona de venta (trim1/trim2/sell), zona de recompra y firma deduplicable."""
+    if not euphoria_payload or not isinstance(euphoria_payload, dict):
+        return {"sell_assets": [], "rebuy_assets": [], "watch_assets": [], "signature": ""}
+    assets = euphoria_payload.get("assets") or []
+    sell_assets = sorted(
+        [a for a in assets if a.get("level") in _SELL_LEVEL_RANK],
+        key=lambda a: (-_SELL_LEVEL_RANK.get(str(a.get("level")), 0), -(a.get("euphoria_score") or 0.0)),
+    )
+    watch_assets = sorted(
+        [a for a in assets if a.get("level") == "watch"],
+        key=lambda a: -(a.get("euphoria_score") or 0.0),
+    )
+    rebuy_assets = sorted(
+        [a for a in assets if a.get("level") == "rebuy"],
+        key=lambda a: (a.get("euphoria_score") if a.get("euphoria_score") is not None else 999.0),
+    )
+    sig = ",".join(f"{a['ticker']}:{a['level']}" for a in sorted(sell_assets, key=lambda x: str(x["ticker"])))
+    return {
+        "sell_assets": sell_assets,
+        "watch_assets": watch_assets,
+        "rebuy_assets": rebuy_assets,
+        "signature": sig,
+    }
 
 
 def _describe_trend(delta_1w: float | None, delta_1m: float | None) -> str:
@@ -153,31 +203,44 @@ def _tactical_action(
     cap_max: float,
     euph_min: float,
     prox_pts: float,
+    radar: dict[str, Any] | None = None,
 ) -> str:
-    """Devuelve una instrucción operativa directa según zona, proximidad y Alerta Tech."""
+    """Devuelve una instrucción operativa coherente con el Radar Táctico y el plan por tramos."""
+    phase_key = ((radar or {}).get("signal_phase") or {}).get("key")
+    headwind = bool(((radar or {}).get("monetary_headwind") or {}).get("active"))
+    bottom = (radar or {}).get("bottom_confirmation") or {}
+    b_met = bottom.get("met_count")
+    b_tot = bottom.get("total", 4)
+
     if score >= euph_min:
         return (
-            "VENTA PARCIAL · Recorta 15–30% en tecnológicas/beta alta ganadoras "
-            "y pasa a liquidez o renta fija corta. Prohibido comprar por FOMO."
+            "VENTA ESCALONADA · Recorta 10/15/20% en Mag7 y Semis extendidos (conservando núcleo 55%) "
+            "y aparca en monetario/caja remunerada. Prohibido comprar por FOMO."
         )
     if ew_active:
         return (
-            "TOMA PARCIAL TÁCTICA · Alerta Tech activa: valora recortar 10–15% "
-            "en tech/semis extendidos y ajusta stops dinámicos."
+            "TOMA PARCIAL TÁCTICA · Alerta Tech activa: ejecuta Recorte 1–2 en tech/semis extendidos "
+            "(ver Sección 3) y ajusta stops al nivel chandelier."
         )
     if score >= euph_min - prox_pts:
         return (
             f"PREPARA VENTAS · Muy cerca de Euforia (≥{euph_min:.0f}): define órdenes "
-            "escalonadas de venta parcial (10–20%) en tech, sube stops y no añadas capital."
+            "escalonadas de venta parcial (10/15/20%) en Mag7/Semis, sube stops y no añadas capital."
         )
     if score >= 65.0:
         return (
-            f"CAUTELA ALCISTA · No persigas rallies; identifica qué posiciones tech "
-            f"recortarás si el score cruza {euph_min:.0f}."
+            f"CAUTELA ALCISTA · No persigas rallies; identifica qué Mag7/Semis "
+            f"recortarás si cruza {euph_min:.0f}."
         )
     if score < cap_max:
+        if phase_key == "falling_knife" or headwind:
+            b_txt = f" · Confirmación suelo {b_met}/{b_tot}" if b_met is not None else ""
+            return (
+                f"CAPITULACIÓN EN CAÍDA (NO APRESURARSE) · Oportunidad estratégica pero aún sin giro confirmado{b_txt}: "
+                "limitarse a preparar niveles o a un tramo 1 pequeño y espaciar tramos 2–3 varias semanas."
+            )
         sahm_note = " (Sahm ≥ 0.50: espacia los tramos varias semanas)." if sahm_caution else "."
-        return f"VENTANA DE COMPRA · Despliega liquidez en 3–4 tramos en QQQ/SPY y líderes de calidad{sahm_note}"
+        return f"VENTANA DE COMPRA · Señal estabilizada en capitulación: despliega liquidez en 3–4 tramos en QQQ/SMH/líderes tech{sahm_note}"
     if score <= cap_max + prox_pts:
         return (
             f"PREPARA COMPRAS · Muy cerca de Capitulación (<{cap_max:.0f}): ten caja lista "
@@ -190,7 +253,7 @@ def _tactical_action(
         )
     return (
         f"MANTENER · Sin señal extrema. Sigue invertido y espera ≥{euph_min:.0f} "
-        f"(o Alerta Tech) para recortar tech, o <{cap_max:.0f} para aportar extra."
+        f"(o señal Mag7/Semis) para recortar tech, o <{cap_max:.0f} para aportar extra."
     )
 
 
@@ -212,14 +275,17 @@ def evaluate_alert_trigger(
     force: bool = False,
     weekly_summary: bool = False,
     today_utc: date | None = None,
+    euphoria_payload: dict[str, Any] | None = None,
 ) -> tuple[bool, list[str]]:
-    """Determina si corresponde emitir alerta (cambio de régimen, Alerta Tech, aproximación o resumen semanal)."""
+    """Determina si corresponde emitir alerta (régimen, Alerta Tech, aproximación, Mag7/Semis o resumen semanal)."""
     summary = payload["summary"]
     score = float(summary["growth_macro_score"])
     regime_key = summary["regime"]["key"]
     regime_label = summary["regime"]["label"]
     ew_active = bool(summary["early_warning_tech"]["active"])
     cap_max, euph_min, prox_pts = _get_zone_bounds(summary)
+
+    euph_state = _extract_euphoria_alert_state(euphoria_payload)
 
     reasons: list[str] = []
     if force:
@@ -230,6 +296,9 @@ def evaluate_alert_trigger(
         reasons.append(f"Estado inicial registrado ({regime_label})")
         if ew_active:
             reasons.append("Alerta Temprana Tech ACTIVA")
+        if euph_state["sell_assets"]:
+            top_s = ", ".join(f"{a['ticker']} ({a['level_label']})" for a in euph_state["sell_assets"][:4])
+            reasons.append(f"Venta en Euforia Mag7/Semis: {top_s}")
         return True, reasons
 
     prev_regime_key = last_alert.get("regime_key")
@@ -237,6 +306,7 @@ def evaluate_alert_trigger(
     prev_ew = bool(last_alert.get("tech_early_warning", 0))
     prev_score_raw = last_alert.get("score")
     prev_score = float(prev_score_raw) if prev_score_raw is not None else None
+    prev_euph_map = _parse_euphoria_signature(last_alert.get("euphoria_signature"))
 
     if regime_key != prev_regime_key:
         reasons.append(f"Cambio de régimen: {prev_regime_label} → {regime_label}")
@@ -256,6 +326,17 @@ def evaluate_alert_trigger(
             reasons.append(
                 f"Aproximación a Capitulación ({score:.1f}/100 · a {score - cap_max:.1f} pts de <{cap_max:.0f})"
             )
+
+    # Nueva señal o escalada en Mag7 / Semiconductores (trim1 / trim2 / sell)
+    escalated: list[str] = []
+    for a in euph_state["sell_assets"]:
+        t = str(a["ticker"])
+        lv = str(a["level"])
+        prev_lv = prev_euph_map.get(t)
+        if prev_lv is None or _SELL_LEVEL_RANK[lv] > _SELL_LEVEL_RANK.get(prev_lv, 0):
+            escalated.append(f"{t} ({_SELL_LEVEL_SHORT.get(lv, lv)})")
+    if escalated:
+        reasons.append("Venta en Euforia Mag7/Semis: " + ", ".join(escalated[:5]))
 
     # Resumen semanal único al cierre de viernes (o sábado si el viernes fue festivo en EE. UU.)
     as_of_str = str(payload.get("as_of_date") or "")
@@ -277,13 +358,16 @@ def format_alert_message(
     payload: dict[str, Any],
     reasons: list[str],
     last_alert: dict[str, Any] | None = None,
+    euphoria_payload: dict[str, Any] | None = None,
 ) -> str:
-    """Construye una alerta compacta y escaneable orientada a acción táctica y tendencia."""
+    """Construye una alerta compacta orientada a acción táctica, Mag7/Semis y divisa EUR/USD."""
     summary = payload["summary"]
     regime = summary["regime"]
     ew = summary["early_warning_tech"]
+    radar = summary.get("tactical_radar") or {}
+    quad = summary.get("macro_quadrant") or {}
+    gctx = summary.get("global_context") or {}
     score = float(summary["growth_macro_score"])
-    bofa_0_10 = summary.get("bofa_scale_0_10", round(score / 10.0, 1))
     macro_sub = summary.get("macro_subscore")
     market_sub = summary.get("market_subscore")
     macro_w = summary.get("macro_weight_pct", 70)
@@ -311,17 +395,28 @@ def format_alert_message(
     )
     lines = [
         title_line,
-        f"{color_dot} {str(regime['label']).upper()} — {score:.1f} / 100 ({bofa_0_10:.1f}/10 BofA)",
+        f"{color_dot} {str(regime['label']).upper()} — {score:.1f} / 100",
         f"[{_score_bar(score)}] 0 🟢{cap_max:.0f} ─── {euph_min:.0f}🔴 100",
         "",
         "🎯 ACCIÓN TÁCTICA",
-        f"• {_tactical_action(score, bool(ew.get('active')), bool(regime.get('sahm_caution')), cap_max, euph_min, prox_pts)}",
+        f"• {_tactical_action(score, bool(ew.get('active')), bool(regime.get('sahm_caution')), cap_max, euph_min, prox_pts, radar=radar)}",
     ]
+
+    if quad.get("label"):
+        q_str = (quad.get("frontier") or {}).get("label") or quad["label"]
+        conf = (quad.get("confidence") or {}).get("label")
+        phase_lbl = ((radar.get("signal_phase") or {}).get("label")) or ""
+        extra = f" · {phase_lbl}" if phase_lbl else ""
+        conf_txt = f" ({conf})" if conf else ""
+        lines.append(f"• Cuadrante: {q_str}{conf_txt}{extra}")
 
     if summary.get("credit_priority_buy"):
         triggers = summary.get("credit_priority_triggers") or []
         trig_str = ", ".join(triggers) if triggers else "estrés crediticio confirmado"
         lines.append(f"• 🟢 Crédito prioritario activo: {trig_str}.")
+
+    if (radar.get("monetary_headwind") or {}).get("active"):
+        lines.append("• ⚠️ Freno monetario activo: espaciar tramos 3–4 semanas.")
 
     lines.extend(
         [
@@ -341,6 +436,39 @@ def format_alert_message(
     if reasons:
         lines.append(f"• Motivo: {' | '.join(reasons)}")
 
+    # Bloque Mag7 & Semiconductores (Escalera conservadora 10/15/20 · núcleo 55%)
+    euph_state = _extract_euphoria_alert_state(euphoria_payload)
+    if euphoria_payload and (euphoria_payload.get("assets") or []):
+        lines.extend(["", "🔥 MAG7 & SEMIS (ESCALERA 10/15/20 · NÚCLEO 55%)"])
+        if euph_state["sell_assets"]:
+            for a in euph_state["sell_assets"][:6]:
+                lv = str(a["level"])
+                sc = a.get("euphoria_score")
+                sc_txt = f"{sc:.0f}/100" if sc is not None else "N/D"
+                miss = " (falta confirmación)" if a.get("missing_confirmation") else ""
+                lines.append(f"• 🔴 {a['ticker']} ({sc_txt}): {_SELL_LEVEL_SHORT.get(lv, a.get('level_label', lv))}{miss}")
+        elif euph_state["watch_assets"]:
+            w_txt = ", ".join(f"{a['ticker']} ({a['euphoria_score']:.0f})" for a in euph_state["watch_assets"][:5] if a.get("euphoria_score") is not None)
+            lines.append(f"• 🟡 Sin recortes activos · En vigilancia: {w_txt}")
+        elif euph_state["rebuy_assets"]:
+            r_list = ", ".join(
+                f"{a['ticker']} ({a['euphoria_score']:.0f}, {(a.get('kpis') or {}).get('dist_sma200_pct', 0):+.0f}% vs SMA200)"
+                for a in euph_state["rebuy_assets"][:4]
+                if a.get("euphoria_score") is not None
+            )
+            lines.append(f"• 🟢 Sin euforia · {len(euph_state['rebuy_assets'])} activos en Zona de Recompra: {r_list}")
+        else:
+            lines.append("• ⚪ Todos los Mag7 y Semis en zona neutral (Mantener núcleo).")
+
+    # Señal Euro / Dólar para inversor en España
+    eur_sig = gctx.get("eurusd_signal") if isinstance(gctx, dict) else None
+    if isinstance(eur_sig, dict):
+        eur_px = (gctx.get("kpis") or {}).get("eurusd_price")
+        eur_dist = (gctx.get("kpis") or {}).get("eurusd_dist_sma200_pct")
+        px_txt = f"{eur_px:.4f}" if eur_px is not None else "N/D"
+        dist_txt = f" ({eur_dist:+.1f}% vs SMA200)" if eur_dist is not None else ""
+        lines.extend(["", f"💶 DIVISA EUR/USD: {px_txt}{dist_txt} · {eur_sig.get('label', '')}"])
+
     if macro_sub is not None and market_sub is not None:
         m_tag = f" · {macro_sent}" if macro_sent else ""
         p_tag = f" · {market_sent}" if market_sent else ""
@@ -348,8 +476,8 @@ def format_alert_message(
             [
                 "",
                 "⚖️ BLOQUES",
-                f"• Macro Puro ({macro_w}%): {macro_sub:.1f}/100{m_tag}",
-                f"• Mercado & BofA ({market_w}%): {market_sub:.1f}/100{p_tag}",
+                f"• Macro ({macro_w}%): {macro_sub:.1f}/100{m_tag}",
+                f"• Mercado & Posicionamiento ({market_w}%): {market_sub:.1f}/100{p_tag}",
             ]
         )
         div = float(market_sub) - float(macro_sub)
@@ -460,14 +588,27 @@ def run_alert_check(
     scored = compute_module_scores_and_composite(ind, config=cfg)
     payload = build_dashboard_payload(scored, metadata=metadata, config=cfg)
 
+    try:
+        euphoria_payload = build_euphoria_payload(scored)
+    except Exception:  # noqa: BLE001
+        logger.exception("No se pudo calcular el módulo de euforia Mag7/Semis en alertas")
+        euphoria_payload = None
+
+    euph_sig = _extract_euphoria_alert_state(euphoria_payload)["signature"]
     last_alert = database.get_last_alert()
     should_send, reasons = evaluate_alert_trigger(
         payload,
         last_alert=last_alert,
         force=force,
         weekly_summary=weekly_summary,
+        euphoria_payload=euphoria_payload,
     )
-    message = format_alert_message(payload, reasons=reasons, last_alert=last_alert)
+    message = format_alert_message(
+        payload,
+        reasons=reasons,
+        last_alert=last_alert,
+        euphoria_payload=euphoria_payload,
+    )
 
     summary = payload["summary"]
     sent_channels: list[str] = []
@@ -488,6 +629,7 @@ def run_alert_check(
                 f"[MacroCompass] {summary['regime']['label']} "
                 f"({summary['growth_macro_score']:.1f}/100)"
                 + (" · ⚠️ Riesgo Techo Tech" if summary["early_warning_tech"]["active"] else "")
+                + (" · 🔥 Euforia Mag7/Semis" if euph_sig else "")
             )
             try:
                 send_email_smtp(
@@ -518,6 +660,7 @@ def run_alert_check(
             channels=sent_channels,
             message=message,
             dry_run=False,
+            euphoria_signature=euph_sig,
         )
 
     return {
@@ -525,6 +668,7 @@ def run_alert_check(
         "score": summary["growth_macro_score"],
         "regime": summary["regime"]["label"],
         "tech_early_warning": summary["early_warning_tech"]["active"],
+        "euphoria_signature": euph_sig,
         "should_send": should_send,
         "reasons": reasons,
         "dry_run": dry_run,
@@ -536,7 +680,7 @@ def run_alert_check(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="MacroCompass — Evaluador diario de alertas macro (Telegram + SMTP)"
+        description="MacroCompass — Evaluador diario de alertas macro y Mag7/Semis (Telegram + SMTP)"
     )
     parser.add_argument(
         "--dry-run",
@@ -576,7 +720,7 @@ def main(argv: list[str] | None = None) -> int:
     if result["reasons"]:
         print("Motivos:", " | ".join(result["reasons"]))
     else:
-        print("Motivos: Sin cambio de régimen, aproximación, Alerta Tech ni cierre semanal pendiente.")
+        print("Motivos: Sin cambio de régimen, aproximación, Alerta Tech, Mag7/Semis ni cierre semanal pendiente.")
     if result["channels_sent"]:
         print("Canales enviados:", ", ".join(result["channels_sent"]))
     print("-" * 72)

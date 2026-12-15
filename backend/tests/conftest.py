@@ -193,6 +193,12 @@ def generate_synthetic_raw_data(
         index=month_dates,
         name="IPG3344S",
     )
+    market["EURUSD=X"] = pd.Series(
+        np.clip(1.09 + np.cumsum(rng_e.normal(0.0, 0.0045, size=n_days)), 0.95, 1.24),
+        index=dates,
+        name="EURUSD=X",
+        dtype=float,
+    )
     return market, fred
 
 

@@ -94,6 +94,34 @@ export function HeaderBar({
           )}
         </div>
       </div>
+
+      {/* Navegación rápida entre las 3 secciones principales */}
+      <nav
+        aria-label="Navegación entre secciones principales"
+        className="border-t border-[#F1F5F9] bg-[#FAFBFD]/90"
+      >
+        <div className="mx-auto flex max-w-[1260px] flex-wrap items-center gap-2 px-4 py-1.5 text-[11.5px] sm:px-6 lg:px-8">
+          <span className="font-semibold text-[#64748B]">Ir a:</span>
+          <a
+            href="#section-1-overview"
+            className="rounded-md bg-white px-2.5 py-0.5 font-semibold text-[#162C4E] ring-1 ring-[#DCE4EE] transition hover:bg-[#EFF6FF]"
+          >
+            1. Visión General, Estrategia y Táctica
+          </a>
+          <a
+            href="#section-2-indicators"
+            className="rounded-md bg-white px-2.5 py-0.5 font-semibold text-[#1E293B] ring-1 ring-[#E2E8F0] transition hover:bg-[#F3F4F6]"
+          >
+            2. Indicadores Macro, Mercado y Backtest
+          </a>
+          <a
+            href="#section-3-euphoria"
+            className="rounded-md bg-white px-2.5 py-0.5 font-semibold text-[#5B21B6] ring-1 ring-[#E9D5FF] transition hover:bg-[#FAF5FF]"
+          >
+            3. Venta en Euforia · Mag7 y Semis
+          </a>
+        </div>
+      </nav>
     </header>
   );
 }
