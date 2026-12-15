@@ -47,7 +47,7 @@ jobs:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: "gemini-4-hydrogen"
-          GEMINI_THINKING_LEVEL: "MEDIUM"
+          GEMINI_THINKING_LEVEL: "LOW"
           GEMINI_ENABLE_GROUNDING: "true"
           CACHE_TTL_HOURS: "0"
         run: |

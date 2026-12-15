@@ -286,10 +286,10 @@ def _call_gemini_generate_content(
     facts_json: str,
     use_grounding: bool,
     use_schema: bool,
-    timeout_sec: float = 45.0,
+    timeout_sec: float = 120.0,
 ) -> requests.Response:
     url = f"{GEMINI_API_BASE}/{model}:generateContent"
-    level = thinking_level.upper() if thinking_level.upper() in VALID_THINKING_LEVELS else "MEDIUM"
+    level = thinking_level.upper() if thinking_level.upper() in VALID_THINKING_LEVELS else "LOW"
 
     gen_config: dict[str, Any] = {
         "thinkingConfig": {"thinkingLevel": level},
@@ -339,7 +339,7 @@ def enrich_daily_briefing_with_gemini(
     model: str | None = None,
     thinking_level: str | None = None,
     enable_grounding: bool | None = None,
-    timeout_sec: float = 45.0,
+    timeout_sec: float = 120.0,
 ) -> dict[str, Any]:
     """Enriquece in-place `dashboard['summary']['daily_briefing']` con Gemini 4 Hydrogen.
 
@@ -354,7 +354,7 @@ def enrich_daily_briefing_with_gemini(
     env = get_env_settings()
     key = (api_key if api_key is not None else env.get("gemini_api_key")) or ""
     model_id = (model or env.get("gemini_model") or "gemini-4-hydrogen").strip()
-    think_lvl = (thinking_level or env.get("gemini_thinking_level") or "MEDIUM").strip().upper()
+    think_lvl = (thinking_level or env.get("gemini_thinking_level") or "LOW").strip().upper()
     grounding = env.get("gemini_enable_grounding", True) if enable_grounding is None else bool(enable_grounding)
 
     base_briefing.setdefault("source", "deterministic")
@@ -365,17 +365,19 @@ def enrich_daily_briefing_with_gemini(
     facts = _compact_facts_for_llm(dashboard, euphoria=euphoria)
     facts_json = json.dumps(facts, ensure_ascii=False, separators=(",", ":"))
 
-    attempts: list[tuple[bool, bool]] = [(grounding, True)]
+    attempts: list[tuple[bool, bool, str]] = [(grounding, True, think_lvl)]
     if grounding:
-        attempts.append((False, True))
-    attempts.append((False, False))
+        attempts.append((False, True, think_lvl))
+    if think_lvl != "LOW":
+        attempts.append((False, True, "LOW"))
+    attempts.append((False, False, "LOW"))
 
-    for use_g, use_s in attempts:
+    for use_g, use_s, cur_think in attempts:
         try:
             resp = _call_gemini_generate_content(
                 api_key=key,
                 model=model_id,
-                thinking_level=think_lvl,
+                thinking_level=cur_think,
                 facts_json=facts_json,
                 use_grounding=use_g,
                 use_schema=use_s,
@@ -425,13 +427,13 @@ def enrich_daily_briefing_with_gemini(
             logger.info(
                 "Briefing diario enriquecido con %s (thinking=%s, grounding=%s, fuentes=%d).",
                 model_id,
-                think_lvl,
+                cur_think,
                 use_g,
                 len(sources),
             )
             return enriched
         except (requests.RequestException, ValueError, KeyError) as exc:
-            logger.warning("Error llamando a Gemini (%s, grounding=%s): %s", model_id, use_g, exc)
+            logger.warning("Error llamando a Gemini (%s, thinking=%s, grounding=%s): %s", model_id, cur_think, use_g, exc)
             if not use_g and not use_s:
                 return base_briefing
 
