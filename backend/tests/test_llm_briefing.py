@@ -122,6 +122,9 @@ def test_gemini_4_hydrogen_request_contract_grounding_and_validation(monkeypatch
     for forbidden in ("temperature", "topP", "top_p", "topK", "top_k", "candidateCount"):
         assert forbidden not in gen_cfg
     assert req["body"]["tools"] == [{"google_search": {}}]
+    user_prompt = req["body"]["contents"][0]["parts"][0]["text"]
+    assert "copper_gold" in user_prompt
+    assert "eurusd" not in user_prompt
 
     assert res["source"] == "gemini"
     assert res["model"] == "gemini-4-hydrogen"

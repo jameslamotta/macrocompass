@@ -65,7 +65,7 @@ _HTML_BOLD_PREFIXES: tuple[str, ...] = (
     "⚖️ ",
     "⚡ ",
     "🔥 ",
-    "💶 ",
+    "🏭 ",
     "🔎 ",
 )
 
@@ -360,7 +360,7 @@ def format_alert_message(
     last_alert: dict[str, Any] | None = None,
     euphoria_payload: dict[str, Any] | None = None,
 ) -> str:
-    """Construye una alerta compacta orientada a acción táctica, Mag7/Semis y divisa EUR/USD."""
+    """Construye una alerta compacta orientada a acción táctica, Mag7/Semis y pulso industrial Cobre/Oro."""
     summary = payload["summary"]
     regime = summary["regime"]
     ew = summary["early_warning_tech"]
@@ -460,14 +460,21 @@ def format_alert_message(
         else:
             lines.append("• ⚪ Todos los Mag7 y Semis en zona neutral (Mantener núcleo).")
 
-    # Señal Euro / Dólar para inversor en España
-    eur_sig = gctx.get("eurusd_signal") if isinstance(gctx, dict) else None
-    if isinstance(eur_sig, dict):
-        eur_px = (gctx.get("kpis") or {}).get("eurusd_price")
-        eur_dist = (gctx.get("kpis") or {}).get("eurusd_dist_sma200_pct")
-        px_txt = f"{eur_px:.4f}" if eur_px is not None else "N/D"
-        dist_txt = f" ({eur_dist:+.1f}% vs SMA200)" if eur_dist is not None else ""
-        lines.extend(["", f"💶 DIVISA EUR/USD: {px_txt}{dist_txt} · {eur_sig.get('label', '')}"])
+    # Pulso industrial adelantado Cobre / Oro (CPER/GLD) — sin EUR/USD en Telegram
+    cg_sig = gctx.get("copper_gold_signal") if isinstance(gctx, dict) else None
+    if isinstance(cg_sig, dict) and cg_sig.get("label"):
+        cg_kpis = gctx.get("kpis") or {}
+        cg_3m = cg_kpis.get("copper_gold_roc_3m_pct")
+        cper_3m = cg_kpis.get("cper_roc_3m_pct")
+        gld_3m = cg_kpis.get("gld_roc_3m_pct")
+        roc_txt = f"{cg_3m:+.1f}% 3M" if cg_3m is not None else ""
+        legs_txt = (
+            f" (CPER {cper_3m:+.1f}% vs GLD {gld_3m:+.1f}%)"
+            if (cper_3m is not None and gld_3m is not None)
+            else ""
+        )
+        sep = " · " if roc_txt else ""
+        lines.extend(["", f"🏭 COBRE/ORO: {roc_txt}{legs_txt}{sep}{cg_sig.get('label', '')}"])
 
     if macro_sub is not None and market_sub is not None:
         m_tag = f" · {macro_sent}" if macro_sent else ""

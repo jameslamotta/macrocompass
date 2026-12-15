@@ -1014,8 +1014,11 @@ def build_global_context(scored: pd.DataFrame, latest: pd.Series) -> dict[str, A
     smh_3m_eur = _clean_float(latest.get("smh_eur_roc_3m_pct"), 1)
 
     cg_ratio = _clean_float(latest.get("copper_gold_ratio"), 4)
+    cg_dist = _clean_float(latest.get("copper_gold_dist_sma200_pct"), 1)
     cg_3m = _clean_float(latest.get("copper_gold_roc_3m_pct"), 1)
     cg_pct = _clean_float(latest.get("copper_gold_2y_pct"), 0)
+    cper_3m = _clean_float(latest.get("cper_roc_3m_pct"), 1)
+    gld_3m = _clean_float(latest.get("gld_roc_3m_pct"), 1)
 
     if uup is None and cg_ratio is None and eurusd is None:
         return None
@@ -1045,7 +1048,7 @@ def build_global_context(scored: pd.DataFrame, latest: pd.Series) -> dict[str, A
         usd_text = f"El dólar (UUP) se mueve estable ({uup_3m:+.1f}% en 3M)" if uup_3m is not None else "Dólar en rango estable"
         usd_text += ", sin generar distorsiones cambiarias relevantes sobre los activos de riesgo."
 
-    # Señal Euro / Dólar (EUR/USD) para inversor residente en zona Euro
+    # Señal Euro / Dólar (EUR/USD) — referencia secundaria en Sección 2
     eurusd_signal: dict[str, Any] | None = None
     eurusd_text = ""
     if eurusd is not None:
@@ -1056,43 +1059,38 @@ def build_global_context(scored: pd.DataFrame, latest: pd.Series) -> dict[str, A
             eur_tone = "amber"
             eur_stance = "cubrir_nuevos_tramos"
             eur_action = (
-                "Priorizar clases cubiertas en EUR (EUR-Hedged) para nuevas compras tácticas en bolsa USA: "
-                "comprar USD en máximos suma riesgo de divisa si el euro rebota hacia su media. "
-                "En ventas en euforia, repatriar a EUR captura además un tipo de cambio favorable."
+                "Referencia cambiaria: el USD está caro frente al euro; si añades nuevos ETFs USA, "
+                "puedes valorar clase EUR-Hedged para no asumir riesgo divisa en máximos del dólar."
             )
             eurusd_text = (
-                f"EUR/USD en {eurusd:.4f} ({eurusd_dist:+.1f}% vs SMA200; P{eurusd_pct:.0f} de 2A): "
-                "el dólar está históricamente caro frente al euro, por lo que conviene valorar cobertura EUR en tramos nuevos."
+                f"Referencia EUR/USD en {eurusd:.4f} ({eurusd_dist:+.1f}% vs SMA200; P{eurusd_pct:.0f} de 2A): dólar caro."
                 if (eurusd_dist is not None and eurusd_pct is not None)
-                else f"EUR/USD en {eurusd:.4f}: dólar caro frente al euro, valorar cobertura EUR en nuevas compras."
+                else f"Referencia EUR/USD en {eurusd:.4f}: dólar caro."
             )
         elif usd_cheap:
             eur_label = "USD barato · Comprar sin cubrir"
             eur_tone = "green"
             eur_stance = "sin_cubrir"
             eur_action = (
-                "Comprar activos USA sin cubrir divisa: el euro está fuerte frente al dólar, abaratando la entrada en EUR "
-                "y dejando margen de amortiguador natural si el USD rebota en futuras correcciones."
+                "Referencia cambiaria: el euro cotiza fuerte frente al dólar; entorno favorable para aportar "
+                "sin pagar coste de cobertura EUR."
             )
             eurusd_text = (
-                f"EUR/USD en {eurusd:.4f} ({eurusd_dist:+.1f}% vs SMA200; P{eurusd_pct:.0f} de 2A): "
-                "el euro cotiza fuerte frente al dólar; ventana favorable para aportar a tech USA sin coste de cobertura."
+                f"Referencia EUR/USD en {eurusd:.4f} ({eurusd_dist:+.1f}% vs SMA200; P{eurusd_pct:.0f} de 2A): dólar barato."
                 if (eurusd_dist is not None and eurusd_pct is not None)
-                else f"EUR/USD en {eurusd:.4f}: dólar barato frente al euro, favorable para invertir sin cubrir."
+                else f"Referencia EUR/USD en {eurusd:.4f}: dólar barato."
             )
         else:
             eur_label = "EUR/USD equilibrado"
             eur_tone = "slate"
             eur_stance = "neutral"
             eur_action = (
-                "Divisa en zona intermedia: no hace falta pagar el coste de cobertura (diferencial de tipos Fed–BCE); "
-                "decidir entradas y salidas por señal macro y valoración."
+                "Referencia cambiaria en rango intermedio: no compensa pagar coste de cobertura."
             )
             eurusd_text = (
-                f"EUR/USD en {eurusd:.4f} ({eurusd_dist:+.1f}% vs SMA200; P{eurusd_pct:.0f} de 2A): "
-                "tipo de cambio equilibrado sin sesgo extremo para un inversor en euros."
+                f"Referencia EUR/USD en {eurusd:.4f} ({eurusd_dist:+.1f}% vs SMA200; P{eurusd_pct:.0f} de 2A): rango equilibrado."
                 if (eurusd_dist is not None and eurusd_pct is not None)
-                else f"EUR/USD en {eurusd:.4f}: tipo de cambio en rango equilibrado."
+                else f"Referencia EUR/USD en {eurusd:.4f}: rango equilibrado."
             )
         eurusd_signal = {
             "label": eur_label,
@@ -1102,25 +1100,97 @@ def build_global_context(scored: pd.DataFrame, latest: pd.Series) -> dict[str, A
             "summary": eurusd_text,
         }
 
-    # Diagnóstico Cobre/Oro
-    if cg_3m is not None and cg_3m >= 5.0:
-        cg_label = "Cobre/Oro al alza (apetito cíclico)"
-        cg_tone = "green"
-        cg_text = f"El ratio Cobre/Oro avanza {cg_3m:+.1f}% en 3 meses, señal diaria de tracción industrial y demanda real por encima del miedo."
-    elif cg_3m is not None and cg_3m <= -5.0:
-        cg_label = "Cobre/Oro a la baja (cautela / refugio)"
-        cg_tone = "amber"
-        cg_text = f"El ratio Cobre/Oro cae {cg_3m:+.1f}% en 3 meses, reflejando mayor demanda de refugio (oro) o enfriamiento industrial antes de que aparezca en los datos mensuales."
-    else:
-        cg_label = "Cobre/Oro equilibrado"
-        cg_tone = "slate"
+    # Diagnóstico enriquecido Cobre/Oro (CPER/GLD) — termómetro diario adelantado de ciclo industrial y capex
+    legs_detail = (
+        f" (Cobre CPER {cper_3m:+.1f}% vs Oro GLD {gld_3m:+.1f}% en 3M)"
+        if (cper_3m is not None and gld_3m is not None)
+        else ""
+    )
+    dist_detail = f"; {cg_dist:+.1f}% vs SMA200" if cg_dist is not None else ""
+    pct_detail = f"; P{cg_pct:.0f} de 2A" if cg_pct is not None else ""
+
+    if (cg_3m is not None and cg_3m >= 4.0) or (cg_dist is not None and cg_dist >= 3.0 and (cg_3m is None or cg_3m >= 1.5)):
+        if cper_3m is None or cper_3m >= 0.0:
+            cg_label = "Cobre/Oro al alza · Tracción industrial"
+            cg_tone = "green"
+            cg_driver = "Cobre lidera al alza (expansión / capex)"
+            cg_action = (
+                "Demanda industrial real por delante de los datos mensuales (M3): confirma tracción de capex "
+                "de electrificación, redes y centros de datos IA, apoyando a semiconductores y cíclicos."
+            )
+        else:
+            cg_label = "Cobre/Oro al alza · Alivio de refugio"
+            cg_tone = "slate"
+            cg_driver = "Oro cede más que Cobre (descompresión defensiva)"
+            cg_action = (
+                "El ratio mejora porque se relaja la demanda de oro refugio más que por un boom del cobre: "
+                "señal constructiva de menor miedo, pero vigilar que el cobre confirme en positivo."
+            )
         cg_text = (
-            f"El ratio Cobre/Oro permanece equilibrado ({cg_3m:+.1f}% en 3 meses), sin señales extremas de recesión ni de boom industrial."
+            f"El ratio Cobre/Oro avanza {cg_3m:+.1f}% en 3M{dist_detail}{pct_detail}{legs_detail}: {cg_action}"
             if cg_3m is not None
-            else "Ratio Cobre/Oro en rango equilibrado."
+            else f"El ratio Cobre/Oro apunta al alza{dist_detail}{legs_detail}: {cg_action}"
+        )
+    elif (cg_3m is not None and cg_3m <= -4.0) or (cg_dist is not None and cg_dist <= -3.0 and (cg_3m is None or cg_3m <= -1.5)):
+        if cper_3m is not None and gld_3m is not None and cper_3m < -1.0 and gld_3m >= 1.0:
+            cg_label = "Cobre/Oro a la baja · Enfriamiento industrial"
+            cg_tone = "red" if (cg_3m is not None and cg_3m <= -8.0) else "amber"
+            cg_driver = "Cobre cae + Oro sube (enfriamiento y refugio)"
+            cg_action = (
+                "Doble aviso adelantado: cae la demanda industrial (cobre) mientras entra flujo a refugio (oro). "
+                "Suele anticipar moderación en los datos de M3 (1–3 meses antes) y pide selectividad en cíclicos y semiconductores."
+            )
+        elif cper_3m is not None and gld_3m is not None and cper_3m >= 0.0 and gld_3m > cper_3m:
+            cg_label = "Cobre/Oro a la baja · Demanda de oro refugio"
+            cg_tone = "amber"
+            cg_driver = "Ambos suben, pero Oro lidera (refugio / bancos centrales)"
+            cg_action = (
+                "El cobre sigue en positivo, pero el oro corre más por demanda de refugio/bancos centrales: "
+                "no confirma contracción industrial todavía, aunque refleja prima defensiva frente a tipos altos."
+            )
+        elif cper_3m is not None and gld_3m is not None and cper_3m < 0.0 and gld_3m < 0.0:
+            cg_label = "Cobre/Oro a la baja · Presión de liquidez"
+            cg_tone = "amber"
+            cg_driver = "Cobre cae más que Oro (liquidez exigente / USD fuerte)"
+            cg_action = (
+                "Retroceden tanto el cobre como el oro, con mayor castigo en el metal industrial: patrón típico "
+                "de liquidez financiera apretada y dólar fuerte más que de recesión industrial pura."
+            )
+        else:
+            cg_label = "Cobre/Oro a la baja · Cautela industrial"
+            cg_tone = "amber"
+            cg_driver = "Ratio cediendo en 3M (cautela cíclica)"
+            cg_action = (
+                "Refleja mayor demanda de refugio o enfriamiento industrial antes de que aparezca en los datos mensuales de M3."
+            )
+        cg_text = (
+            f"El ratio Cobre/Oro cae {cg_3m:+.1f}% en 3M{dist_detail}{pct_detail}{legs_detail}: {cg_action}"
+            if cg_3m is not None
+            else f"El ratio Cobre/Oro cede terreno{dist_detail}{legs_detail}: {cg_action}"
+        )
+    else:
+        cg_label = "Cobre/Oro equilibrado · Ciclo estable"
+        cg_tone = "slate"
+        cg_driver = "Cobre y Oro en equilibrio"
+        cg_action = (
+            "Sin señal extrema de enfriamiento ni de recalentamiento industrial: el pulso diario de actividad "
+            "acompaña de forma estable a los datos de M3."
+        )
+        cg_text = (
+            f"El ratio Cobre/Oro permanece equilibrado ({cg_3m:+.1f}% en 3M{dist_detail}{pct_detail}){legs_detail}: {cg_action}"
+            if cg_3m is not None
+            else f"Ratio Cobre/Oro en rango equilibrado{legs_detail}: {cg_action}"
         )
 
-    # Serie 5 años normalizada a base 100 para visualizar UUP, EUR/USD y Cobre/Oro juntos
+    copper_gold_signal = {
+        "label": cg_label,
+        "tone": cg_tone,
+        "driver_label": cg_driver,
+        "action_note": cg_action,
+        "summary": cg_text,
+    }
+
+    # Serie 5 años normalizada a base 100 para visualizar Cobre/Oro, Dólar (UUP) y EUR/USD
     cutoff = scored.index[-1] - pd.DateOffset(years=5)
     sub = scored[scored.index >= cutoff].copy()
     uup_s = _col_or_nan(sub, "uup_price")
@@ -1156,7 +1226,7 @@ def build_global_context(scored: pd.DataFrame, latest: pd.Series) -> dict[str, A
                 }
             )
 
-    narrative_parts = [p for p in (eurusd_text, usd_text, cg_text) if p]
+    narrative_parts = [p for p in (cg_text, usd_text) if p]
 
     return {
         "kpis": {
@@ -1174,12 +1244,15 @@ def build_global_context(scored: pd.DataFrame, latest: pd.Series) -> dict[str, A
             "smh_roc_3m_pct": smh_3m_usd,
             "smh_eur_roc_3m_pct": smh_3m_eur,
             "copper_gold_ratio": cg_ratio,
+            "copper_gold_dist_sma200_pct": cg_dist,
             "copper_gold_roc_3m_pct": cg_3m,
             "copper_gold_2y_pct": cg_pct,
+            "cper_roc_3m_pct": cper_3m,
+            "gld_roc_3m_pct": gld_3m,
         },
         "dollar_signal": {"label": usd_label, "tone": usd_tone},
         "eurusd_signal": eurusd_signal,
-        "copper_gold_signal": {"label": cg_label, "tone": cg_tone},
+        "copper_gold_signal": copper_gold_signal,
         "narrative": " ".join(narrative_parts).strip(),
         "series": series,
     }
@@ -1536,7 +1609,7 @@ def compute_recent_shifts(scored: pd.DataFrame) -> dict[str, Any]:
     dfii10_5d_bp = round(dfii10_5d_raw * 100.0, 0) if dfii10_5d_raw is not None else None
     hy_5d_bp = _diff("hy_oas_bp", 5, 0)
     ccc_5d_bp = _diff("ccc_oas_bp", 5, 0)
-    eurusd_5d = _pct("eurusd_price", 5, 1)
+    cg_5d = _pct("copper_gold_ratio", 5, 1)
 
     highlights: list[dict[str, str]] = []
     if score_5d is not None:
@@ -1558,9 +1631,9 @@ def compute_recent_shifts(scored: pd.DataFrame) -> dict[str, Any]:
     if hy_5d_bp is not None and abs(hy_5d_bp) >= 10.0:
         tone = "red" if hy_5d_bp >= 20.0 else ("green" if hy_5d_bp <= -20.0 else "slate")
         highlights.append({"label": "HY OAS 5D", "value": f"{hy_5d_bp:+.0f} pb", "tone": tone})
-    if eurusd_5d is not None and abs(eurusd_5d) >= 0.6:
-        tone = "amber" if eurusd_5d <= -1.0 else ("green" if eurusd_5d >= 1.0 else "slate")
-        highlights.append({"label": "EUR/USD 5D", "value": f"{eurusd_5d:+.1f}%", "tone": tone})
+    if cg_5d is not None and abs(cg_5d) >= 1.5:
+        tone = "green" if cg_5d >= 2.5 else ("amber" if cg_5d <= -2.5 else "slate")
+        highlights.append({"label": "Cobre/Oro 5D", "value": f"{cg_5d:+.1f}%", "tone": tone})
 
     return {
         "score_1d_delta": score_1d,
@@ -1573,7 +1646,7 @@ def compute_recent_shifts(scored: pd.DataFrame) -> dict[str, Any]:
         "dfii10_5d_bp": dfii10_5d_bp,
         "hy_oas_5d_bp": hy_5d_bp,
         "ccc_oas_5d_bp": ccc_5d_bp,
-        "eurusd_5d_pct": eurusd_5d,
+        "copper_gold_5d_pct": cg_5d,
         "highlights": highlights[:5],
     }
 

@@ -437,6 +437,7 @@ def compute_all_indicators(
     uup_sma200 = uup.rolling(window=200, min_periods=126).mean()
     eurusd_sma200 = eurusd.rolling(window=200, min_periods=126).mean()
     copper_gold_ratio = cper / gld.replace(0.0, np.nan)
+    copper_gold_sma200 = copper_gold_ratio.rolling(window=200, min_periods=126).mean()
 
     qqq_eur = qqq / eurusd.replace(0.0, np.nan)
     smh_eur = smh / eurusd.replace(0.0, np.nan)
@@ -466,8 +467,12 @@ def compute_all_indicators(
             "sectors_above_sma20_count": sec_above20,
             "pct_sectors_above_sma20": pct_sec20,
             "gld_price": gld,
+            "gld_roc_3m_pct": (gld / gld.shift(63).replace(0.0, np.nan) - 1.0) * 100.0,
             "cper_price": cper,
+            "cper_roc_3m_pct": (cper / cper.shift(63).replace(0.0, np.nan) - 1.0) * 100.0,
             "copper_gold_ratio": copper_gold_ratio,
+            "copper_gold_sma200": copper_gold_sma200,
+            "copper_gold_dist_sma200_pct": (copper_gold_ratio / copper_gold_sma200.replace(0.0, np.nan) - 1.0) * 100.0,
             "copper_gold_roc_3m_pct": (copper_gold_ratio / copper_gold_ratio.shift(63).replace(0.0, np.nan) - 1.0) * 100.0,
             "copper_gold_2y_pct": rolling_percentile_0_100(copper_gold_ratio, window=504, min_periods=126),
         },

@@ -90,12 +90,17 @@ def test_fastapi_endpoints_with_synthetic_data(synthetic_aligned_df, monkeypatch
     assert "rising" in summary["top_movers_1m"] and "falling" in summary["top_movers_1m"]
     assert all("freshness" in m and "weighted_contribution" in m for m in dash["modules"])
 
-    # Bloque 2: Contexto global diario (Dólar UUP, EUR/USD y Cobre/Oro)
+    # Bloque 2: Contexto global diario (Cobre/Oro, Dólar UUP y ref. EUR/USD)
     assert summary["global_context"] is not None
     assert summary["global_context"]["kpis"]["uup_price"] is not None
     assert summary["global_context"]["kpis"]["eurusd_price"] is not None
     assert summary["global_context"]["eurusd_signal"] is not None
     assert summary["global_context"]["kpis"]["copper_gold_ratio"] is not None
+    assert summary["global_context"]["kpis"]["copper_gold_dist_sma200_pct"] is not None
+    assert summary["global_context"]["kpis"]["cper_roc_3m_pct"] is not None
+    assert summary["global_context"]["kpis"]["gld_roc_3m_pct"] is not None
+    assert summary["global_context"]["copper_gold_signal"]["driver_label"]
+    assert summary["global_context"]["copper_gold_signal"]["action_note"]
     assert len(summary["global_context"]["series"]) > 50
 
     for ticker in ("QQQ", "SMH", "SPY"):

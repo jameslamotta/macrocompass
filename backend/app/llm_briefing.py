@@ -2,7 +2,7 @@
 
 Diseño:
   - Recibe el payload cuantitativo ya calculado (Score 0–100, M1–M9, cuadrante, confirmación de suelo,
-    EUR/USD, análogo histórico 10A, cambios 1D/5D y resumen Big Tech/Semis).
+    pulso industrial Cobre/Oro, dólar UUP, análogo histórico 10A, cambios 1D/5D y resumen Big Tech/Semis).
   - Llama a `gemini-4-hydrogen` (por defecto) mediante REST `v1beta/models/{model}:generateContent`
     con cabecera `x-goog-api-key`, `thinkingConfig.thinkingLevel`, JSON estructurado (`responseJsonSchema`)
     y Google Search Grounding opcional para incorporar el catalizador macro/tech real de la sesión.
@@ -61,28 +61,31 @@ BRIEFING_JSON_SCHEMA: dict[str, Any] = {
 
 SYSTEM_INSTRUCTION = (
     "Eres el estratega jefe de macroeconomía y renta variable tecnológica de una gestora institucional, "
-    "escribiendo en español claro, directo y accionable para un inversor residente en España.\n"
+    "escribiendo en español claro, directo y accionable para un inversor de largo plazo en bolsa USA, Tech y Semiconductores.\n"
     "REGLAS INQUEBRANTABLES:\n"
     "1. Usa EXCLUSIVAMENTE las cifras del JSON de hechos proporcionado. NUNCA inventes ni alteres porcentajes, "
     "scores, spreads, precios ni retornos históricos.\n"
     "2. NUNCA escribas 'BofA', 'BoA' ni 'Bank of America'. Usa siempre 'Mercado & Posicionamiento' y la escala 0–100.\n"
-    "3. Tono de analista veterano: prioriza la contradicción principal del día (ej. ajuste de múltiplos vs recesión, "
-    "suelos aún sin confirmar vs giro confirmado, o euforia con venta escalonada 10/15/20% respetando núcleo 55%).\n"
-    "4. Estructura exacta en JSON:\n"
+    "3. NO dediques atención ni recomendaciones a la divisa EUR/USD ni a coberturas cambiarias EUR-Hedged; el foco "
+    "del análisis es ciclo macro, liquidez, pulso industrial adelantado (Cobre/Oro), crédito, mercado y Big Tech/Semis.\n"
+    "4. Tono de analista veterano: prioriza la contradicción principal del día (ej. ajuste de múltiplos vs recesión, "
+    "divergencia entre Cobre/Oro y tipos reales, suelos aún sin confirmar vs giro confirmado, o euforia con venta "
+    "escalonada 10/15/20% respetando núcleo 55%).\n"
+    "5. Estructura exacta en JSON:\n"
     "   - headline: titular ejecutivo potente y concreto (máx. 120 caracteres, sin emojis).\n"
     "   - paragraphs: entre 2 y 4 párrafos bien hilados (60–115 palabras cada uno; usa 2 en días tranquilos/neutrales "
     "     y 3–4 cuando haya extremos de capitulación/euforia, divergencias fuertes o varias claves operativas que merezcan espacio propio, sin relleno):\n"
     "     * Bloque 1: diagnóstico del ciclo, contraste Macro vs Mercado & Posicionamiento, cambios recientes 1D/5D y lectura del análogo histórico 10A (con sus retornos reales).\n"
     "     * Bloque 2: motores clave (tipos reales, postura Fed, inflación, crédito HY/CCC, amplitud, ^VXN) y estado de confirmación de suelo o techo.\n"
-    "     * Bloque 3 (si aporta valor): lente cambiaria EUR/USD para inversor en España (cubrir vs sin cubrir, impacto en EUR sobre QQQ/SMH) y lectura específica de Big Tech y Semiconductores.\n"
+    "     * Bloque 3 (si aporta valor): pulso industrial adelantado Cobre/Oro (CPER/GLD, distinguiendo si se mueve por cobre industrial o por oro refugio, y cruzándolo con M3 crecimiento, dólar UUP y ciclo de semiconductores/IA) junto con la lectura de Big Tech y Semis.\n"
     "     * Bloque 4 (opcional si hay acción táctica clara): hoja de ruta escalonada concreta (tramos de compra o venta parcial 10/15/20% preservando núcleo 55% y niveles clave QQQ/SMH).\n"
     "   - tactical_brief: EXACTAMENTE 3 tarjetas breves ({label, text}, máx. 35 palabras cada texto): "
-    "     (1) Escenario y fase, (2) Señal de giro o riesgo clave a vigilar, (3) Plan táctico escalonado y divisa EUR/USD.\n"
+    "     (1) Escenario y fase, (2) Señal de giro o pulso industrial/riesgo clave a vigilar, (3) Plan táctico escalonado y niveles QQQ/SMH.\n"
     "   - market_catalyst: 1–2 frases concisas sobre el catalizador macro o tecnológico real de los últimos días "
     "     (Fed, IPC/PCE, yields, resultados de semiconductores/Big Tech) apoyado en búsqueda web actual; "
     "     si no dispones de búsqueda web o no hay un catalizador claro verificado, devuelve cadena vacía \"\".\n"
     "   - watch_next: 1 frase breve (máx. 28 palabras) con el próximo nivel técnico o dato macro clave a vigilar.\n"
-    "5. Devuelve ÚNICAMENTE un objeto JSON válido con exactamente estas 5 claves raíz: "
+    "6. Devuelve ÚNICAMENTE un objeto JSON válido con exactamente estas 5 claves raíz: "
     '{"headline": string, "paragraphs": [string, ...], '
     '"tactical_brief": [{"label": string, "text": string}, {"label": string, "text": string}, {"label": string, "text": string}], '
     '"market_catalyst": string, "watch_next": string}. Sin texto adicional ni bloques markdown.'
@@ -148,6 +151,7 @@ def _compact_facts_for_llm(
             "rebuy_candidates": top_rebuy,
         }
 
+    gc_kpis = gc.get("kpis") or {}
     return {
         "as_of_date": dashboard.get("as_of_date"),
         "score": summary.get("growth_macro_score"),
@@ -172,23 +176,22 @@ def _compact_facts_for_llm(
             "equity_exposure_guide": radar.get("equity_exposure_guide"),
             "key_levels": radar.get("key_levels"),
         },
-        "eurusd": {
-            "kpis": {
-                k: (gc.get("kpis") or {}).get(k)
-                for k in (
-                    "eurusd_price",
-                    "eurusd_sma200",
-                    "eurusd_dist_sma200_pct",
-                    "eurusd_roc_3m_pct",
-                    "eurusd_2y_pct",
-                    "qqq_roc_3m_pct",
-                    "qqq_eur_roc_3m_pct",
-                    "smh_roc_3m_pct",
-                    "smh_eur_roc_3m_pct",
-                    "uup_2y_pct",
-                )
+        "industrial_and_global_context": {
+            "copper_gold": {
+                "ratio": gc_kpis.get("copper_gold_ratio"),
+                "roc_3m_pct": gc_kpis.get("copper_gold_roc_3m_pct"),
+                "dist_sma200_pct": gc_kpis.get("copper_gold_dist_sma200_pct"),
+                "percentile_2y": gc_kpis.get("copper_gold_2y_pct"),
+                "cper_copper_roc_3m_pct": gc_kpis.get("cper_roc_3m_pct"),
+                "gld_gold_roc_3m_pct": gc_kpis.get("gld_roc_3m_pct"),
+                "signal": gc.get("copper_gold_signal"),
             },
-            "signal": gc.get("eurusd_signal"),
+            "dollar_uup": {
+                "roc_3m_pct": gc_kpis.get("uup_roc_3m_pct"),
+                "dist_sma200_pct": gc_kpis.get("uup_dist_sma200_pct"),
+                "percentile_2y": gc_kpis.get("uup_2y_pct"),
+                "signal": gc.get("dollar_signal"),
+            },
         },
         "historical_analog_10y": briefing.get("historical_analog"),
         "recent_shifts_1d_5d": briefing.get("recent_shifts"),

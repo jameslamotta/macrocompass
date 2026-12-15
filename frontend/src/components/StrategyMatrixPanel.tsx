@@ -251,36 +251,54 @@ export function StrategyMatrixPanel({
             })}
           </div>
 
-          {globalContext?.eurusd_signal && (
+          {globalContext?.copper_gold_signal && (
             <div className="mt-3.5 rounded-xl border border-[#DCE4EE] bg-[#F8FAFD] px-3.5 py-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[11px] font-bold tracking-wide text-[#162C4E] uppercase">
-                    Divisa EUR/USD · Lente inversor en euros
+                    Pulso Industrial Adelantado · Cobre / Oro (CPER/GLD)
                   </span>
                   <span
                     className={`rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${
-                      globalContext.eurusd_signal.tone === "amber"
+                      globalContext.copper_gold_signal.tone === "red"
+                        ? "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]"
+                        : globalContext.copper_gold_signal.tone === "amber"
                         ? "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]"
-                        : globalContext.eurusd_signal.tone === "green"
+                        : globalContext.copper_gold_signal.tone === "green"
                         ? "border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D]"
                         : "border-[#E5E7EB] bg-white text-[#374151]"
                     }`}
                   >
-                    {globalContext.eurusd_signal.label}
+                    {globalContext.copper_gold_signal.label}
                   </span>
                 </div>
                 <a
                   href="#global-context-panel"
                   className="text-[11px] font-semibold text-[#2573C2] tabular-nums hover:underline"
                 >
-                  EUR/USD {globalContext.kpis.eurusd_price?.toFixed(4) ?? "N/D"} (
-                  {formatSigned(globalContext.kpis.eurusd_dist_sma200_pct, "%", 1)} vs SMA200) →
+                  Cobre/Oro {formatSigned(globalContext.kpis.copper_gold_roc_3m_pct, "%", 1)} 3M
+                  {globalContext.kpis.copper_gold_dist_sma200_pct != null &&
+                    ` (${formatSigned(globalContext.kpis.copper_gold_dist_sma200_pct, "%", 1)} vs SMA200)`}{" "}
+                  · P{globalContext.kpis.copper_gold_2y_pct?.toFixed(0) ?? "—"} →
                 </a>
               </div>
-              <p className="mt-1 text-[11.5px] leading-snug text-[#334155]">
-                {globalContext.eurusd_signal.action_note}
-              </p>
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[#475569] tabular-nums">
+                {globalContext.kpis.cper_roc_3m_pct != null && globalContext.kpis.gld_roc_3m_pct != null && (
+                  <span>
+                    <strong className="text-[#111827]">Desglose 3M:</strong> Cobre (CPER){" "}
+                    <strong>{formatSigned(globalContext.kpis.cper_roc_3m_pct, "%", 1)}</strong> vs Oro (GLD){" "}
+                    <strong>{formatSigned(globalContext.kpis.gld_roc_3m_pct, "%", 1)}</strong>
+                  </span>
+                )}
+                {globalContext.copper_gold_signal.driver_label && (
+                  <span className="text-[#64748B]">· {globalContext.copper_gold_signal.driver_label}</span>
+                )}
+              </div>
+              {globalContext.copper_gold_signal.action_note && (
+                <p className="mt-1 text-[11.5px] leading-snug text-[#334155]">
+                  {globalContext.copper_gold_signal.action_note}
+                </p>
+              )}
             </div>
           )}
         </div>

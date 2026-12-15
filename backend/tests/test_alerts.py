@@ -122,8 +122,15 @@ def test_format_alert_message_and_sqlite_state(tmp_path):
 def test_mag7_semis_euphoria_alert_triggers_escalates_and_deduplicates():
     p_neutral = _sample_payload(68.0, "calentamiento", "Calentamiento", ew_active=False)
     p_neutral["summary"]["global_context"] = {
-        "kpis": {"eurusd_price": 1.045, "eurusd_dist_sma200_pct": -3.2},
+        "kpis": {
+            "eurusd_price": 1.045,
+            "eurusd_dist_sma200_pct": -3.2,
+            "copper_gold_roc_3m_pct": -5.5,
+            "cper_roc_3m_pct": -2.1,
+            "gld_roc_3m_pct": 3.6,
+        },
         "eurusd_signal": {"label": "USD caro · Valorar cobertura EUR", "hedging_stance": "cubrir_nuevos_tramos"},
+        "copper_gold_signal": {"label": "Cobre/Oro a la baja · Enfriamiento industrial", "tone": "amber"},
     }
     prev = {
         "as_of_date": "2026-12-10",
@@ -147,7 +154,8 @@ def test_mag7_semis_euphoria_alert_triggers_escalates_and_deduplicates():
     msg = format_alert_message(p_neutral, reasons, last_alert=prev, euphoria_payload=euph_trim1)
     assert "MAG7 & SEMIS" in msg
     assert "NVDA" in msg
-    assert "EUR/USD" in msg
+    assert "EUR/USD" not in msg
+    assert "COBRE/ORO" in msg
 
     # 2) Al día siguiente sigue exactamente igual -> silencio (sin spam)
     prev_sent = dict(prev, euphoria_signature="NVDA:trim1")

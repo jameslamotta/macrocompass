@@ -1996,7 +1996,7 @@ def build_daily_macro_briefing(
     cap_max: float = 25.0,
     euph_min: float = 76.0,
 ) -> dict[str, Any]:
-    """Genera un resumen editorial de analista veterano: contexto, suelos/giros, venta escalonada y EUR/USD."""
+    """Genera un resumen editorial de analista veterano: contexto, suelos/giros, pulso industrial y venta escalonada."""
     del bofa_0_10  # Reservado por compatibilidad de firma; la narrativa opera en escala 0-100.
     d_parts = as_of_date.split("-")
     date_es = f"{d_parts[2]}/{d_parts[1]}/{d_parts[0]}" if len(d_parts) == 3 else as_of_date
@@ -2011,7 +2011,6 @@ def build_daily_macro_briefing(
     bottom_conf = radar.get("bottom_confirmation") or {}
     quad = kpis.get("macro_quadrant") or {}
     gctx = kpis.get("global_context") or {}
-    eur_sig = gctx.get("eurusd_signal") if isinstance(gctx, dict) else None
     consec_days = radar.get("consecutive_days_in_regime")
 
     # Tendencia de fondo
@@ -2150,7 +2149,7 @@ def build_daily_macro_briefing(
         + nature_sentence
     ).strip()
 
-    # Párrafo 2: Síntesis 100% fiel a los datos de los motores + divisa EUR/USD
+    # Párrafo 2: Síntesis 100% fiel a los datos de los motores + pulso industrial Cobre/Oro
     drivers: list[str] = []
 
     # 1) Liquidez, tipos reales y Fed (distinguiendo NIVEL de cambio 3M)
@@ -2259,21 +2258,21 @@ def build_daily_macro_briefing(
             mkt_phrase = "la participación bursátil es selectiva y la volatilidad permanece en zona intermedia"
         drivers.append(f"En mercado, {mkt_phrase}")
 
-    # 5) Lente EUR/USD si aporta señal relevante
-    if isinstance(eur_sig, dict) and eur_sig.get("hedging_stance") in ("cubrir_nuevos_tramos", "sin_cubrir"):
-        eur_px = (gctx.get("kpis") or {}).get("eurusd_price")
-        if eur_sig["hedging_stance"] == "cubrir_nuevos_tramos":
-            drivers.append(
-                f"Para un inversor en euros, el USD está caro (EUR/USD en {eur_px:.4f}): valorar cobertura EUR en nuevas entradas tácticas"
-                if eur_px is not None
-                else "Para un inversor en euros, el USD está caro: valorar cobertura EUR en nuevas entradas tácticas"
-            )
-        else:
-            drivers.append(
-                f"Para un inversor en euros, el USD está barato (EUR/USD en {eur_px:.4f}): entorno favorable para aportar sin cubrir divisa"
-                if eur_px is not None
-                else "Para un inversor en euros, el USD está barato: favorable para aportar sin cubrir divisa"
-            )
+    # 5) Pulso industrial adelantado Cobre/Oro (CPER/GLD) si aporta señal relevante
+    cg_sig = gctx.get("copper_gold_signal") if isinstance(gctx, dict) else None
+    cg_kpis = (gctx.get("kpis") or {}) if isinstance(gctx, dict) else {}
+    cg_3m = cg_kpis.get("copper_gold_roc_3m_pct")
+    cper_3m = cg_kpis.get("cper_roc_3m_pct")
+    gld_3m = cg_kpis.get("gld_roc_3m_pct")
+    if isinstance(cg_sig, dict) and cg_3m is not None and abs(float(cg_3m)) >= 4.0:
+        legs_txt = (
+            f" (Cobre {float(cper_3m):+.1f}% vs Oro {float(gld_3m):+.1f}%)"
+            if (cper_3m is not None and gld_3m is not None)
+            else ""
+        )
+        drivers.append(
+            f"Como pulso industrial adelantado, el ratio Cobre/Oro marca {float(cg_3m):+.1f}% en 3M{legs_txt}: {cg_sig.get('driver_label') or cg_sig.get('label', '')}"
+        )
 
     p2 = ". ".join(drivers) + "." if drivers else (
         "Los distintos bloques macroeconómicos y de mercado no muestran extremos coordinados por el momento."
@@ -2303,14 +2302,14 @@ def build_daily_macro_briefing(
         plan_title = "Venta escalonada (10/15/20%)"
         plan_text = (
             "Recortar en fuerza por tramos (10% en Recorte 1, +15% en Recorte 2, +20% con confirmación) manteniendo siempre el núcleo del 55%. "
-            "En España, usar traspaso de fondos indexados cuando sea posible para diferir impuestos."
+            "Priorizar traspasos entre fondos indexados cuando sea posible para diferir impuestos."
         )
     else:
         turn_title = "Equilibrio · Próximo catalizador"
         turn_text = (radar.get("proximity") or {}).get("next_watch") or "Sin extremos activos; vigilar proximidad a <25 o ≥76."
-        plan_title = "Disciplina y divisa"
+        plan_title = "Pulso industrial y disciplina"
         plan_text = (
-            (eur_sig.get("action_note") if isinstance(eur_sig, dict) else None)
+            (cg_sig.get("action_note") if isinstance(cg_sig, dict) else None)
             or "Mantener la cartera núcleo invertida sin sobreoperar hasta que aparezca asimetría clara."
         )
 
@@ -2322,7 +2321,7 @@ def build_daily_macro_briefing(
         {"label": turn_title, "text": turn_text},
         {
             "label": plan_title,
-            "text": plan_text + (f" Divisa: {eur_sig['label']}." if isinstance(eur_sig, dict) and eur_sig.get("label") and "Divisa" not in plan_title else ""),
+            "text": plan_text,
         },
     ]
 

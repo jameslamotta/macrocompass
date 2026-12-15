@@ -282,6 +282,14 @@ export interface EurUsdSignal {
   summary: string;
 }
 
+export interface CopperGoldSignal {
+  label: string;
+  tone: string;
+  driver_label?: string;
+  action_note?: string;
+  summary?: string;
+}
+
 export interface GlobalContext {
   kpis: {
     uup_price: number | null;
@@ -298,12 +306,15 @@ export interface GlobalContext {
     smh_roc_3m_pct?: number | null;
     smh_eur_roc_3m_pct?: number | null;
     copper_gold_ratio: number | null;
+    copper_gold_dist_sma200_pct?: number | null;
     copper_gold_roc_3m_pct: number | null;
     copper_gold_2y_pct: number | null;
+    cper_roc_3m_pct?: number | null;
+    gld_roc_3m_pct?: number | null;
   };
   dollar_signal: { label: string; tone: string };
   eurusd_signal?: EurUsdSignal | null;
-  copper_gold_signal: { label: string; tone: string };
+  copper_gold_signal: CopperGoldSignal;
   narrative: string;
   series: GlobalContextPoint[];
 }

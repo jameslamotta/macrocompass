@@ -280,7 +280,7 @@ export default function MacroCompassPage() {
                   Visión General, Táctica, Estrategia, Mapa de Posicionamiento y Resumen
                 </h2>
                 <p className="text-[12px] text-[#3B5984]">
-                  Diagnóstico del ciclo, confirmación de suelos/techos, sesgos por clase de activo, divisa EUR/USD y tablero por módulo
+                  Diagnóstico del ciclo, confirmación de suelos/techos, sesgos por clase de activo, pulso industrial Cobre/Oro y tablero por módulo
                 </p>
               </div>
             </div>
@@ -352,10 +352,10 @@ export default function MacroCompassPage() {
                   Sección 2 · Motor de Señales y Evidencia Histórica
                 </div>
                 <h2 className="text-[16px] font-bold tracking-tight text-[#0F172A]">
-                  Indicadores Macro ({macroWeightPct}%), Mercado &amp; Posicionamiento ({marketWeightPct}%), EUR/USD y Backtest 10A
+                  Indicadores Macro ({macroWeightPct}%), Mercado &amp; Posicionamiento ({marketWeightPct}%), Contexto Global y Backtest 10A
                 </h2>
                 <p className="text-[12px] text-[#475569]">
-                  Desglose de los 9 módulos puntuados (M1–M9), contexto cambiario EUR/USD y validación histórica de alertas sobre QQQ, SMH y SPY
+                  Desglose de los 9 módulos puntuados (M1–M9), Cobre/Oro, Dólar (UUP), referencia EUR/USD y validación histórica sobre QQQ, SMH y SPY
                 </p>
               </div>
             </div>
@@ -500,7 +500,7 @@ export default function MacroCompassPage() {
                 </div>
               )}
 
-              {/* Contexto Global Diario y Señal EUR/USD (informativo · peso 0% en el Score) */}
+              {/* Contexto Global Diario: Cobre/Oro, Dólar UUP y ref. EUR/USD (informativo · peso 0% en el Score) */}
               {dashboard.summary.global_context && (
                 <GlobalContextPanel data={dashboard.summary.global_context} />
               )}
