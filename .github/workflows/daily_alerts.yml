@@ -21,6 +21,8 @@ on:
         type: boolean
         required: false
         default: false
+  repository_dispatch:
+    types: [daily-refresh, daily-alerts]
 
 permissions:
   contents: read
@@ -70,10 +72,10 @@ jobs:
           CACHE_TTL_HOURS: "0"
         run: |
           FLAGS="--weekly-summary"
-          if [ "${{ inputs.force }}" = "true" ]; then
+          if [ "${{ inputs.force }}" = "true" ] || [ "${{ github.event.client_payload.force }}" = "true" ]; then
             FLAGS="$FLAGS --force"
           fi
-          if [ "${{ inputs.dry_run }}" = "true" ]; then
+          if [ "${{ inputs.dry_run }}" = "true" ] || [ "${{ github.event.client_payload.dry_run }}" = "true" ]; then
             FLAGS="$FLAGS --dry-run"
           fi
           python -m app.alerts $FLAGS
