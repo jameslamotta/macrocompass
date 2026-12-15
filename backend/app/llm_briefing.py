@@ -36,7 +36,7 @@ BRIEFING_JSON_SCHEMA: dict[str, Any] = {
             "type": "array",
             "items": {"type": "string"},
             "minItems": 2,
-            "maxItems": 2,
+            "maxItems": 4,
         },
         "tactical_brief": {
             "type": "array",
@@ -68,11 +68,12 @@ SYSTEM_INSTRUCTION = (
     "suelos aún sin confirmar vs giro confirmado, o euforia con venta escalonada 10/15/20% respetando núcleo 55%).\n"
     "4. Estructura exacta en JSON:\n"
     "   - headline: titular ejecutivo potente y concreto (máx. 120 caracteres, sin emojis).\n"
-    "   - paragraphs: EXACTAMENTE 2 párrafos bien hilados (70–115 palabras cada uno).\n"
-    "     * Párrafo 1: diagnóstico del ciclo, contraste Macro vs Mercado & Posicionamiento, cambios recientes 1D/5D, "
-    "       lectura del análogo histórico 10A (con sus retornos reales) y confirmación de suelo o techo.\n"
-    "     * Párrafo 2: motores clave (tipos reales, Fed, inflación, crédito HY/CCC, amplitud, ^VXN), "
-    "       lente cambiaria EUR/USD (cubrir vs sin cubrir), situación de Big Tech y Semiconductores, y plan táctico escalonado.\n"
+    "   - paragraphs: entre 2 y 4 párrafos bien hilados (60–115 palabras cada uno; usa 2 en días tranquilos/neutrales "
+    "     y 3–4 cuando haya extremos de capitulación/euforia, divergencias fuertes o varias claves operativas que merezcan espacio propio, sin relleno):\n"
+    "     * Bloque 1: diagnóstico del ciclo, contraste Macro vs Mercado & Posicionamiento, cambios recientes 1D/5D y lectura del análogo histórico 10A (con sus retornos reales).\n"
+    "     * Bloque 2: motores clave (tipos reales, postura Fed, inflación, crédito HY/CCC, amplitud, ^VXN) y estado de confirmación de suelo o techo.\n"
+    "     * Bloque 3 (si aporta valor): lente cambiaria EUR/USD para inversor en España (cubrir vs sin cubrir, impacto en EUR sobre QQQ/SMH) y lectura específica de Big Tech y Semiconductores.\n"
+    "     * Bloque 4 (opcional si hay acción táctica clara): hoja de ruta escalonada concreta (tramos de compra o venta parcial 10/15/20% preservando núcleo 55% y niveles clave QQQ/SMH).\n"
     "   - tactical_brief: EXACTAMENTE 3 tarjetas breves ({label, text}, máx. 35 palabras cada texto): "
     "     (1) Escenario y fase, (2) Señal de giro o riesgo clave a vigilar, (3) Plan táctico escalonado y divisa EUR/USD.\n"
     "   - market_catalyst: 1–2 frases concisas sobre el catalizador macro o tecnológico real de los últimos días "
@@ -240,10 +241,10 @@ def _validate_briefing_json(parsed: Any) -> dict[str, Any] | None:
 
     if not (12 <= len(headline) <= 200):
         return None
-    if not isinstance(paragraphs_raw, list) or len(paragraphs_raw) != 2:
+    if not isinstance(paragraphs_raw, list) or not (2 <= len(paragraphs_raw) <= 4):
         return None
     paragraphs = [str(p or "").strip() for p in paragraphs_raw]
-    if any(not (60 <= len(p) <= 1300) for p in paragraphs):
+    if any(not (50 <= len(p) <= 1300) for p in paragraphs):
         return None
 
     if not isinstance(tactical_raw, list) or len(tactical_raw) != 3:

@@ -71,6 +71,7 @@ def test_gemini_4_hydrogen_request_contract_grounding_and_validation(monkeypatch
         "paragraphs": [
             "A cierre del día el modelo mantiene un tono de estrés controlado, con Macro y Mercado & Posicionamiento alineados y el análogo histórico 10A apuntando a asimetría positiva a 12 meses si se respeta la disciplina por tramos.",
             "Los tipos reales elevados y el dólar firme aconsejan valorar cobertura EUR en nuevas aportaciones y preparar entradas escalonadas en Big Tech y Semiconductores solo cuando se confirme estabilización en volatilidad y amplitud.",
+            "En términos tácticos, conviene reservar pólvora seca para los tramos 2 y 3 hasta que la curva de volatilidad y la amplitud de corto plazo confirmen un giro limpio del mercado.",
         ],
         "tactical_brief": [
             {"label": "Escenario actual", "text": "Ajuste financiero en curso; evitar compras impulsivas de golpe."},
@@ -116,7 +117,8 @@ def test_gemini_4_hydrogen_request_contract_grounding_and_validation(monkeypatch
     gen_cfg = req["body"]["generationConfig"]
     assert gen_cfg["thinkingConfig"] == {"thinkingLevel": "MEDIUM"}
     assert gen_cfg["responseMimeType"] == "application/json"
-    assert "responseJsonSchema" in gen_cfg
+    assert gen_cfg["responseJsonSchema"]["properties"]["paragraphs"]["minItems"] == 2
+    assert gen_cfg["responseJsonSchema"]["properties"]["paragraphs"]["maxItems"] == 4
     # Reglas oficiales Gemini 4: no enviar temperature/top_p/top_k/candidateCount
     for forbidden in ("temperature", "topP", "top_p", "topK", "top_k", "candidateCount"):
         assert forbidden not in gen_cfg
@@ -126,7 +128,7 @@ def test_gemini_4_hydrogen_request_contract_grounding_and_validation(monkeypatch
     assert res["model"] == "gemini-4-hydrogen"
     assert res["model_label"] == "Gemini 4 Hydrogen"
     assert res["grounded"] is True
-    assert len(res["paragraphs"]) == 2
+    assert 2 <= len(res["paragraphs"]) <= 4
     assert len(res["tactical_brief"]) == 3
     assert len(res["sources"]) == 2
     assert res["historical_analog"] is not None
