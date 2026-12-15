@@ -210,3 +210,68 @@ def test_gemini_retries_without_grounding_on_429_and_succeeds(monkeypatch):
     assert res["source"] == "gemini"
     assert res["model"] == "gemini-4-hydrogen"
     assert res["grounded"] is False
+
+
+def test_gemini_retries_on_transient_503_and_succeeds(monkeypatch):
+    _, dash = _build_synthetic_dashboard()
+    n_calls = 0
+
+    ok_payload = {
+        "headline": "Estrés financiero sin recesión: disciplina escalonada en tech",
+        "paragraphs": [
+            "MacroCompass marca estrés técnico en zona baja del histórico, con el bloque Macro y Mercado & Posicionamiento alineados y el análogo 10A apuntando a recuperación progresiva a 6 y 12 meses.",
+            "Con tipos reales exigentes y dólar caro en EUR/USD, conviene preparar compras escalonadas valorando cobertura EUR y esperar confirmación en volatilidad y amplitud.",
+        ],
+        "tactical_brief": [
+            {"label": "Escenario", "text": "Ajuste de múltiplos por tipos reales sin contracción económica."},
+            {"label": "Giro de suelo", "text": "Esperar caída de ^VXN y sectores recuperando la SMA20."},
+            {"label": "Plan y divisa", "text": "Preparar compras escalonadas valorando cobertura EUR."},
+        ],
+        "market_catalyst": "",
+        "watch_next": "Cierre de QQQ frente a SMA20 y evolución de HY OAS.",
+    }
+
+    def fake_post(url: str, headers: dict[str, str], json: dict[str, Any], timeout: float):
+        nonlocal n_calls
+        n_calls += 1
+        if n_calls < 3:
+            return _FakeResponse(503, text='{"error":{"code":503,"status":"UNAVAILABLE"}}')
+        return _FakeResponse(
+            200,
+            {"candidates": [{"content": {"parts": [{"text": __import__("json").dumps(ok_payload, ensure_ascii=False)}]}}]},
+        )
+
+    monkeypatch.setattr("app.llm_briefing.requests.post", fake_post)
+    res = enrich_daily_briefing_with_gemini(
+        dash,
+        api_key="test-key",
+        enable_grounding=False,
+        retry_delays=(0.0, 0.0, 0.0),
+    )
+    assert n_calls == 3
+    assert res["source"] == "gemini"
+    assert res["model"] == "gemini-4-hydrogen"
+
+
+def test_gemini_falls_back_cleanly_after_503_exhausted(monkeypatch):
+    _, dash = _build_synthetic_dashboard()
+    orig_headline = dash["summary"]["daily_briefing"]["headline"]
+    n_calls = 0
+
+    def fake_post(url: str, headers: dict[str, str], json: dict[str, Any], timeout: float):
+        nonlocal n_calls
+        n_calls += 1
+        return _FakeResponse(503, text='{"error":{"code":503,"status":"UNAVAILABLE"}}')
+
+    monkeypatch.setattr("app.llm_briefing.requests.post", fake_post)
+    res = enrich_daily_briefing_with_gemini(
+        dash,
+        api_key="test-key",
+        enable_grounding=False,
+        retry_delays=(0.0, 0.0),
+    )
+    # 1 intento inicial + 2 reintentos = 3 llamadas; no desperdicia otra tanda sin schema
+    assert n_calls == 3
+    assert res["source"] == "deterministic"
+    assert res["headline"] == orig_headline
+
