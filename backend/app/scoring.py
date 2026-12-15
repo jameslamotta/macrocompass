@@ -17,6 +17,8 @@ from app.insights import (
     build_macro_quadrant,
     build_tactical_radar,
     compute_forward_max_drawdown,
+    compute_historical_analog,
+    compute_recent_shifts,
     enrich_modules_with_deltas_and_freshness,
     extract_backtest_episodes,
 )
@@ -1867,6 +1869,13 @@ def build_dashboard_payload(
         monetary_headwind=bool(tactical_radar["monetary_headwind"]["active"]),
     )
     global_context = build_global_context(scored, latest)
+    historical_analog = compute_historical_analog(
+        scored,
+        years=10,
+        cap_max=cap_max,
+        euph_min=euph_min,
+    )
+    recent_shifts = compute_recent_shifts(scored)
 
     daily_briefing = build_daily_macro_briefing(
         as_of_date=as_of_iso,
@@ -1927,6 +1936,8 @@ def build_dashboard_payload(
             "tactical_radar": tactical_radar,
             "macro_quadrant": macro_quadrant,
             "global_context": global_context,
+            "historical_analog": historical_analog,
+            "recent_shifts": recent_shifts,
         },
         cap_max=cap_max,
         euph_min=euph_min,
@@ -2316,6 +2327,7 @@ def build_daily_macro_briefing(
     ]
 
     return {
+        "source": "deterministic",
         "headline": headline,
         "paragraphs": [p1, p2],
         "tactical_brief": tactical_brief,
@@ -2325,6 +2337,8 @@ def build_daily_macro_briefing(
             {"label": "vs. Histórico", "value": hist_pill},
             {"label": "Macro vs. Mercado", "value": alignment_pill},
         ],
+        "historical_analog": kpis.get("historical_analog"),
+        "recent_shifts": kpis.get("recent_shifts"),
     }
 
 

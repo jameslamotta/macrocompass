@@ -1343,3 +1343,237 @@ def extract_backtest_episodes(
 
     episodes.sort(key=lambda e: e["start_date"], reverse=True)
     return episodes
+
+
+# ======================================================================
+# 7. ANÁLOGO HISTÓRICO (10A) Y CAMBIOS RECIENTES (1D / 5D) — 100% CAUSAL
+# ======================================================================
+
+_ANALOG_MODULE_COLS: tuple[tuple[str, float], ...] = (
+    ("score_liquidity", 0.14),
+    ("score_real_rates", 0.16),
+    ("score_economic_growth", 0.14),
+    ("score_inflation", 0.14),
+    ("score_price_of_risk", 0.12),
+    ("score_tech_extension", 0.08),
+    ("score_market_breadth", 0.08),
+    ("score_volatility", 0.07),
+    ("score_cyclicals_defensives", 0.07),
+)
+
+
+def compute_historical_analog(
+    scored: pd.DataFrame,
+    years: int = 10,
+    exclude_recent_sessions: int = 63,
+    cap_max: float = 25.0,
+    euph_min: float = 76.0,
+) -> dict[str, Any] | None:
+    """Encuentra el episodio pasado más parecido al perfil M1–M9 actual (100% causal).
+
+    Solo evalúa fechas <= t - exclude_recent_sessions dentro de los últimos `years` años
+    y solo informa retornos forward (3M/6M/1A) estrictamente ya observados en <= t.
+    """
+    if scored is None or len(scored) < exclude_recent_sessions + 126:
+        return None
+
+    last_i = len(scored) - 1
+    latest = scored.iloc[last_i]
+    cur_score = _clean_float(latest.get("growth_macro_score"), 1)
+    if cur_score is None:
+        return None
+
+    available_cols = [(c, w) for c, w in _ANALOG_MODULE_COLS if c in scored.columns]
+    if len(available_cols) < 5:
+        return None
+
+    start_i = max(0, last_i - 252 * years)
+    end_i = last_i - exclude_recent_sessions
+    if end_i <= start_i + 20:
+        return None
+
+    cand = scored.iloc[start_i:end_i]
+    cur_vec = np.array([pd.to_numeric(latest.get(c), errors="coerce") for c, _ in available_cols], dtype=float)
+    weights = np.array([w for _, w in available_cols], dtype=float)
+    valid_cur = ~np.isnan(cur_vec)
+    if valid_cur.sum() < 5:
+        return None
+
+    mat = cand[[c for c, _ in available_cols]].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=float)
+    # Diferencia ponderada sobre los módulos válidos en cada fila + consistencia de Score compuesto y brecha Macro-Mercado
+    diff_sq = (mat - cur_vec[None, :]) ** 2
+    valid_mask = (~np.isnan(diff_sq)) & valid_cur[None, :]
+    w_mat = np.where(valid_mask, weights[None, :], 0.0)
+    w_sum = w_mat.sum(axis=1)
+    safe_diff = np.where(valid_mask, diff_sq, 0.0)
+    mod_mse = np.where(w_sum > 0.5, (safe_diff * w_mat).sum(axis=1) / np.where(w_sum > 0, w_sum, 1.0), np.nan)
+
+    cand_scores = pd.to_numeric(cand["growth_macro_score"], errors="coerce").to_numpy(dtype=float)
+    score_mse = (cand_scores - cur_score) ** 2
+
+    cur_mac = _clean_float(latest.get("macro_subscore"), 1)
+    cur_mkt = _clean_float(latest.get("market_subscore"), 1)
+    if cur_mac is not None and cur_mkt is not None and "macro_subscore" in cand.columns and "market_subscore" in cand.columns:
+        cur_gap = cur_mac - cur_mkt
+        cand_gap = (
+            pd.to_numeric(cand["macro_subscore"], errors="coerce").to_numpy(dtype=float)
+            - pd.to_numeric(cand["market_subscore"], errors="coerce").to_numpy(dtype=float)
+        )
+        gap_mse = (cand_gap - cur_gap) ** 2
+        total_rmse = np.sqrt(0.65 * mod_mse + 0.25 * score_mse + 0.10 * np.where(np.isnan(gap_mse), score_mse, gap_mse))
+    else:
+        total_rmse = np.sqrt(0.72 * mod_mse + 0.28 * score_mse)
+
+    if np.all(np.isnan(total_rmse)):
+        return None
+
+    best_rel = int(np.nanargmin(total_rmse))
+    best_rmse = float(total_rmse[best_rel])
+    best_i = start_i + best_rel
+    best_row = scored.iloc[best_i]
+    best_dt = pd.Timestamp(scored.index[best_i])
+
+    similarity_pct = int(round(max(10.0, min(99.0, 100.0 - 1.65 * best_rmse))))
+    analog_score = _clean_float(best_row.get("growth_macro_score"), 1)
+    analog_mac = _clean_float(best_row.get("macro_subscore"), 1)
+    analog_mkt = _clean_float(best_row.get("market_subscore"), 1)
+
+    if analog_score is None:
+        analog_regime = "Neutral"
+    elif analog_score < cap_max:
+        analog_regime = "Capitulación"
+    elif analog_score < 40.0:
+        analog_regime = "Miedo / Estrés"
+    elif analog_score >= euph_min:
+        analog_regime = "Euforia extrema"
+    elif analog_score >= 65.0:
+        analog_regime = "Calentamiento"
+    else:
+        analog_regime = "Neutral"
+
+    def _causal_fwd(col: str, horizon: int) -> float | None:
+        if col not in scored.columns or best_i + horizon > last_i:
+            return None
+        p0 = _clean_float(scored[col].iloc[best_i], 4)
+        p1 = _clean_float(scored[col].iloc[best_i + horizon], 4)
+        if p0 is None or p1 is None or p0 <= 0.0:
+            return None
+        return round((p1 / p0 - 1.0) * 100.0, 1)
+
+    qqq_3m = _causal_fwd("price_qqq", 63)
+    qqq_6m = _causal_fwd("price_qqq", 126)
+    qqq_1y = _causal_fwd("price_qqq", 252)
+    smh_3m = _causal_fwd("price_smh", 63)
+    smh_6m = _causal_fwd("price_smh", 126)
+    smh_1y = _causal_fwd("price_smh", 252)
+
+    dt_es = best_dt.strftime("%d/%m/%Y")
+    qqq_parts = [f"{lbl} {v:+.1f}%" for lbl, v in (("+3M", qqq_3m), ("+6M", qqq_6m), ("+1A", qqq_1y)) if v is not None]
+    smh_parts = [f"{lbl} {v:+.1f}%" for lbl, v in (("+3M", smh_3m), ("+6M", smh_6m), ("+1A", smh_1y)) if v is not None]
+    perf_bits = []
+    if qqq_parts:
+        perf_bits.append(f"QQQ {' · '.join(qqq_parts)}")
+    if smh_parts:
+        perf_bits.append(f"SMH {' · '.join(smh_parts)}")
+    perf_txt = f" Desde esa fecha: {'; '.join(perf_bits)}." if perf_bits else ""
+
+    summary = (
+        f"Perfil M1–M9 más parecido al {dt_es} (similitud {similarity_pct}% · Score {analog_score:.1f}, {analog_regime})."
+        f"{perf_txt}"
+    )
+
+    return {
+        "date": best_dt.strftime("%Y-%m-%d"),
+        "date_es": dt_es,
+        "similarity_pct": similarity_pct,
+        "analog_score": analog_score,
+        "analog_macro_subscore": analog_mac,
+        "analog_market_subscore": analog_mkt,
+        "analog_regime": analog_regime,
+        "qqq_fwd_3m_pct": qqq_3m,
+        "qqq_fwd_6m_pct": qqq_6m,
+        "qqq_fwd_1y_pct": qqq_1y,
+        "smh_fwd_3m_pct": smh_3m,
+        "smh_fwd_6m_pct": smh_6m,
+        "smh_fwd_1y_pct": smh_1y,
+        "summary": summary,
+    }
+
+
+def compute_recent_shifts(scored: pd.DataFrame) -> dict[str, Any]:
+    """Calcula variaciones recientes 1D y 5D para enriquecer el briefing diario."""
+    if scored is None or len(scored) < 6:
+        return {"highlights": []}
+
+    def _diff(col: str, lag: int, decimals: int = 1) -> float | None:
+        if col not in scored.columns or len(scored) <= lag:
+            return None
+        s = pd.to_numeric(scored[col], errors="coerce").dropna()
+        if len(s) <= lag:
+            return None
+        return _clean_float(float(s.iloc[-1] - s.iloc[-1 - lag]), decimals)
+
+    def _pct(col: str, lag: int, decimals: int = 1) -> float | None:
+        if col not in scored.columns or len(scored) <= lag:
+            return None
+        s = pd.to_numeric(scored[col], errors="coerce").dropna()
+        if len(s) <= lag:
+            return None
+        p0 = float(s.iloc[-1 - lag])
+        p1 = float(s.iloc[-1])
+        if p0 <= 0.0:
+            return None
+        return _clean_float((p1 / p0 - 1.0) * 100.0, decimals)
+
+    score_1d = _diff("growth_macro_score", 1, 1)
+    score_5d = _diff("growth_macro_score", 5, 1)
+    qqq_1d = _pct("price_qqq", 1, 1)
+    qqq_5d = _pct("price_qqq", 5, 1)
+    smh_1d = _pct("price_smh", 1, 1)
+    smh_5d = _pct("price_smh", 5, 1)
+    vxn_5d = _diff("vxn", 5, 1)
+    dfii10_5d_raw = _diff("dfii10", 5, 3)
+    dfii10_5d_bp = round(dfii10_5d_raw * 100.0, 0) if dfii10_5d_raw is not None else None
+    hy_5d_bp = _diff("hy_oas_bp", 5, 0)
+    ccc_5d_bp = _diff("ccc_oas_bp", 5, 0)
+    eurusd_5d = _pct("eurusd_price", 5, 1)
+
+    highlights: list[dict[str, str]] = []
+    if score_5d is not None:
+        tone = "amber" if score_5d >= 3.0 else ("teal" if score_5d <= -3.0 else "slate")
+        d1_txt = f" (1D: {score_1d:+.1f})" if score_1d is not None else ""
+        highlights.append({"label": "Score 5D", "value": f"{score_5d:+.1f} pts{d1_txt}", "tone": tone})
+    if qqq_5d is not None:
+        tone = "green" if qqq_5d >= 2.0 else ("red" if qqq_5d <= -2.0 else "slate")
+        highlights.append({"label": "QQQ 5D", "value": f"{qqq_5d:+.1f}%", "tone": tone})
+    if smh_5d is not None:
+        tone = "green" if smh_5d >= 3.0 else ("red" if smh_5d <= -3.0 else "slate")
+        highlights.append({"label": "SMH 5D", "value": f"{smh_5d:+.1f}%", "tone": tone})
+    if vxn_5d is not None and abs(vxn_5d) >= 1.0:
+        tone = "red" if vxn_5d >= 2.5 else ("green" if vxn_5d <= -2.5 else "slate")
+        highlights.append({"label": "^VXN 5D", "value": f"{vxn_5d:+.1f} pts", "tone": tone})
+    if dfii10_5d_bp is not None and abs(dfii10_5d_bp) >= 5.0:
+        tone = "red" if dfii10_5d_bp >= 10.0 else ("green" if dfii10_5d_bp <= -10.0 else "slate")
+        highlights.append({"label": "Real 10A 5D", "value": f"{dfii10_5d_bp:+.0f} pb", "tone": tone})
+    if hy_5d_bp is not None and abs(hy_5d_bp) >= 10.0:
+        tone = "red" if hy_5d_bp >= 20.0 else ("green" if hy_5d_bp <= -20.0 else "slate")
+        highlights.append({"label": "HY OAS 5D", "value": f"{hy_5d_bp:+.0f} pb", "tone": tone})
+    if eurusd_5d is not None and abs(eurusd_5d) >= 0.6:
+        tone = "amber" if eurusd_5d <= -1.0 else ("green" if eurusd_5d >= 1.0 else "slate")
+        highlights.append({"label": "EUR/USD 5D", "value": f"{eurusd_5d:+.1f}%", "tone": tone})
+
+    return {
+        "score_1d_delta": score_1d,
+        "score_5d_delta": score_5d,
+        "qqq_1d_pct": qqq_1d,
+        "qqq_5d_pct": qqq_5d,
+        "smh_1d_pct": smh_1d,
+        "smh_5d_pct": smh_5d,
+        "vxn_5d_delta": vxn_5d,
+        "dfii10_5d_bp": dfii10_5d_bp,
+        "hy_oas_5d_bp": hy_5d_bp,
+        "ccc_oas_5d_bp": ccc_5d_bp,
+        "eurusd_5d_pct": eurusd_5d,
+        "highlights": highlights[:5],
+    }
+

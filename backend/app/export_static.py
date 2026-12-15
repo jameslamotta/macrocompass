@@ -27,6 +27,7 @@ from app.config import PROJECT_ROOT, load_weights_config
 from app.data_fetcher import DataRepository
 from app.euphoria import build_euphoria_payload
 from app.indicators import compute_all_indicators
+from app.llm_briefing import enrich_daily_briefing_with_gemini
 from app.scoring import (
     build_backtest_payload,
     build_dashboard_payload,
@@ -40,8 +41,9 @@ def export_static_payloads(
     output_dir: Path,
     refresh_data: bool = True,
     force_refresh: bool = False,
+    use_llm: bool = True,
 ) -> dict[str, Path]:
-    """Calcula todos los módulos y backtests (10A) y los guarda como JSON estáticos."""
+    """Calcula todos los módulos, backtests (10A) y euforia, y los guarda como JSON estáticos."""
     cfg = load_weights_config()
     repo = DataRepository()
     df, metadata = repo.load_aligned_dataframe(
@@ -55,6 +57,25 @@ def export_static_payloads(
     written: dict[str, Path] = {}
 
     dash_payload = build_dashboard_payload(scored, metadata=metadata, config=cfg)
+
+    eu_payload: dict[str, object] | None = None
+    try:
+        eu_payload = build_euphoria_payload(scored)
+        eu_path = output_dir / "euphoria.json"
+        eu_path.write_text(
+            json.dumps(eu_payload, ensure_ascii=False, separators=(",", ":")),
+            encoding="utf-8",
+        )
+        written["euphoria"] = eu_path
+    except Exception:  # noqa: BLE001 - el módulo de euforia nunca debe tumbar el export principal
+        logger.exception("No se pudo generar euphoria.json")
+
+    if use_llm:
+        try:
+            enrich_daily_briefing_with_gemini(dash_payload, euphoria=eu_payload)
+        except Exception:  # noqa: BLE001 - el fallback determinista siempre protege el export
+            logger.exception("Error inesperado en enriquecimiento Gemini; se mantiene briefing determinista")
+
     dash_path = output_dir / "dashboard.json"
     dash_path.write_text(
         json.dumps(dash_payload, ensure_ascii=False, separators=(",", ":")),
@@ -71,21 +92,12 @@ def export_static_payloads(
         )
         written[ticker] = bt_path
 
-    try:
-        eu_payload = build_euphoria_payload(scored)
-        eu_path = output_dir / "euphoria.json"
-        eu_path.write_text(
-            json.dumps(eu_payload, ensure_ascii=False, separators=(",", ":")),
-            encoding="utf-8",
-        )
-        written["euphoria"] = eu_path
-    except Exception:  # noqa: BLE001 - el módulo de euforia nunca debe tumbar el export principal
-        logger.exception("No se pudo generar euphoria.json")
-
+    briefing_src = (dash_payload.get("summary", {}).get("daily_briefing") or {}).get("source", "deterministic")
     logger.info(
-        "Exportación estática completada (%s · score %.1f · modo FRED: %s) -> %s",
+        "Exportación estática completada (%s · score %.1f · briefing: %s · modo FRED: %s) -> %s",
         dash_payload["as_of_date"],
         dash_payload["summary"]["growth_macro_score"],
+        briefing_src,
         metadata.get("fred_source_mode"),
         output_dir,
     )
@@ -112,6 +124,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Fuerza la descarga fresca de todas las series desde FRED y Yahoo Finance.",
     )
+    parser.add_argument(
+        "--no-llm",
+        action="store_true",
+        help="Omite el enriquecimiento con Gemini y usa solo el briefing determinista.",
+    )
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -119,6 +136,7 @@ def main(argv: list[str] | None = None) -> int:
         output_dir=args.out,
         refresh_data=not args.no_refresh,
         force_refresh=args.force_refresh,
+        use_llm=not args.no_llm,
     )
     for name, path in written.items():
         print(f"OK {name}: {path} ({path.stat().st_size:,} bytes)")

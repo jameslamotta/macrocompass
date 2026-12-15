@@ -138,6 +138,7 @@ def load_weights_config(path: Path | None = None) -> dict[str, Any]:
 
 def get_env_settings() -> dict[str, Any]:
     """Devuelve credenciales y opciones operativas desde variables de entorno."""
+    grounding_raw = os.getenv("GEMINI_ENABLE_GROUNDING", "true").strip().lower()
     return {
         "fred_api_key": os.getenv("FRED_API_KEY", "").strip() or None,
         "telegram_bot_token": os.getenv("TELEGRAM_BOT_TOKEN", "").strip() or None,
@@ -151,4 +152,8 @@ def get_env_settings() -> dict[str, Any]:
         "cache_ttl_hours": float(os.getenv("CACHE_TTL_HOURS", "4") or "4"),
         "db_path": Path(os.getenv("MACROCOMPASS_DB_PATH", str(DEFAULT_DB_PATH))),
         "dashboard_url": os.getenv("DASHBOARD_URL", "").strip() or None,
+        "gemini_api_key": os.getenv("GEMINI_API_KEY", "").strip() or None,
+        "gemini_model": os.getenv("GEMINI_MODEL", "gemini-4-hydrogen").strip() or "gemini-4-hydrogen",
+        "gemini_thinking_level": os.getenv("GEMINI_THINKING_LEVEL", "MEDIUM").strip().upper() or "MEDIUM",
+        "gemini_enable_grounding": grounding_raw not in ("0", "false", "no", "off"),
     }

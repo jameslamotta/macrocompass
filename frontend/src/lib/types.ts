@@ -68,11 +68,63 @@ export interface TacticalBriefCard {
   text: string;
 }
 
+export interface HistoricalAnalog {
+  date: string;
+  date_es: string;
+  similarity_pct: number;
+  analog_score: number | null;
+  analog_macro_subscore: number | null;
+  analog_market_subscore: number | null;
+  analog_regime: string;
+  qqq_fwd_3m_pct: number | null;
+  qqq_fwd_6m_pct: number | null;
+  qqq_fwd_1y_pct: number | null;
+  smh_fwd_3m_pct: number | null;
+  smh_fwd_6m_pct: number | null;
+  smh_fwd_1y_pct: number | null;
+  summary: string;
+}
+
+export interface RecentShiftPill {
+  label: string;
+  value: string;
+  tone: "green" | "red" | "amber" | "teal" | "slate" | string;
+}
+
+export interface RecentShifts {
+  score_1d_delta?: number | null;
+  score_5d_delta?: number | null;
+  qqq_1d_pct?: number | null;
+  qqq_5d_pct?: number | null;
+  smh_1d_pct?: number | null;
+  smh_5d_pct?: number | null;
+  vxn_5d_delta?: number | null;
+  dfii10_5d_bp?: number | null;
+  hy_oas_5d_bp?: number | null;
+  ccc_oas_5d_bp?: number | null;
+  eurusd_5d_pct?: number | null;
+  highlights: RecentShiftPill[];
+}
+
+export interface BriefingSource {
+  title: string;
+  url: string;
+}
+
 export interface DailyBriefing {
   headline: string;
   paragraphs: string[];
   tactical_brief?: TacticalBriefCard[];
   context_pills?: BriefingContextPill[];
+  source?: "gemini" | "deterministic" | string;
+  model?: string | null;
+  model_label?: string | null;
+  grounded?: boolean;
+  market_catalyst?: string | null;
+  watch_next?: string | null;
+  sources?: BriefingSource[];
+  historical_analog?: HistoricalAnalog | null;
+  recent_shifts?: RecentShifts | null;
 }
 
 export interface SectionAnalysis {

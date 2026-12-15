@@ -45,10 +45,14 @@ jobs:
         working-directory: backend
         env:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: "gemini-4-hydrogen"
+          GEMINI_THINKING_LEVEL: "MEDIUM"
+          GEMINI_ENABLE_GROUNDING: "true"
           CACHE_TTL_HOURS: "0"
         run: |
           python -m app.export_static --out ../frontend/public/data --force-refresh
-          python -c "import json; d=json.load(open('../frontend/public/data/dashboard.json')); e=json.load(open('../frontend/public/data/euphoria.json')); print('### MacroCompass Export\n- Cierre: **' + str(d['as_of_date']) + '**\n- Score: **' + str(d['summary']['growth_macro_score']) + '/100** (' + str(d['summary']['regime']['label']) + ')\n- Mag7/Semis: ' + str(len(e['assets'])) + ' activos · ' + str(e['summary']['headline']))" >> "$GITHUB_STEP_SUMMARY"
+          python -c "import json; d=json.load(open('../frontend/public/data/dashboard.json')); e=json.load(open('../frontend/public/data/euphoria.json')); b=d['summary'].get('daily_briefing') or {}; src=b.get('model_label') or b.get('source','deterministic'); print('### MacroCompass Export\n- Cierre: **' + str(d['as_of_date']) + '**\n- Score: **' + str(d['summary']['growth_macro_score']) + '/100** (' + str(d['summary']['regime']['label']) + ')\n- Briefing: **' + str(src) + '**\n- Big Tech/Semis: ' + str(len(e['assets'])) + ' activos · ' + str(e['summary']['headline']))" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
