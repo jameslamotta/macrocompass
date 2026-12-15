@@ -47,6 +47,8 @@ def test_euphoria_payload_contract(scored_synthetic):
             if c["score"] is not None:
                 assert 0.0 <= c["score"] <= 100.0
         assert len(a["backtest"]["by_threshold"]) == 3
+        assert "baseline_avg_1y_pct" in a["backtest"]
+        assert "avg_1y_pct" in a["backtest"]["by_threshold"][0]
         assert a["series"], "cada activo debe incluir serie para el gráfico"
         for pt in a["series"]:
             if pt["euphoria"] is not None:

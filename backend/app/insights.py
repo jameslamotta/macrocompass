@@ -1337,6 +1337,7 @@ def extract_backtest_episodes(
                     "max_dd_3m_pct": _clean_float(start_row.get("fwd_max_dd_3m_pct"), 1),
                     "fwd_3m_pct": _clean_float(start_row.get("fwd_3m_pct"), 1),
                     "fwd_6m_pct": _clean_float(start_row.get("fwd_6m_pct"), 1),
+                    "fwd_1y_pct": _clean_float(start_row.get("fwd_1y_pct"), 1),
                 }
             )
 

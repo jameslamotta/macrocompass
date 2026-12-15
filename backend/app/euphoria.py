@@ -404,10 +404,16 @@ def backtest_thresholds(frame: pd.DataFrame, years: int = 10) -> dict[str, Any]:
     baseline_6m = _f(np.mean(base6v), 1) if base6v else None
     baseline_pos = _f(100.0 * np.mean([x > 0 for x in base6v]), 0) if base6v else None
 
+    base1y = [fwd(i, 252) for i in range(n)]
+    base1yv = [x for x in base1y if x is not None]
+    baseline_1y = _f(np.mean(base1yv), 1) if base1yv else None
+    baseline_pos_1y = _f(100.0 * np.mean([x > 0 for x in base1yv]), 0) if base1yv else None
+
     def _stats_for(starts: list[int], threshold: int, label: str, kind: str = "sell") -> dict[str, Any]:
         r1 = [x for x in (fwd(i, 21) for i in starts) if x is not None]
         r3 = [x for x in (fwd(i, 63) for i in starts) if x is not None]
         r6 = [x for x in (fwd(i, 126) for i in starts) if x is not None]
+        r12 = [x for x in (fwd(i, 252) for i in starts) if x is not None]
         dds, ups, days = [], [], []
         for i in starts:
             if i + 63 < n:
@@ -429,7 +435,9 @@ def backtest_thresholds(frame: pd.DataFrame, years: int = 10) -> dict[str, Any]:
             "avg_1m_pct": _f(np.mean(r1), 1) if r1 else None,
             "avg_3m_pct": _f(np.mean(r3), 1) if r3 else None,
             "avg_6m_pct": _f(np.mean(r6), 1) if r6 else None,
+            "avg_1y_pct": _f(np.mean(r12), 1) if r12 else None,
             "pct_positive_6m": _f(100.0 * np.mean([x > 0 for x in r6]), 0) if r6 else None,
+            "pct_positive_1y": _f(100.0 * np.mean([x > 0 for x in r12]), 0) if r12 else None,
             "avg_max_dd_3m_pct": _f(np.mean(dds), 1) if dds else None,
             "avg_extra_upside_6m_pct": _f(np.mean(ups), 1) if ups else None,
             "median_days_to_peak": int(np.median(days)) if days else None,
@@ -446,6 +454,8 @@ def backtest_thresholds(frame: pd.DataFrame, years: int = 10) -> dict[str, Any]:
         "years": years,
         "baseline_avg_6m_pct": baseline_6m,
         "baseline_pct_positive_6m": baseline_pos,
+        "baseline_avg_1y_pct": baseline_1y,
+        "baseline_pct_positive_1y": baseline_pos_1y,
         "by_threshold": rows,
         "rebuy_stats": rebuy_stats,
     }

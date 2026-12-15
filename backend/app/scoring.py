@@ -2352,6 +2352,7 @@ def build_backtest_payload(
     # Retornos futuros y drawdown máximo descriptivos (solo para evaluación ex-post, nunca usados en el score)
     df["fwd_3m_pct"] = (df[price_col].shift(-63) / df[price_col] - 1.0) * 100.0
     df["fwd_6m_pct"] = (df[price_col].shift(-126) / df[price_col] - 1.0) * 100.0
+    df["fwd_1y_pct"] = (df[price_col].shift(-252) / df[price_col] - 1.0) * 100.0
     df["fwd_max_dd_3m_pct"] = compute_forward_max_drawdown(df[price_col], horizon=63)
 
     cutoff = df.index[-1] - pd.DateOffset(years=years)
@@ -2410,14 +2411,17 @@ def build_backtest_payload(
             last_idx = int(pos)
         f3 = sub["fwd_3m_pct"].dropna()
         f6 = sub["fwd_6m_pct"].dropna()
+        f1y = sub["fwd_1y_pct"].dropna()
         dd3 = sub["fwd_max_dd_3m_pct"].dropna()
         return {
             "days": int(mask.sum()),
             "episodes": episodes,
             "avg_fwd_3m_pct": _clean_float(f3.mean(), 1) if not f3.empty else None,
             "avg_fwd_6m_pct": _clean_float(f6.mean(), 1) if not f6.empty else None,
+            "avg_fwd_1y_pct": _clean_float(f1y.mean(), 1) if not f1y.empty else None,
             "hit_rate_3m_pct": _clean_float(float((f3 > 0).mean() * 100.0), 0) if not f3.empty else None,
             "hit_rate_6m_pct": _clean_float(float((f6 > 0).mean() * 100.0), 0) if not f6.empty else None,
+            "hit_rate_1y_pct": _clean_float(float((f1y > 0).mean() * 100.0), 0) if not f1y.empty else None,
             "avg_max_dd_3m_pct": _clean_float(dd3.mean(), 1) if not dd3.empty else None,
         }
 

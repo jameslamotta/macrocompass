@@ -566,8 +566,10 @@ export interface BacktestZoneStats {
   episodes: number;
   avg_fwd_3m_pct: number | null;
   avg_fwd_6m_pct: number | null;
+  avg_fwd_1y_pct?: number | null;
   hit_rate_3m_pct?: number | null;
   hit_rate_6m_pct?: number | null;
+  hit_rate_1y_pct?: number | null;
   avg_max_dd_3m_pct?: number | null;
 }
 
@@ -583,6 +585,7 @@ export interface BacktestEpisode {
   max_dd_3m_pct: number | null;
   fwd_3m_pct: number | null;
   fwd_6m_pct: number | null;
+  fwd_1y_pct?: number | null;
 }
 
 export interface BacktestPoint {
@@ -648,7 +651,9 @@ export interface EuphoriaBacktestRow {
   avg_1m_pct: number | null;
   avg_3m_pct: number | null;
   avg_6m_pct: number | null;
+  avg_1y_pct?: number | null;
   pct_positive_6m: number | null;
+  pct_positive_1y?: number | null;
   avg_max_dd_3m_pct: number | null;
   avg_extra_upside_6m_pct: number | null;
   median_days_to_peak: number | null;
@@ -710,6 +715,8 @@ export interface EuphoriaAsset {
     years: number;
     baseline_avg_6m_pct: number | null;
     baseline_pct_positive_6m: number | null;
+    baseline_avg_1y_pct?: number | null;
+    baseline_pct_positive_1y?: number | null;
     by_threshold: EuphoriaBacktestRow[];
     rebuy_stats?: EuphoriaBacktestRow | null;
   };

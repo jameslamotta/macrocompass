@@ -157,19 +157,21 @@ export function BacktestPanel({
               </span>
             </div>
             <div className="mt-1 text-[11.5px] text-[#374151] tabular-nums">
-              Retorno +3M:{" "}
-              <strong>{formatSigned(data.stats.green_zone.avg_fwd_3m_pct, "%")}</strong>{" "}
-              · +6M:{" "}
-              <strong>{formatSigned(data.stats.green_zone.avg_fwd_6m_pct, "%")}</strong>
+              +3M: <strong>{formatSigned(data.stats.green_zone.avg_fwd_3m_pct, "%")}</strong>{" "}
+              · +6M: <strong>{formatSigned(data.stats.green_zone.avg_fwd_6m_pct, "%")}</strong>{" "}
+              · +1A: <strong>{formatSigned(data.stats.green_zone.avg_fwd_1y_pct ?? null, "%")}</strong>
             </div>
             <div className="mt-0.5 text-[11px] text-[#4B5563] tabular-nums">
-              Positivos +6M:{" "}
+              Pos. 6M/1A:{" "}
               <strong>
                 {data.stats.green_zone.hit_rate_6m_pct != null
                   ? `${data.stats.green_zone.hit_rate_6m_pct.toFixed(0)}%`
                   : "N/D"}
+                {data.stats.green_zone.hit_rate_1y_pct != null
+                  ? `/${data.stats.green_zone.hit_rate_1y_pct.toFixed(0)}%`
+                  : ""}
               </strong>{" "}
-              · Max DD 3M:{" "}
+              · DD 3M:{" "}
               <strong className="text-[#B91C1C]">
                 {data.stats.green_zone.avg_max_dd_3m_pct != null
                   ? `${data.stats.green_zone.avg_max_dd_3m_pct.toFixed(1)}%`
@@ -189,19 +191,21 @@ export function BacktestPanel({
               </span>
             </div>
             <div className="mt-1 text-[11.5px] text-[#374151] tabular-nums">
-              Retorno +3M:{" "}
-              <strong>{formatSigned(data.stats.red_zone.avg_fwd_3m_pct, "%")}</strong>{" "}
-              · +6M:{" "}
-              <strong>{formatSigned(data.stats.red_zone.avg_fwd_6m_pct, "%")}</strong>
+              +3M: <strong>{formatSigned(data.stats.red_zone.avg_fwd_3m_pct, "%")}</strong>{" "}
+              · +6M: <strong>{formatSigned(data.stats.red_zone.avg_fwd_6m_pct, "%")}</strong>{" "}
+              · +1A: <strong>{formatSigned(data.stats.red_zone.avg_fwd_1y_pct ?? null, "%")}</strong>
             </div>
             <div className="mt-0.5 text-[11px] text-[#4B5563] tabular-nums">
-              Positivos +6M:{" "}
+              Pos. 6M/1A:{" "}
               <strong>
                 {data.stats.red_zone.hit_rate_6m_pct != null
                   ? `${data.stats.red_zone.hit_rate_6m_pct.toFixed(0)}%`
                   : "N/D"}
+                {data.stats.red_zone.hit_rate_1y_pct != null
+                  ? `/${data.stats.red_zone.hit_rate_1y_pct.toFixed(0)}%`
+                  : ""}
               </strong>{" "}
-              · Max DD 3M:{" "}
+              · DD 3M:{" "}
               <strong className="text-[#B91C1C]">
                 {data.stats.red_zone.avg_max_dd_3m_pct != null
                   ? `${data.stats.red_zone.avg_max_dd_3m_pct.toFixed(1)}%`
@@ -221,23 +225,21 @@ export function BacktestPanel({
               </span>
             </div>
             <div className="mt-1 text-[11.5px] text-[#374151] tabular-nums">
-              Retorno +3M:{" "}
-              <strong>
-                {formatSigned(data.stats.tech_early_warning.avg_fwd_3m_pct, "%")}
-              </strong>{" "}
-              · +6M:{" "}
-              <strong>
-                {formatSigned(data.stats.tech_early_warning.avg_fwd_6m_pct, "%")}
-              </strong>
+              +3M: <strong>{formatSigned(data.stats.tech_early_warning.avg_fwd_3m_pct, "%")}</strong>{" "}
+              · +6M: <strong>{formatSigned(data.stats.tech_early_warning.avg_fwd_6m_pct, "%")}</strong>{" "}
+              · +1A: <strong>{formatSigned(data.stats.tech_early_warning.avg_fwd_1y_pct ?? null, "%")}</strong>
             </div>
             <div className="mt-0.5 text-[11px] text-[#4B5563] tabular-nums">
-              Positivos +6M:{" "}
+              Pos. 6M/1A:{" "}
               <strong>
                 {data.stats.tech_early_warning.hit_rate_6m_pct != null
                   ? `${data.stats.tech_early_warning.hit_rate_6m_pct.toFixed(0)}%`
                   : "N/D"}
+                {data.stats.tech_early_warning.hit_rate_1y_pct != null
+                  ? `/${data.stats.tech_early_warning.hit_rate_1y_pct.toFixed(0)}%`
+                  : ""}
               </strong>{" "}
-              · Max DD 3M:{" "}
+              · DD 3M:{" "}
               <strong className="text-[#B91C1C]">
                 {data.stats.tech_early_warning.avg_max_dd_3m_pct != null
                   ? `${data.stats.tech_early_warning.avg_max_dd_3m_pct.toFixed(1)}%`
@@ -254,19 +256,21 @@ export function BacktestPanel({
               {data.start_date.slice(0, 4)}–{data.end_date.slice(0, 4)}
             </div>
             <div className="mt-1 text-[11.5px] text-[#374151] tabular-nums">
-              Media +3M:{" "}
-              <strong>{formatSigned(data.stats.baseline.avg_fwd_3m_pct, "%")}</strong>{" "}
-              · +6M:{" "}
-              <strong>{formatSigned(data.stats.baseline.avg_fwd_6m_pct, "%")}</strong>
+              +3M: <strong>{formatSigned(data.stats.baseline.avg_fwd_3m_pct, "%")}</strong>{" "}
+              · +6M: <strong>{formatSigned(data.stats.baseline.avg_fwd_6m_pct, "%")}</strong>{" "}
+              · +1A: <strong>{formatSigned(data.stats.baseline.avg_fwd_1y_pct ?? null, "%")}</strong>
             </div>
             <div className="mt-0.5 text-[11px] text-[#4B5563] tabular-nums">
-              Positivos +6M:{" "}
+              Pos. 6M/1A:{" "}
               <strong>
                 {data.stats.baseline.hit_rate_6m_pct != null
                   ? `${data.stats.baseline.hit_rate_6m_pct.toFixed(0)}%`
                   : "N/D"}
+                {data.stats.baseline.hit_rate_1y_pct != null
+                  ? `/${data.stats.baseline.hit_rate_1y_pct.toFixed(0)}%`
+                  : ""}
               </strong>{" "}
-              · Max DD 3M:{" "}
+              · DD 3M:{" "}
               <strong>
                 {data.stats.baseline.avg_max_dd_3m_pct != null
                   ? `${data.stats.baseline.avg_max_dd_3m_pct.toFixed(1)}%`
@@ -605,7 +609,7 @@ export function BacktestPanel({
                     </div>
                   ) : (
                     <div className="max-h-[340px] overflow-auto rounded-lg border border-[#EEF0F4]">
-                      <table className="w-full min-w-[700px] border-collapse text-left text-[12px]">
+                      <table className="w-full min-w-[760px] border-collapse text-left text-[12px]">
                         <thead className="sticky top-0 bg-[#F8FAFC] text-[10.5px] font-semibold tracking-[0.04em] text-[#64748B] uppercase">
                           <tr className="border-b border-[#E5E7EB]">
                             <th className="px-3 py-2">Señal</th>
@@ -617,6 +621,7 @@ export function BacktestPanel({
                             <th className="px-3 py-2 text-right">Max DD 3M</th>
                             <th className="px-3 py-2 text-right">Ret. +3M</th>
                             <th className="px-3 py-2 text-right">Ret. +6M</th>
+                            <th className="px-3 py-2 text-right">Ret. +1A</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[#F1F5F9] tabular-nums">
@@ -682,6 +687,19 @@ export function BacktestPanel({
                                     ? formatSigned(ep.fwd_6m_pct, "%", 1)
                                     : "En curso"}
                                 </td>
+                                <td
+                                  className={`px-3 py-2 text-right font-semibold ${
+                                    ep.fwd_1y_pct === null || ep.fwd_1y_pct === undefined
+                                      ? "text-[#9CA3AF]"
+                                      : ep.fwd_1y_pct >= 0
+                                      ? "text-[#15803D]"
+                                      : "text-[#B91C1C]"
+                                  }`}
+                                >
+                                  {ep.fwd_1y_pct !== null && ep.fwd_1y_pct !== undefined
+                                    ? formatSigned(ep.fwd_1y_pct, "%", 1)
+                                    : "En curso"}
+                                </td>
                               </tr>
                             );
                           })}
@@ -696,7 +714,7 @@ export function BacktestPanel({
 
           <div className="mt-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-[13px] leading-relaxed text-[#334155]">
             <strong className="font-semibold text-[#111827]">Cómo leer el backtest:</strong>{" "}
-            compara el comportamiento histórico de {ticker} con las señales generadas en tiempo real por el score 0–100 (70% Macro / 30% Mercado &amp; Posicionamiento). Históricamente, las zonas de capitulación (&lt; {capMax}) han precedido retornos medios más altos a 3 y 6 meses que la media general, mientras que las zonas de euforia (≥ {euphMin}) y las alertas tech suelen concentrar fases de mayor riesgo y menor rentabilidad esperada.
+            compara el comportamiento histórico de {ticker} con las señales generadas en tiempo real por el score 0–100 (70% Macro / 30% Mercado &amp; Posicionamiento). Históricamente, las zonas de capitulación (&lt; {capMax}) han precedido retornos medios más altos a 3, 6 y 12 meses (+1A) que la media general, mientras que las zonas de euforia (≥ {euphMin}) y las alertas tech suelen concentrar fases de mayor riesgo y menor rentabilidad esperada.
           </div>
 
           <CollapsibleLegend id="legend-backtest" count={6}>
@@ -706,12 +724,12 @@ export function BacktestPanel({
                 <dd className="inline">cada fecha usa solo datos ya publicados ese día.</dd>
               </div>
               <div>
-                <dt className="inline font-semibold text-[#111827]">Retorno +3M / +6M: </dt>
-                <dd className="inline">rentabilidad media del activo 3 y 6 meses después de la señal.</dd>
+                <dt className="inline font-semibold text-[#111827]">Retorno +3M / +6M / +1A: </dt>
+                <dd className="inline">rentabilidad media del activo 3, 6 y 12 meses (252 sesiones) después de la señal.</dd>
               </div>
               <div>
-                <dt className="inline font-semibold text-[#111827]">Positivos +6M (Hit Rate): </dt>
-                <dd className="inline">porcentaje de señales cuyo retorno a 6 meses fue superior a 0%.</dd>
+                <dt className="inline font-semibold text-[#111827]">Pos. 6M/1A (Hit Rate): </dt>
+                <dd className="inline">porcentaje de señales cuyo retorno a 6 meses y a 1 año fue superior a 0%.</dd>
               </div>
               <div>
                 <dt className="inline font-semibold text-[#111827]">Max DD 3M: </dt>

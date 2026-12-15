@@ -272,11 +272,18 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
             ¿Qué pasó tras cada señal? · {asset.ticker} · últimos {bt.years} años
           </div>
           <div className="text-[11px] text-[#64748B] tabular-nums">
-            Referencia (cualquier día): {fmtPct(bt.baseline_avg_6m_pct)} a 6M · {bt.baseline_pct_positive_6m ?? "N/D"}% positivos
+            Referencia (cualquier día): {fmtPct(bt.baseline_avg_6m_pct)} a 6M
+            {bt.baseline_avg_1y_pct !== undefined && bt.baseline_avg_1y_pct !== null
+              ? ` · ${fmtPct(bt.baseline_avg_1y_pct)} a 1A`
+              : ""}{" "}
+            · {bt.baseline_pct_positive_6m ?? "N/D"}% pos. 6M
+            {bt.baseline_pct_positive_1y !== undefined && bt.baseline_pct_positive_1y !== null
+              ? ` / ${bt.baseline_pct_positive_1y}% 1A`
+              : ""}
           </div>
         </div>
         <div className="mt-2 overflow-x-auto">
-          <table className="w-full min-w-[640px] text-[12px] tabular-nums">
+          <table className="w-full min-w-[680px] text-[12px] tabular-nums">
             <thead>
               <tr className="text-left text-[10.5px] text-[#64748B] uppercase">
                 <th className="py-1 pr-2">Señal</th>
@@ -284,7 +291,8 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
                 <th className="py-1 pr-2 text-right">1M</th>
                 <th className="py-1 pr-2 text-right">3M</th>
                 <th className="py-1 pr-2 text-right">6M</th>
-                <th className="py-1 pr-2 text-right">% positivos 6M</th>
+                <th className="py-1 pr-2 text-right">1A</th>
+                <th className="py-1 pr-2 text-right">% pos. 6M/1A</th>
                 <th className="py-1 pr-2 text-right">Caída máx. 3M</th>
                 <th className="py-1 pr-2 text-right">Subida extra hasta techo</th>
                 <th className="py-1 text-right">Días al techo</th>
@@ -298,7 +306,11 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
                   <td className="py-1.5 pr-2 text-right">{fmtPct(r.avg_1m_pct)}</td>
                   <td className="py-1.5 pr-2 text-right">{fmtPct(r.avg_3m_pct)}</td>
                   <td className="py-1.5 pr-2 text-right font-bold">{fmtPct(r.avg_6m_pct)}</td>
-                  <td className="py-1.5 pr-2 text-right">{r.pct_positive_6m !== null ? `${r.pct_positive_6m}%` : "N/D"}</td>
+                  <td className="py-1.5 pr-2 text-right font-bold">{fmtPct(r.avg_1y_pct)}</td>
+                  <td className="py-1.5 pr-2 text-right">
+                    {r.pct_positive_6m !== null ? `${r.pct_positive_6m}%` : "N/D"}
+                    {r.pct_positive_1y !== undefined && r.pct_positive_1y !== null ? ` / ${r.pct_positive_1y}%` : ""}
+                  </td>
                   <td className="py-1.5 pr-2 text-right text-[#B91C1C]">{fmtPct(r.avg_max_dd_3m_pct)}</td>
                   <td className="py-1.5 pr-2 text-right text-[#15803D]">{fmtPct(r.avg_extra_upside_6m_pct)}</td>
                   <td className="py-1.5 text-right">{r.median_days_to_peak ?? "N/D"}</td>
@@ -311,7 +323,13 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
                   <td className="py-1.5 pr-2 text-right">{fmtPct(bt.rebuy_stats.avg_1m_pct)}</td>
                   <td className="py-1.5 pr-2 text-right">{fmtPct(bt.rebuy_stats.avg_3m_pct)}</td>
                   <td className="py-1.5 pr-2 text-right font-bold text-[#15803D]">{fmtPct(bt.rebuy_stats.avg_6m_pct)}</td>
-                  <td className="py-1.5 pr-2 text-right">{bt.rebuy_stats.pct_positive_6m !== null ? `${bt.rebuy_stats.pct_positive_6m}%` : "N/D"}</td>
+                  <td className="py-1.5 pr-2 text-right font-bold text-[#15803D]">{fmtPct(bt.rebuy_stats.avg_1y_pct)}</td>
+                  <td className="py-1.5 pr-2 text-right">
+                    {bt.rebuy_stats.pct_positive_6m !== null ? `${bt.rebuy_stats.pct_positive_6m}%` : "N/D"}
+                    {bt.rebuy_stats.pct_positive_1y !== undefined && bt.rebuy_stats.pct_positive_1y !== null
+                      ? ` / ${bt.rebuy_stats.pct_positive_1y}%`
+                      : ""}
+                  </td>
                   <td className="py-1.5 pr-2 text-right text-[#B91C1C]">{fmtPct(bt.rebuy_stats.avg_max_dd_3m_pct)}</td>
                   <td className="py-1.5 pr-2 text-right text-[#15803D]">{fmtPct(bt.rebuy_stats.avg_extra_upside_6m_pct)}</td>
                   <td className="py-1.5 text-right">{bt.rebuy_stats.median_days_to_peak ?? "N/D"}</td>

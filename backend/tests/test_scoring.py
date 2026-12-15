@@ -351,6 +351,28 @@ def test_backtest_decouples_euphoria_red_from_amber_tech_alert():
     assert bt["series"][1]["red_marker"] is None
     assert bt["series"][2]["red_marker"] == 505.0
     assert bt["series"][2]["amber_marker"] is None
+    assert "avg_fwd_1y_pct" in bt["stats"]["baseline"]
+    assert "hit_rate_1y_pct" in bt["stats"]["baseline"]
+
+    # Serie de 300 sesiones (+20% exacto a 252 sesiones) para validar cálculo de retorno +1A
+    dates_1y = pd.bdate_range("2025-01-02", periods=300)
+    prices_1y = np.linspace(100.0, 100.0 + (20.0 * 299 / 252), 300)
+    scores_1y = np.full(300, 50.0)
+    scores_1y[0] = 20.0  # Capitulación en t=0 -> t+252 es exactamente 120.0 (+20.0%)
+    df_1y = pd.DataFrame(
+        {
+            "price_qqq": prices_1y,
+            "growth_macro_score": scores_1y,
+            "macro_subscore": scores_1y,
+            "market_subscore": scores_1y,
+            "tech_early_warning": False,
+        },
+        index=dates_1y,
+    )
+    bt_1y = build_backtest_payload(df_1y, ticker="QQQ", years=10)
+    assert bt_1y["stats"]["green_zone"]["avg_fwd_1y_pct"] == pytest.approx(20.0, abs=0.1)
+    assert bt_1y["stats"]["green_zone"]["hit_rate_1y_pct"] == 100.0
+    assert bt_1y["episodes"][0]["fwd_1y_pct"] == pytest.approx(20.0, abs=0.1)
 
 
 def test_regime_classification_and_playbook():
