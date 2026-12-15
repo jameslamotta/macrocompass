@@ -297,10 +297,10 @@ def _call_gemini_generate_content(
     facts_json: str,
     use_grounding: bool,
     use_json_mode: bool,
-    timeout_sec: float = 65.0,
+    timeout_sec: float = 90.0,
 ) -> requests.Response:
     url = f"{GEMINI_API_BASE}/{model}:generateContent"
-    level = thinking_level.upper() if thinking_level.upper() in VALID_THINKING_LEVELS else "LOW"
+    level = thinking_level.upper() if thinking_level.upper() in VALID_THINKING_LEVELS else "MEDIUM"
 
     gen_config: dict[str, Any] = {
         "thinkingConfig": {"thinkingLevel": level},
@@ -365,7 +365,7 @@ def enrich_daily_briefing_with_gemini(
     model: str | None = None,
     thinking_level: str | None = None,
     enable_grounding: bool | None = None,
-    timeout_sec: float = 65.0,
+    timeout_sec: float = 90.0,
     retry_delays: tuple[float, ...] = (5.0, 12.0, 25.0),
 ) -> dict[str, Any]:
     """Enriquece in-place `dashboard['summary']['daily_briefing']` con Gemini 4 Hydrogen.
@@ -381,7 +381,7 @@ def enrich_daily_briefing_with_gemini(
     env = get_env_settings()
     key = (api_key if api_key is not None else env.get("gemini_api_key")) or ""
     model_id = (model or env.get("gemini_model") or "gemini-4-hydrogen").strip()
-    think_lvl = (thinking_level or env.get("gemini_thinking_level") or "LOW").strip().upper()
+    think_lvl = (thinking_level or env.get("gemini_thinking_level") or "MEDIUM").strip().upper()
     grounding = env.get("gemini_enable_grounding", True) if enable_grounding is None else bool(enable_grounding)
 
     base_briefing.setdefault("source", "deterministic")
@@ -395,9 +395,9 @@ def enrich_daily_briefing_with_gemini(
     attempts: list[tuple[bool, bool, str]] = [(grounding, True, think_lvl)]
     if grounding:
         attempts.append((False, True, think_lvl))
+    attempts.append((False, False, think_lvl))
     if think_lvl != "LOW":
-        attempts.append((False, True, "LOW"))
-    attempts.append((False, False, "LOW"))
+        attempts.append((False, False, "LOW"))
 
     max_retries = len(retry_delays)
     for use_g, use_jm, cur_think in attempts:
@@ -427,8 +427,8 @@ def enrich_daily_briefing_with_gemini(
                     elapsed,
                     exc,
                 )
-                # Si falla por timeout con grounding, thinking alto o json_mode, pasar rápido al siguiente fallback
-                if use_g or cur_think != "LOW" or use_jm:
+                # Si falla por timeout con grounding, json_mode o thinking alto, pasar rápido al siguiente fallback
+                if use_g or use_jm or cur_think != "LOW":
                     break
                 if retry_idx < max_retries:
                     delay = retry_delays[retry_idx]

@@ -154,6 +154,6 @@ def get_env_settings() -> dict[str, Any]:
         "dashboard_url": os.getenv("DASHBOARD_URL", "").strip() or None,
         "gemini_api_key": os.getenv("GEMINI_API_KEY", "").strip() or None,
         "gemini_model": os.getenv("GEMINI_MODEL", "gemini-4-hydrogen").strip() or "gemini-4-hydrogen",
-        "gemini_thinking_level": os.getenv("GEMINI_THINKING_LEVEL", "LOW").strip().upper() or "LOW",
+        "gemini_thinking_level": os.getenv("GEMINI_THINKING_LEVEL", "MEDIUM").strip().upper() or "MEDIUM",
         "gemini_enable_grounding": grounding_raw not in ("0", "false", "no", "off"),
     }

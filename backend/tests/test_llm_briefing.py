@@ -278,8 +278,9 @@ def test_gemini_falls_back_cleanly_after_503_exhausted(monkeypatch):
 def test_gemini_falls_back_to_plain_mode_on_json_mode_timeout(monkeypatch):
     import requests
 
+    monkeypatch.delenv("GEMINI_THINKING_LEVEL", raising=False)
     _, dash = _build_synthetic_dashboard()
-    modes_called: list[bool] = []
+    modes_called: list[tuple[bool, str]] = []
 
     ok_payload = {
         "headline": "Estrés técnico en zona baja: paciencia táctica y foco en confirmación",
@@ -297,8 +298,10 @@ def test_gemini_falls_back_to_plain_mode_on_json_mode_timeout(monkeypatch):
     }
 
     def fake_post(url: str, headers: dict[str, str], json: dict[str, Any], timeout: float):
-        has_json_mime = "responseMimeType" in json.get("generationConfig", {})
-        modes_called.append(has_json_mime)
+        gen_cfg = json.get("generationConfig", {})
+        has_json_mime = "responseMimeType" in gen_cfg
+        lvl = (gen_cfg.get("thinkingConfig") or {}).get("thinkingLevel", "")
+        modes_called.append((has_json_mime, lvl))
         if has_json_mime:
             raise requests.Timeout("simulated read timeout in json_mode")
         wrapped = "```json\n" + __import__("json").dumps(ok_payload, ensure_ascii=False) + "\n```"
@@ -311,8 +314,9 @@ def test_gemini_falls_back_to_plain_mode_on_json_mode_timeout(monkeypatch):
         enable_grounding=False,
         retry_delays=(0.0, 0.0),
     )
-    assert modes_called == [True, False]
+    assert modes_called == [(True, "MEDIUM"), (False, "MEDIUM")]
     assert res["source"] == "gemini"
     assert res["model"] == "gemini-4-hydrogen"
+
 
 
