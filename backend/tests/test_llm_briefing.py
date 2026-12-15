@@ -173,3 +173,40 @@ def test_gemini_retries_without_grounding_on_400_and_blocks_bofa(monkeypatch):
     # Al colar "BofA", se rechazó y preservó el briefing determinista intacto
     assert res["source"] == "deterministic"
     assert res["headline"] == orig_headline
+
+
+def test_gemini_retries_without_grounding_on_429_and_succeeds(monkeypatch):
+    _, dash = _build_synthetic_dashboard()
+    calls: list[bool] = []
+
+    ok_payload = {
+        "headline": "Estrés financiero sin recesión: preparar tramos en tech con cobertura EUR",
+        "paragraphs": [
+            "MacroCompass marca estrés técnico en zona baja del histórico, con el bloque Macro y Mercado & Posicionamiento alineados mientras el análogo 10A apunta a recuperación progresiva a 6 y 12 meses.",
+            "Con tipos reales exigentes y dólar caro en EUR/USD, la estrategia prioriza paciencia en el tramo inicial y vigilancia estricta de las señales de giro en volatilidad y amplitud.",
+        ],
+        "tactical_brief": [
+            {"label": "Escenario", "text": "Ajuste de múltiplos por tipos reales sin contracción económica."},
+            {"label": "Giro de suelo", "text": "Esperar caída de ^VXN y sectores recuperando la SMA20."},
+            {"label": "Plan y divisa", "text": "Preparar compras escalonadas valorando cobertura EUR."},
+        ],
+        "market_catalyst": "",
+        "watch_next": "Cierre de QQQ frente a SMA20 y evolución de HY OAS.",
+    }
+
+    def fake_post(url: str, headers: dict[str, str], json: dict[str, Any], timeout: float):
+        has_tools = "tools" in json
+        calls.append(has_tools)
+        if has_tools:
+            return _FakeResponse(429, text='{"error":{"code":429,"message":"Search grounding quota exceeded"}}')
+        return _FakeResponse(
+            200,
+            {"candidates": [{"content": {"parts": [{"text": __import__("json").dumps(ok_payload, ensure_ascii=False)}]}}]},
+        )
+
+    monkeypatch.setattr("app.llm_briefing.requests.post", fake_post)
+    res = enrich_daily_briefing_with_gemini(dash, api_key="test-key", enable_grounding=True)
+    assert calls == [True, False]
+    assert res["source"] == "gemini"
+    assert res["model"] == "gemini-4-hydrogen"
+    assert res["grounded"] is False

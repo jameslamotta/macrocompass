@@ -387,11 +387,19 @@ def enrich_daily_briefing_with_gemini(
                     model_id,
                     use_g,
                     use_s,
-                    resp.text[:240],
+                    resp.text[:1200],
+                )
+                continue
+            if resp.status_code in (403, 429) and use_g:
+                logger.warning(
+                    "Gemini (%s) devolvió HTTP %s con google_search grounding: %s. Reintentando sin búsqueda web.",
+                    model_id,
+                    resp.status_code,
+                    resp.text[:1200],
                 )
                 continue
             if resp.status_code != 200:
-                logger.warning("Gemini (%s) devolvió HTTP %s: %s", model_id, resp.status_code, resp.text[:240])
+                logger.warning("Gemini (%s) devolvió HTTP %s: %s", model_id, resp.status_code, resp.text[:1200])
                 return base_briefing
 
             text, sources = _extract_text_and_sources(resp.json())
