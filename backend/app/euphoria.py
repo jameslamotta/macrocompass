@@ -43,9 +43,7 @@ COMPONENT_LABELS: dict[str, str] = {
 }
 
 ASSET_NAMES: dict[str, str] = {
-    "MAG7": "Cesta Mag7 (equiponderada)",
-    "AAPL": "Apple",
-    "MSFT": "Microsoft",
+    "MAG7": "Cesta Big Tech (equiponderada)",
     "NVDA": "NVIDIA",
     "GOOGL": "Alphabet (Google)",
     "AMZN": "Amazon",
@@ -53,11 +51,11 @@ ASSET_NAMES: dict[str, str] = {
     "TSLA": "Tesla",
     "SMH": "VanEck Semiconductor ETF",
     "SOXX": "iShares Semiconductor ETF",
-    "AVGO": "Broadcom",
     "TSM": "TSMC (ADR)",
     "AMD": "AMD",
     "ASML": "ASML (ADR)",
     "MU": "Micron Technology",
+    "MRVL": "Marvell Technology",
 }
 
 CORE_PCT = 55

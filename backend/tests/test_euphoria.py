@@ -34,7 +34,8 @@ def test_euphoria_payload_contract(scored_synthetic):
     assert set(payload["baskets"]) == {"mag7", "semis"}
 
     tickers = {a["ticker"] for a in payload["assets"]}
-    assert {"MAG7", "AAPL", "NVDA", "SMH", "SOXX", "AVGO", "TSM", "ASML", "MU"} <= tickers
+    assert {"MAG7", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "SMH", "SOXX", "TSM", "AMD", "ASML", "MU", "MRVL"} == tickers
+    assert {"AAPL", "MSFT", "AVGO"}.isdisjoint(tickers)
     nvda = next(a for a in payload["assets"] if a["ticker"] == "NVDA")
     assert set(nvda["baskets"]) == {"mag7", "semis"}
 

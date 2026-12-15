@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { BookOpen, Flame, Info, Landmark } from "lucide-react";
+import { BookOpen, Flame, Info, Landmark, Minus, Plus } from "lucide-react";
 import { EuphoriaAssetDetail, LEVEL_STYLES } from "@/components/EuphoriaAssetDetail";
 import { formatDateES, formatSigned } from "@/lib/api";
 import type { EuphoriaAsset, EuphoriaPayload } from "@/lib/types";
@@ -9,7 +9,7 @@ import type { EuphoriaAsset, EuphoriaPayload } from "@/lib/types";
 type Tab = "mag7" | "semis" | "all";
 
 const TABS: Array<{ id: Tab; label: string }> = [
-  { id: "mag7", label: "Mag7" },
+  { id: "mag7", label: "Big Tech" },
   { id: "semis", label: "Semiconductores" },
   { id: "all", label: "Todos" },
 ];
@@ -26,11 +26,17 @@ function heat(score: number | null): string {
 
 interface Props {
   data: EuphoriaPayload | null;
+  isOpen?: boolean;
+  onToggle?: () => void;
 }
 
-export function EuphoriaSellPanel({ data }: Props) {
+export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
+  const [internalOpen, setInternalOpen] = useState(false);
   const [tab, setTab] = useState<Tab>("mag7");
   const [selected, setSelected] = useState<string | null>(null);
+
+  const expanded = isOpen ?? internalOpen;
+  const handleToggle = onToggle ?? (() => setInternalOpen((prev) => !prev));
 
   const rows: EuphoriaAsset[] = useMemo(() => {
     if (!data) return [];
@@ -47,17 +53,26 @@ export function EuphoriaSellPanel({ data }: Props) {
 
   const ctx = data.macro_context;
   const counts = data.summary.counts;
+  const sellCount = (counts.trim1 ?? 0) + (counts.trim2 ?? 0) + (counts.sell ?? 0);
+  const rebuyCount = counts.rebuy ?? 0;
 
   return (
     <section
       id="section-3-euphoria"
-      aria-label="Sección 3 · Venta en Euforia y Recompra · Mag7 y Semiconductores"
+      aria-label="Sección 3 · Venta en Euforia y Recompra · Big Tech y Semiconductores"
       className="scroll-mt-24 space-y-4 border-t-2 border-[#E9D5FF] pt-6"
     >
-      {/* Cabecera de Sección 3 */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DDD6FE] bg-gradient-to-r from-[#FAF5FF] to-[#F5F3FF] px-4 py-3.5">
+      {/* Cabecera colapsable de Sección 3 */}
+      <button
+        id="toggle-section-3"
+        type="button"
+        onClick={handleToggle}
+        aria-expanded={expanded}
+        aria-controls="section-3-content"
+        className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DDD6FE] bg-gradient-to-r from-[#FAF5FF] to-[#F5F3FF] px-4 py-3.5 text-left transition hover:border-[#C4B5FD] hover:from-[#F5F3FF] hover:to-[#EDE9FE]"
+      >
         <div className="flex items-center gap-3">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#6D28D9] text-white shadow-2xs">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#6D28D9] text-white shadow-2xs">
             <Flame className="h-4 w-4" />
           </span>
           <div>
@@ -65,19 +80,41 @@ export function EuphoriaSellPanel({ data }: Props) {
               Sección 3 · Gestión Táctica de Posiciones Tech
             </div>
             <h2 className="text-[16px] font-bold tracking-tight text-[#4C1D95]">
-              Venta en Euforia y Zona de Recompra · Mag7 y Semiconductores
+              Venta en Euforia y Zona de Recompra · Big Tech y Semiconductores
             </h2>
             <p className="text-[12px] text-[#6D28D9]">
               Escalera sistemática para recoger beneficios en excesos sin tocar el núcleo ({data.core_pct}%) y detectar zonas de recompra en correcciones
             </p>
           </div>
         </div>
-        <span className="rounded-lg bg-white px-3 py-1 text-xs font-extrabold text-[#4C1D95] ring-1 ring-[#DDD6FE]">
-          {data.profile_label}
-        </span>
-      </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {sellCount > 0 ? (
+            <span className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1 text-xs font-bold text-[#991B1B] tabular-nums">
+              {sellCount} en recorte/venta
+            </span>
+          ) : rebuyCount > 0 ? (
+            <span className="rounded-lg border border-[#BBF7D0] bg-[#ECFDF5] px-2.5 py-1 text-xs font-bold text-[#15803D] tabular-nums">
+              {rebuyCount} en recompra
+            </span>
+          ) : null}
+          <span className="rounded-lg bg-white px-2.5 py-1 text-xs font-extrabold text-[#4C1D95] ring-1 ring-[#DDD6FE]">
+            {data.profile_label}
+          </span>
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold shadow-2xs transition ${
+              expanded
+                ? "bg-white text-[#4C1D95] ring-1 ring-[#C4B5FD]"
+                : "bg-[#6D28D9] text-white"
+            }`}
+          >
+            {expanded ? <Minus className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+            {expanded ? "Minimizar" : "Desplegar"}
+          </span>
+        </div>
+      </button>
 
-      <div className="rounded-2xl border border-[#E6E8EC] bg-white p-5">
+      {expanded && (
+        <div id="section-3-content" className="rounded-2xl border border-[#E6E8EC] bg-white p-5">
         <p className="text-[13px] leading-relaxed text-[#334155]">
           El <strong>Euphoria Score (0–100)</strong> mide para cada líder tecnológico cuánto se ha separado de su tendencia y si la
           subida es vertical. Combina cinco piezas calibradas sobre 10 años de historia propia (100% causal):{" "}
@@ -254,7 +291,8 @@ export function EuphoriaSellPanel({ data }: Props) {
               <BookOpen className="h-3.5 w-3.5" /> Glosario
             </div>
             <dl className="mt-2 space-y-1 text-[11.5px] leading-snug text-[#334155]">
-              <div><dt className="inline font-bold">Mag7:</dt> <dd className="inline">«Magnificent 7»: Apple, Microsoft, NVIDIA, Alphabet, Amazon, Meta y Tesla.</dd></div>
+              <div><dt className="inline font-bold">Big Tech (MAG7):</dt> <dd className="inline">cesta tecnológica seguida: NVIDIA (NVDA), Alphabet (GOOGL), Amazon (AMZN), Meta (META) y Tesla (TSLA).</dd></div>
+              <div><dt className="inline font-bold">Semiconductores:</dt> <dd className="inline">ETFs SMH y SOXX junto a NVDA, TSMC (TSM), AMD, ASML, Micron (MU) y Marvell (MRVL).</dd></div>
               <div><dt className="inline font-bold">SMA200 / SMA50 / SMA20:</dt> <dd className="inline">medias simples de 200, 50 y 20 sesiones. La SMA200 marca la tendencia de fondo y la SMA50 el primer soporte táctico.</dd></div>
               <div><dt className="inline font-bold">RSI 14S / RSI 14D:</dt> <dd className="inline">fuerza relativa semanal causal (14 semanas, evita ruido de rebotes cortos) y diaria (14 sesiones); sobre 70 señala sobrecompra.</dd></div>
               <div><dt className="inline font-bold">ROC 6M:</dt> <dd className="inline">rentabilidad de las últimas 126 sesiones (≈ 6 meses).</dd></div>
@@ -290,7 +328,8 @@ export function EuphoriaSellPanel({ data }: Props) {
             </p>
           </div>
         </div>
-      </div>
+        </div>
+      )}
     </section>
   );
 }
