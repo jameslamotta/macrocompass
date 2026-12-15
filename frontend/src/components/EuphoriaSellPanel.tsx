@@ -220,11 +220,36 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
                 <th className="py-1.5 pr-2 text-right">Precio</th>
                 <th className="py-1.5 pr-2 text-center">Score</th>
                 <th className="py-1.5 pr-2 text-right">Δ 1M</th>
-                <th className="py-1.5 pr-1 text-center">Ext.</th>
-                <th className="py-1.5 pr-1 text-center">Mom.</th>
-                <th className="py-1.5 pr-1 text-center">Parab.</th>
-                <th className="py-1.5 pr-1 text-center">F. rel.</th>
-                <th className="py-1.5 pr-2 text-center">Ctx.</th>
+                <th
+                  className="py-1.5 pr-1 text-center cursor-help underline decoration-dotted underline-offset-2"
+                  title="Extensión (34%): distancia del precio sobre SMA200 (75%) y SMA50 (25%) frente a su histórico de 10 años."
+                >
+                  Ext.
+                </th>
+                <th
+                  className="py-1.5 pr-1 text-center cursor-help underline decoration-dotted underline-offset-2"
+                  title="Momento (22%): madurez del impulso alcista combinando RSI semanal causal 14S (55%) y rentabilidad 6M / ROC 126 (45%)."
+                >
+                  Mom.
+                </th>
+                <th
+                  className="py-1.5 pr-1 text-center cursor-help underline decoration-dotted underline-offset-2"
+                  title="Parabolicidad (15%): aceleración vertical de los últimos 3 meses frente al ritmo anual positivo (solo en tendencia alcista madura)."
+                >
+                  Parab.
+                </th>
+                <th
+                  className="py-1.5 pr-1 text-center cursor-help underline decoration-dotted underline-offset-2"
+                  title="Fuerza relativa (14%): comportamiento del activo frente a su referencia (QQQ en Big Tech, SMH en Semis) respecto a la SMA200 de ese ratio."
+                >
+                  F. rel.
+                </th>
+                <th
+                  className="py-1.5 pr-2 text-center cursor-help underline decoration-dotted underline-offset-2"
+                  title="Contexto (15%): temperatura macro-tech común (Score MacroCompass, complacencia ^VXN, concentración QQQE/QQQ y ciclo semis IPG3344S)."
+                >
+                  Ctx.
+                </th>
                 <th className="py-1.5 pr-2">Nivel</th>
                 <th className="py-1.5">Acción</th>
               </tr>
@@ -287,14 +312,18 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
 
         {/* Glosario (minimizado por defecto) y nota fiscal */}
         <div className="mt-4 grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
-          <CollapsibleLegend id="legend-euphoria" title="Glosario de siglas y términos" count={11} className="">
+          <CollapsibleLegend id="legend-euphoria" title="Leyenda y glosario de siglas y términos" count={15} className="">
             <dl className="space-y-1 text-[11.5px] leading-snug text-[#334155]">
+              <div><dt className="inline font-bold">Ext. (Extensión · 34%):</dt> <dd className="inline">cuánto se ha separado el precio de su tendencia — 75% distancia a la SMA200 y 25% a la SMA50 — comparado con los últimos 10 años del propio activo.</dd></div>
+              <div><dt className="inline font-bold">Mom. (Momento · 22%):</dt> <dd className="inline">fuerza y madurez del impulso alcista combinando RSI semanal causal de 14 semanas (55%) y rentabilidad de 6 meses / ROC 126 (45%).</dd></div>
+              <div><dt className="inline font-bold">Parab. (Parabolicidad · 15%):</dt> <dd className="inline">aceleración vertical: mide si los últimos 3 meses suben mucho más rápido que el ritmo medio anual positivo (solo penaliza en tendencia alcista madura).</dd></div>
+              <div><dt className="inline font-bold">F. rel. (Fuerza relativa · 14%):</dt> <dd className="inline">comportamiento del activo frente a su referencia (QQQ en Big Tech, SMH en Semis) medido frente a la SMA200 de ese ratio.</dd></div>
+              <div><dt className="inline font-bold">Ctx. (Contexto · 15%):</dt> <dd className="inline">temperatura macro-tech compartida por toda la tabla: Score MacroCompass, complacencia (^VXN), concentración (QQQE/QQQ) y ciclo industrial de semis (IPG3344S).</dd></div>
               <div><dt className="inline font-bold">Big Tech (MAG7):</dt> <dd className="inline">cesta tecnológica seguida: NVIDIA (NVDA), Alphabet (GOOGL), Amazon (AMZN), Meta (META) y Tesla (TSLA).</dd></div>
               <div><dt className="inline font-bold">Semiconductores:</dt> <dd className="inline">ETFs SMH y SOXX junto a NVDA, TSMC (TSM), AMD, ASML, Micron (MU) y Marvell (MRVL).</dd></div>
               <div><dt className="inline font-bold">SMA200 / SMA50 / SMA20:</dt> <dd className="inline">medias simples de 200, 50 y 20 sesiones. La SMA200 marca la tendencia de fondo y la SMA50 el primer soporte táctico.</dd></div>
               <div><dt className="inline font-bold">RSI 14S / RSI 14D:</dt> <dd className="inline">fuerza relativa semanal causal (14 semanas, evita ruido de rebotes cortos) y diaria (14 sesiones); sobre 70 señala sobrecompra.</dd></div>
               <div><dt className="inline font-bold">ROC 6M:</dt> <dd className="inline">rentabilidad de las últimas 126 sesiones (≈ 6 meses).</dd></div>
-              <div><dt className="inline font-bold">Parabolicidad:</dt> <dd className="inline">mide si los últimos 3 meses aceleran muy por encima del ritmo anual positivo (solo penaliza en tendencia alcista madura).</dd></div>
               <div><dt className="inline font-bold">Stop chandelier:</dt> <dd className="inline">nivel de salida que «cuelga» del máximo reciente (máx. 22 sesiones − 3 × movimiento medio diario).</dd></div>
               <div><dt className="inline font-bold">Zona recompra:</dt> <dd className="inline">Euphoria Score ≤ 22 y precio ≥ 5% bajo la SMA200: activo muy lavado donde preparar recompras graduales cuando gire la volatilidad.</dd></div>
               <div><dt className="inline font-bold">Núcleo:</dt> <dd className="inline">parte de la posición que no se vende por euforia ({data.core_pct}%).</dd></div>
