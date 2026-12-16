@@ -155,13 +155,13 @@ export function HeaderBar({
             href="#section-1-overview"
             className="rounded-lg px-2.5 py-1 font-semibold text-slate-700 transition hover:bg-white hover:text-blue-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-blue-400"
           >
-            1. Táctica y Estrategia
+            1. Táctica, Estrategia y Backtest
           </a>
           <a
             href="#section-2-indicators"
             className="rounded-lg px-2.5 py-1 font-semibold text-slate-700 transition hover:bg-white hover:text-blue-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-blue-400"
           >
-            2. Indicadores y Backtest
+            2. Indicadores Macro y Mercado
           </a>
           <a
             href="#section-3-euphoria"

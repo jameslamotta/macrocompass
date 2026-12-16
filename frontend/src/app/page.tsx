@@ -79,13 +79,13 @@ export default function MacroCompassPage() {
       id === "section-1-overview" ||
       id === "tactical-radar-panel" ||
       id === "strategy-matrix-panel" ||
-      id === "components-summary-table";
+      id === "components-summary-table" ||
+      id === "backtest-section";
     const isSec2 =
       id === "section-2-indicators" ||
       id === "section-macro" ||
       id === "section-mercado" ||
       id === "global-context-panel" ||
-      id === "backtest-section" ||
       id.startsWith("module-");
     const isSec3 = id === "section-3-euphoria" || id === "top-risk-panel";
 
@@ -296,16 +296,16 @@ export default function MacroCompassPage() {
         </section>
 
         {/* ================================================================
-            SECCIÓN 1 · TÁCTICA, ESTRATEGIA Y RESUMEN (DESPLEGABLE · ABIERTA POR DEFECTO)
+            SECCIÓN 1 · TÁCTICA, ESTRATEGIA, RESUMEN Y BACKTEST 10A (DESPLEGABLE · ABIERTA POR DEFECTO)
            ================================================================ */}
         <CollapsibleSection
           id="section-1-overview"
           toggleId="toggle-section-1"
           contentId="section-1-content"
           sectionNumber={1}
-          eyebrow="Sección 1 · Ejecución y Posicionamiento"
-          title="Táctica, Estrategia y Resumen de Indicadores"
-          description="Hoja de ruta por tramos, canarios de techo, confirmación de giro, matriz de 4 cuadrantes, sesgos por clase de activo y tabla resumen de los 9 módulos."
+          eyebrow="Sección 1 · Ejecución, Posicionamiento y Evidencia Histórica"
+          title="Táctica, Estrategia, Resumen y Backtest 10A"
+          description="Hoja de ruta por tramos, canarios de techo, confirmación de giro, matriz de 4 cuadrantes, sesgos por clase de activo, tabla resumen de los 9 módulos y validación histórica 10A (QQQ, SMH y SPY)."
           isOpen={section1Open}
           onToggle={() => setSection1Open((prev) => !prev)}
           badges={
@@ -350,19 +350,27 @@ export default function MacroCompassPage() {
             marketWeightPct={marketWeightPct}
             topMovers1m={dashboard.summary.top_movers_1m}
           />
+
+          {/* Backtest Histórico de Alertas (10 años) */}
+          <BacktestPanel
+            data={backtest}
+            ticker={ticker}
+            loading={btLoading}
+            onSelectTicker={handleSelectTicker}
+          />
         </CollapsibleSection>
 
         {/* ================================================================
-            SECCIÓN 2 · INDICADORES MACRO, MERCADO Y BACKTEST HISTÓRICO
+            SECCIÓN 2 · INDICADORES MACRO, MERCADO Y CONTEXTO GLOBAL
            ================================================================ */}
         <CollapsibleSection
           id="section-2-indicators"
           toggleId="toggle-section-2"
           contentId="section-2-content"
           sectionNumber={2}
-          eyebrow="Sección 2 · Motor de Señales y Evidencia Histórica"
-          title={`Indicadores Macro (${macroWeightPct}%), Mercado (${marketWeightPct}%) y Backtest 10A`}
-          description="Desglose gráfico interactivo de los 9 módulos puntuados (M1–M9), contexto global Cobre/Oro y Dólar (UUP), y validación histórica sobre QQQ, SMH y SPY."
+          eyebrow="Sección 2 · Motor de Señales"
+          title={`Indicadores Macro (${macroWeightPct}%) y Mercado (${marketWeightPct}%)`}
+          description="Desglose gráfico interactivo de los 9 módulos puntuados (M1–M9) y contexto global Cobre/Oro, Dólar (UUP) y EUR/USD."
           isOpen={section2Open}
           onToggle={() => setSection2Open((prev) => !prev)}
           badges={
@@ -504,14 +512,6 @@ export default function MacroCompassPage() {
             {dashboard.summary.global_context && (
               <GlobalContextPanel data={dashboard.summary.global_context} />
             )}
-
-            {/* Backtest Histórico de Alertas (10 años) */}
-            <BacktestPanel
-              data={backtest}
-              ticker={ticker}
-              loading={btLoading}
-              onSelectTicker={handleSelectTicker}
-            />
           </div>
         </CollapsibleSection>
 
