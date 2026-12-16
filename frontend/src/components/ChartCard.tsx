@@ -71,7 +71,7 @@ export function ChartCard({
   return (
     <section
       id={`module-${id}`}
-      className="scroll-mt-20 border-t border-[#E6E8EC] pt-7 pb-4"
+      className="scroll-mt-28 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-900"
     >
       {/* Cabecera editorial: bloque Macro/Mercado + dimensión + frescura + título + score/100 */}
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
@@ -80,26 +80,26 @@ export function ChartCard({
             <span
               className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10.5px] font-bold tracking-wide uppercase ${
                 isMacro
-                  ? "border-[#BFDBFE] bg-[#EFF6FF] text-[#1E40AF]"
-                  : "border-[#E5E7EB] bg-[#F3F4F6] text-[#374151]"
+                  ? "border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800/70 dark:bg-blue-950/60 dark:text-blue-300"
+                  : "border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
               }`}
             >
               {catText}
             </span>
             {dimensionText && (
-              <span className="inline-flex items-center rounded-md bg-[#F8FAFC] px-2 py-0.5 text-[10.5px] font-medium text-[#64748B] ring-1 ring-[#E2E8F0]">
+              <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10.5px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300">
                 {dimensionText}
               </span>
             )}
-            <span className="text-[11px] font-medium text-[#7B8494] tabular-nums">
+            <span className="text-[11px] font-medium text-slate-500 tabular-nums dark:text-slate-400">
               M{number} · Peso {Math.round(weight * 100)}%
             </span>
             {freshness && (
               <span
                 title={freshness.lag_note}
-                className="inline-flex items-center gap-1 rounded-md bg-[#F8FAFC] px-2 py-0.5 text-[10.5px] font-medium text-[#64748B] ring-1 ring-[#E2E8F0]"
+                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10.5px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300"
               >
-                <Clock className="h-3 w-3 text-[#94A3B8]" />
+                <Clock className="h-3 w-3 text-slate-400 dark:text-slate-500" />
                 {freshness.frequency}
                 {freshness.frequency.includes("Mensual") && freshness.last_update_date && (
                   <span className="tabular-nums opacity-80">
@@ -110,10 +110,10 @@ export function ChartCard({
             )}
           </div>
 
-          <h3 className="text-[19px] leading-snug font-bold tracking-[-0.02em] text-[#111827]">
+          <h3 className="text-[18px] leading-snug font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-50">
             {title}
           </h3>
-          <p className="text-[12.5px] leading-relaxed text-[#64748B]">
+          <p className="text-[12.5px] leading-relaxed text-slate-500 dark:text-slate-400">
             {subtitle}
           </p>
         </div>
@@ -141,40 +141,46 @@ export function ChartCard({
       <div className="mt-4">{children}</div>
 
       {/* Bloque explicativo: situación actual, tendencia y comparativa vs. histórico */}
-      <div className="mt-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3.5">
+      <div className="mt-4 rounded-xl border border-slate-200/80 bg-slate-50/70 px-4 py-3.5 dark:border-slate-800 dark:bg-slate-950/50">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[11px] font-bold tracking-[0.06em] text-[#1E3A5F] uppercase">
+          <span className="text-[11px] font-bold tracking-[0.06em] text-slate-700 uppercase dark:text-slate-300">
             Situación, tendencia y contexto histórico
           </span>
           {sectionAnalysis && (
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
               {sectionAnalysis.trend_label && sectionAnalysis.trend_label !== "Sin datos" && (
-                <span className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2 py-0.5 font-semibold text-[#334155]">
-                  <TrendingUp className="h-3 w-3 text-[#2573C2]" />
+                <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                  <TrendingUp className="h-3 w-3 text-blue-600 dark:text-blue-400" />
                   Tendencia: {sectionAnalysis.trend_label}
                 </span>
               )}
               {sectionAnalysis.history_label && sectionAnalysis.history_label !== "Sin historial" && (
-                <span className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2 py-0.5 font-semibold text-[#334155] tabular-nums">
-                  <History className="h-3 w-3 text-[#64748B]" />
+                <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 font-semibold text-slate-700 tabular-nums dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                  <History className="h-3 w-3 text-slate-500 dark:text-slate-400" />
                   Histórico: {sectionAnalysis.history_label}
                 </span>
               )}
             </div>
           )}
         </div>
-        <p className="mt-2 text-[13.5px] leading-[1.6] text-[#1F2937]">
+        <p className="mt-2 text-[13.5px] leading-[1.6] text-slate-700 dark:text-slate-300">
           {analysisText}
         </p>
       </div>
 
       {/* Leyenda clara de siglas y términos técnicos de la sección (minimizada por defecto) */}
       {legendItems.length > 0 && (
-        <CollapsibleLegend id={`legend-${id}`} count={legendItems.length}>
-          <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 text-[12px] leading-snug text-[#4B5563] sm:grid-cols-2 lg:grid-cols-3">
+        <CollapsibleLegend
+          id={`legend-${id}`}
+          count={legendItems.length}
+          description={`Definición rápida de siglas, series y referencias de ${title}.`}
+        >
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 text-[12px] leading-snug text-slate-600 sm:grid-cols-2 lg:grid-cols-3 dark:text-slate-300">
             {legendItems.map((entry) => (
               <div key={entry.term} className="flex flex-col sm:block">
-                <dt className="inline font-semibold text-[#111827]">{entry.term}: </dt>
+                <dt className="inline font-semibold text-slate-900 dark:text-slate-100">
+                  {entry.term}:{" "}
+                </dt>
                 <dd className="inline">{entry.meaning}</dd>
               </div>
             ))}

@@ -148,10 +148,10 @@ export function TechExtensionModule({ data }: { data: TechExtensionModuleData })
                   tickLine={false}
                 />
                 <YAxis
-                  width={44}
+                  width={48}
                   domain={[-35, 45]}
                   tick={{ fill: "#8B929E", fontSize: 11 }}
-                  tickFormatter={(v) => `${v}%`}
+                  tickFormatter={(v) => `${Math.round(Number(v))}%`}
                   axisLine={false}
                   tickLine={false}
                 />

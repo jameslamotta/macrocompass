@@ -42,7 +42,7 @@ function SpreadMiniCard({
       : "text-[#15803D]";
 
   return (
-    <div className="rounded-xl bg-[#F4F5F7] p-4">
+    <div className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-4 dark:border-slate-800 dark:bg-slate-950/60">
       <div className="flex items-center gap-2">
         <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${dotColor}`} />
         <h3 className="truncate text-[13px] font-bold text-[#111827]">{card.label}</h3>

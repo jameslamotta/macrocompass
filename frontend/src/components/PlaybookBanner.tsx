@@ -1,6 +1,17 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, Circle, Flame, Landmark, ShieldAlert, TrendingUp } from "lucide-react";
+import { useState } from "react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Circle,
+  Flame,
+  Landmark,
+  ShieldAlert,
+  TrendingUp,
+} from "lucide-react";
 import { BofAGauge } from "@/components/BofAGauge";
 import { formatSigned } from "@/lib/api";
 import type { DashboardSummary, EuphoriaPayload } from "@/lib/types";
@@ -15,50 +26,70 @@ const REGIME_STYLES: Record<
   { badge: string; accent: string; scoreColor: string; barBg: string }
 > = {
   red: {
-    badge: "bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]",
-    accent: "bg-[#DC2626]",
-    scoreColor: "text-[#B91C1C]",
-    barBg: "bg-[#FEF2F2]/60 border-[#FECACA]",
+    badge:
+      "border-red-200 bg-red-50 text-red-700 dark:border-red-800/70 dark:bg-red-950/60 dark:text-red-300",
+    accent: "bg-red-600 dark:bg-red-400",
+    scoreColor: "text-red-700 dark:text-red-400",
+    barBg:
+      "border-red-200/80 bg-red-50/50 dark:border-red-900/60 dark:bg-red-950/30",
   },
   amber: {
-    badge: "bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]",
-    accent: "bg-[#D97706]",
-    scoreColor: "text-[#B45309]",
-    barBg: "bg-[#FFFBEB]/60 border-[#FDE68A]",
+    badge:
+      "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/60 dark:text-amber-300",
+    accent: "bg-amber-600 dark:bg-amber-400",
+    scoreColor: "text-amber-700 dark:text-amber-400",
+    barBg:
+      "border-amber-200/80 bg-amber-50/50 dark:border-amber-900/60 dark:bg-amber-950/30",
   },
   slate: {
-    badge: "bg-[#F3F4F6] text-[#374151] border-[#E5E7EB]",
-    accent: "bg-[#4B5563]",
-    scoreColor: "text-[#111827]",
-    barBg: "bg-[#F8F9FA] border-[#E5E7EB]",
+    badge:
+      "border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200",
+    accent: "bg-slate-500 dark:bg-slate-400",
+    scoreColor: "text-slate-900 dark:text-slate-50",
+    barBg:
+      "border-slate-200 bg-slate-50/80 dark:border-slate-800 dark:bg-slate-950/50",
   },
   teal: {
-    badge: "bg-[#F0FDFA] text-[#0F766E] border-[#99F6E4]",
-    accent: "bg-[#0D9488]",
-    scoreColor: "text-[#0F766E]",
-    barBg: "bg-[#F0FDFA]/60 border-[#99F6E4]",
+    badge:
+      "border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-800/70 dark:bg-teal-950/60 dark:text-teal-300",
+    accent: "bg-teal-600 dark:bg-teal-400",
+    scoreColor: "text-teal-700 dark:text-teal-400",
+    barBg:
+      "border-teal-200/80 bg-teal-50/50 dark:border-teal-900/60 dark:bg-teal-950/30",
   },
   green: {
-    badge: "bg-[#ECFDF5] text-[#15803D] border-[#BBF7D0]",
-    accent: "bg-[#16A34A]",
-    scoreColor: "text-[#15803D]",
-    barBg: "bg-[#ECFDF5]/70 border-[#BBF7D0]",
+    badge:
+      "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300",
+    accent: "bg-emerald-600 dark:bg-emerald-400",
+    scoreColor: "text-emerald-700 dark:text-emerald-400",
+    barBg:
+      "border-emerald-200/80 bg-emerald-50/60 dark:border-emerald-900/60 dark:bg-emerald-950/30",
   },
 };
 
 function sentimentPillClasses(tone?: string): string {
   switch (tone) {
     case "green":
-      return "bg-[#ECFDF5] text-[#15803D] border-[#BBF7D0]";
+      return "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300";
     case "teal":
-      return "bg-[#F0FDFA] text-[#0F766E] border-[#99F6E4]";
+      return "border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-800/70 dark:bg-teal-950/60 dark:text-teal-300";
     case "amber":
-      return "bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]";
+      return "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/60 dark:text-amber-300";
     case "red":
-      return "bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]";
+      return "border-red-200 bg-red-50 text-red-700 dark:border-red-800/70 dark:bg-red-950/60 dark:text-red-300";
     default:
-      return "bg-[#F3F4F6] text-[#374151] border-[#E5E7EB]";
+      return "border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300";
   }
+}
+
+function topRiskBadgeClasses(score?: number | null): string {
+  if (score === null || score === undefined) {
+    return "bg-slate-700 text-white dark:bg-slate-700 dark:text-slate-100";
+  }
+  if (score >= 70) return "bg-red-600 text-white";
+  if (score >= 50) return "bg-amber-600 text-white";
+  if (score >= 30) return "bg-blue-600 text-white";
+  return "bg-emerald-600 text-white";
 }
 
 export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
@@ -81,6 +112,10 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
     zone_thresholds,
   } = summary;
 
+  const [ewExpanded, setEwExpanded] = useState(
+    () => early_warning_tech.active || early_warning_tech.conditions_met >= 2
+  );
+
   const style = REGIME_STYLES[regime.color] || REGIME_STYLES.slate;
   const capMax = zone_thresholds?.capitulation_max ?? 25;
   const euphMin = zone_thresholds?.euphoria_min ?? 76;
@@ -89,21 +124,29 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
     macro_market_divergence !== undefined &&
     Math.abs(macro_market_divergence) >= 12;
 
+  const trimTotal =
+    euphoria?.summary.trim_count ??
+    ((euphoria?.summary.counts.trim1 ?? 0) +
+      (euphoria?.summary.counts.trim2 ?? 0) +
+      (euphoria?.summary.counts.sell ?? 0));
+  const rebuyTotal =
+    euphoria?.summary.rebuy_count ?? euphoria?.summary.counts.rebuy ?? 0;
+
   return (
     <section
       id="playbook-banner"
-      aria-label="MacroCompass Score sobre 100, desglose Macro vs Mercado y Playbook táctico"
-      className="rounded-2xl border border-[#E6E8EC] bg-[#FAFBFD] p-5 sm:p-6"
+      aria-label="Termómetro MacroCompass sobre 100, desglose Macro vs Mercado y guía táctica"
+      className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6 dark:border-slate-800 dark:bg-slate-900"
     >
-      {/* Fila superior: Velocímetro 0–100 + Score & Sub-Scores Macro/Mercado + Playbook */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-center">
+      {/* Fila superior: Velocímetro 0–100 + Score & Sub-Scores + Playbook */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-center">
         {/* Columna izquierda: Velocímetro Semicircular 0–100 */}
-        <div className="flex flex-col items-center justify-center rounded-xl border border-[#EAECF0] bg-white px-3 py-3.5 lg:col-span-4">
+        <div className="flex flex-col items-center justify-center rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-3.5 lg:col-span-4 dark:border-slate-800 dark:bg-slate-950/60">
           <div className="mb-1 flex w-full items-center justify-between px-1">
-            <span className="text-[10.5px] font-semibold tracking-[0.07em] text-[#6B7280] uppercase">
-              Termómetro MacroCompass
+            <span className="text-[10.5px] font-bold tracking-[0.07em] text-slate-500 uppercase dark:text-slate-400">
+              Temperatura del Mercado
             </span>
-            <span className="rounded-md bg-[#F3F4F6] px-2 py-0.5 text-[11px] font-bold text-[#111827] tabular-nums">
+            <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-900 tabular-nums dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
               {growth_macro_score.toFixed(1)} / 100
             </span>
           </div>
@@ -113,15 +156,15 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
             euphMin={euphMin}
             anchors={historical_anchors}
           />
-          <p className="mt-1.5 text-center text-[10.5px] text-[#6B7280]">
-            Hitos históricos del modelo sobre escala 0–100
+          <p className="mt-1.5 text-center text-[10.5px] text-slate-500 dark:text-slate-400">
+            Hitos históricos reales del modelo sobre 100
           </p>
         </div>
 
         {/* Columna central: Score principal + Desglose paralelo Macro (70%) vs Mercado (30%) */}
         <div className="lg:col-span-4">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold tracking-[0.08em] text-[#6B7280] uppercase">
+            <span className="text-[11px] font-bold tracking-[0.08em] text-slate-500 uppercase dark:text-slate-400">
               Puntuación Global
             </span>
             <span
@@ -139,16 +182,20 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
             >
               {growth_macro_score.toFixed(1)}
             </span>
-            <span className="text-base font-medium text-[#9CA3AF] tabular-nums">
+            <span className="text-base font-medium text-slate-400 tabular-nums dark:text-slate-500">
               / 100
             </span>
-            <div className="ml-auto flex items-center gap-2.5 text-xs text-[#6B7280] tabular-nums">
-              <span title="Cambio frente a hace 1 semana">1S: {formatSigned(score_1w_delta, "", 1)}</span>
-              <span title="Cambio frente a hace 1 mes">1M: {formatSigned(score_1m_delta, "", 1)}</span>
+            <div className="ml-auto flex items-center gap-2.5 text-xs font-medium text-slate-500 tabular-nums dark:text-slate-400">
+              <span title="Cambio frente a hace 1 semana">
+                1S: {formatSigned(score_1w_delta, "", 1)}
+              </span>
+              <span title="Cambio frente a hace 1 mes">
+                1M: {formatSigned(score_1m_delta, "", 1)}
+              </span>
             </div>
           </div>
 
-          <p className="mt-1 text-[11px] text-[#6B7280]">
+          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
             0 = capitulación / oportunidad · 50 = neutral · 100 = euforia / recorte
           </p>
 
@@ -156,9 +203,9 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
           <div className="mt-3.5 grid grid-cols-2 gap-2.5">
             <div
               id="subscore-macro"
-              className="rounded-xl border border-[#DBEAFE] bg-white p-3"
+              className="rounded-xl border border-blue-200/80 bg-blue-50/35 p-3 dark:border-blue-900/60 dark:bg-blue-950/25"
             >
-              <div className="flex items-center justify-between gap-1 text-[10.5px] font-bold tracking-wide text-[#1E40AF] uppercase">
+              <div className="flex items-center justify-between gap-1 text-[10.5px] font-bold tracking-wide text-blue-700 uppercase dark:text-blue-400">
                 <span className="inline-flex items-center gap-1">
                   <Landmark className="h-3 w-3" />
                   Macro
@@ -166,7 +213,7 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
                 <span className="tabular-nums">{macro_weight_pct}%</span>
               </div>
               <div className="mt-1.5 flex items-baseline justify-between gap-1">
-                <span className="text-[22px] leading-none font-extrabold text-[#111827] tabular-nums">
+                <span className="text-[22px] leading-none font-extrabold text-slate-900 tabular-nums dark:text-slate-50">
                   {macro_subscore !== null && macro_subscore !== undefined
                     ? macro_subscore.toFixed(1)
                     : "N/D"}
@@ -181,24 +228,24 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
                   </span>
                 )}
               </div>
-              <div className="mt-1 text-[10px] text-[#6B7280]">
+              <div className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
                 Liquidez, tipos, ciclo, inflación y crédito
               </div>
             </div>
 
             <div
               id="subscore-market"
-              className="rounded-xl border border-[#E5E7EB] bg-white p-3"
+              className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/50"
             >
-              <div className="flex items-start justify-between gap-1 text-[9.5px] leading-tight font-bold tracking-wide text-[#374151] uppercase">
+              <div className="flex items-start justify-between gap-1 text-[9.5px] leading-tight font-bold tracking-wide text-slate-600 uppercase dark:text-slate-300">
                 <span className="inline-flex items-start gap-1">
                   <TrendingUp className="mt-0.5 h-3 w-3 shrink-0" />
-                  <span>Mercado &amp; Posicionamiento</span>
+                  <span>Mercado</span>
                 </span>
                 <span className="shrink-0 tabular-nums">{market_weight_pct}%</span>
               </div>
               <div className="mt-1.5 flex items-baseline justify-between gap-1">
-                <span className="text-[22px] leading-none font-extrabold text-[#111827] tabular-nums">
+                <span className="text-[22px] leading-none font-extrabold text-slate-900 tabular-nums dark:text-slate-50">
                   {market_subscore !== null && market_subscore !== undefined
                     ? market_subscore.toFixed(1)
                     : "N/D"}
@@ -213,49 +260,49 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
                   </span>
                 )}
               </div>
-              <div className="mt-1 text-[10px] text-[#6B7280]">
+              <div className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
                 Técnicos, amplitud, volatilidad y rotación
               </div>
             </div>
           </div>
 
-          {hasDivergence && macro_market_divergence !== null && macro_market_divergence !== undefined && (
-            <div className="mt-2.5 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-1.5 text-[11px] font-medium text-[#374151]">
-              <strong className="font-semibold text-[#111827]">
-                Divergencia {formatSigned(macro_market_divergence, " pts", 1)}:
-              </strong>{" "}
-              {macro_market_divergence < 0
-                ? "el mercado descuenta más miedo que los datos macro."
-                : "el mercado cotiza más optimista que el fondo macro."}
-            </div>
-          )}
+          {hasDivergence &&
+            macro_market_divergence !== null &&
+            macro_market_divergence !== undefined && (
+              <div className="mt-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-medium text-slate-600 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300">
+                <strong className="font-semibold text-slate-900 dark:text-slate-100">
+                  Divergencia {formatSigned(macro_market_divergence, " pts", 1)}:
+                </strong>{" "}
+                {macro_market_divergence < 0
+                  ? "el mercado descuenta más miedo que los datos macro."
+                  : "el mercado cotiza más optimista que el fondo macro."}
+              </div>
+            )}
         </div>
 
         {/* Columna derecha: Playbook táctico accionable */}
         <div className="lg:col-span-4">
           <div className={`rounded-xl border p-4 sm:p-5 ${style.barBg}`}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold tracking-[0.08em] text-[#4B5563] uppercase">
-                Guía táctica activa
-              </span>
-            </div>
+            <span className="text-[11px] font-bold tracking-[0.08em] text-slate-600 uppercase dark:text-slate-300">
+              Guía táctica activa
+            </span>
             <p
               id="playbook-text"
-              className="mt-2 text-[14.5px] leading-relaxed font-semibold text-[#111827]"
+              className="mt-2 text-[14.5px] leading-relaxed font-semibold text-slate-900 dark:text-slate-50"
             >
               {regime.playbook}
             </p>
             {(regime.sahm_caution || credit_priority_buy) && (
-              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-black/5 pt-2.5">
+              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-900/10 pt-2.5 dark:border-white/10">
                 {regime.sahm_caution && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF2F2] px-2.5 py-0.5 text-[11px] font-semibold text-[#B91C1C]">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-[11px] font-semibold text-red-700 dark:border-red-800/70 dark:bg-red-950/70 dark:text-red-300">
                     <ShieldAlert className="h-3.5 w-3.5" />
-                    Regla de Sahm ≥ 0.50: espaciar compras varias semanas
+                    Regla de Sahm ≥ 0.50: espaciar compras
                   </span>
                 )}
                 {credit_priority_buy && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-[#BBF7D0] bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-semibold text-[#15803D]">
-                    🟢 Estrés Crédito:{" "}
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/70 dark:text-emerald-300">
+                    Estrés Crédito:{" "}
                     {credit_priority_triggers.length > 0
                       ? credit_priority_triggers.join(" · ")
                       : "HY / BBB / CCC / STLFSI4"}
@@ -267,81 +314,14 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
         </div>
       </div>
 
-      {/* Franja inferior: Alerta táctica — Alerta Temprana Tech (3 de 4 + filtro de régimen) */}
-      <div
-        id="early-warning-panel"
-        className={`mt-5 rounded-xl border p-4 transition-colors ${
-          early_warning_tech.active
-            ? "border-[#FCD34D] bg-[#FFFBEB]"
-            : "border-[#E6E8EC] bg-white"
-        }`}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            {early_warning_tech.active ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D97706] px-3 py-1 text-xs font-bold text-white">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                {early_warning_tech.badge_label}
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F3F4F6] px-2.5 py-0.5 text-xs font-semibold text-[#374151]">
-                Alerta Temprana Tech (Aviso táctico)
-              </span>
-            )}
-            <span
-              className={`text-xs font-medium tabular-nums ${
-                early_warning_tech.active ? "text-[#92400E]" : "text-[#6B7280]"
-              }`}
-            >
-              {early_warning_tech.conditions_met} de 4 condiciones activas (dispara con ≥{" "}
-              {early_warning_tech.required})
-              {early_warning_tech.min_score !== undefined &&
-                early_warning_tech.conditions_met >= early_warning_tech.required &&
-                early_warning_tech.regime_gate_met === false &&
-                " · filtrada por régimen"}
-            </span>
-          </div>
-
-          <span className="text-[11px] text-[#6B7280] tabular-nums">
-            Requiere Score ≥ {early_warning_tech.min_score ?? 72} y Macro ≥{" "}
-            {early_warning_tech.min_macro_score ?? 68} · Separada de Euforia roja
-          </span>
-        </div>
-
-        <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          {early_warning_tech.conditions.map((cond) => (
-            <div
-              key={cond.id}
-              className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${
-                cond.met
-                  ? "border-[#FDE68A] bg-[#FFFBEB]/80 text-[#78350F]"
-                  : "border-[#EDF0F3] bg-[#FAFBFD] text-[#4B5563]"
-              }`}
-            >
-              {cond.met ? (
-                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#D97706]" />
-              ) : (
-                <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#CBD5E1]" />
-              )}
-              <div className="min-w-0">
-                <div className="font-semibold leading-snug">{cond.label}</div>
-                <div className="mt-0.5 text-[11px] opacity-85 tabular-nums">
-                  {cond.reading}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Aviso de «Trampa Goldilocks»: Mercado en euforia enmascarado por Macro templado */}
+      {/* Aviso de Trampa Goldilocks (solo visible cuando está activo) */}
       {summary.tactical_radar?.goldilocks_trap?.active && (
         <div
           id="goldilocks-trap-banner"
-          className={`mt-3 rounded-xl border px-4 py-3 text-xs ${
+          className={`mt-4 rounded-xl border px-4 py-3 text-xs ${
             summary.tactical_radar.goldilocks_trap.severity === "high"
-              ? "border-[#FCA5A5] bg-[#FEF2F2]"
-              : "border-[#FDE68A] bg-[#FFFBEB]"
+              ? "border-red-300 bg-red-50/80 dark:border-red-800/70 dark:bg-red-950/40"
+              : "border-amber-300 bg-amber-50/80 dark:border-amber-800/70 dark:bg-amber-950/40"
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -349,8 +329,8 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
               <span
                 className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white ${
                   summary.tactical_radar.goldilocks_trap.severity === "high"
-                    ? "bg-[#DC2626]"
-                    : "bg-[#D97706]"
+                    ? "bg-red-600"
+                    : "bg-amber-600"
                 }`}
               >
                 <AlertTriangle className="h-3 w-3" />
@@ -358,8 +338,9 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
               </span>
               {summary.tactical_radar.goldilocks_trap.market_subscore !== null &&
                 summary.tactical_radar.goldilocks_trap.macro_subscore !== null && (
-                  <span className="font-semibold text-[#78350F] tabular-nums">
-                    Mercado {summary.tactical_radar.goldilocks_trap.market_subscore.toFixed(1)} vs Macro{" "}
+                  <span className="font-semibold text-amber-900 tabular-nums dark:text-amber-200">
+                    Mercado{" "}
+                    {summary.tactical_radar.goldilocks_trap.market_subscore.toFixed(1)} vs Macro{" "}
                     {summary.tactical_radar.goldilocks_trap.macro_subscore.toFixed(1)}
                     {summary.tactical_radar.goldilocks_trap.divergence_pts !== null
                       ? ` (${formatSigned(summary.tactical_radar.goldilocks_trap.divergence_pts, " pts", 1)})`
@@ -369,70 +350,161 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
             </div>
             <a
               href="#section-3-euphoria"
-              className="font-bold text-[#9A3412] hover:underline"
+              className="font-bold text-blue-700 hover:underline dark:text-blue-400"
             >
               Revisar escalera en Sección 3 →
             </a>
           </div>
-          <p className="mt-1.5 leading-snug text-[#451A03]">
+          <p className="mt-1.5 leading-snug text-slate-800 dark:text-slate-200">
             {summary.tactical_radar.goldilocks_trap.summary}{" "}
             <strong>{summary.tactical_radar.goldilocks_trap.action}</strong>
           </p>
         </div>
       )}
 
-      {/* Franja ejecutiva de Riesgo de Techo y Escalera Euforia (Sección 3) */}
-      {euphoria && (
+      {/* Franja inferior compacta: Alerta Temprana Tech (plegable si tranquila) + Resumen Top Risk Tech */}
+      <div className="mt-4 space-y-2.5 border-t border-slate-100 pt-4 dark:border-slate-800">
         <div
-          id="euphoria-overview-strip"
-          className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#DDD6FE] bg-gradient-to-r from-[#FAF5FF] to-white px-4 py-2.5 text-xs"
+          id="early-warning-panel"
+          className={`rounded-xl border transition-colors ${
+            early_warning_tech.active
+              ? "border-amber-300 bg-amber-50/70 dark:border-amber-800/70 dark:bg-amber-950/35"
+              : "border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-950/40"
+          }`}
         >
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#6D28D9] px-2.5 py-0.5 text-[11px] font-bold text-white tabular-nums">
-              <Flame className="h-3 w-3" />
-              Top Risk Tech:{" "}
-              {euphoria.top_risk?.score !== null && euphoria.top_risk?.score !== undefined
-                ? `${euphoria.top_risk.score.toFixed(0)}/100 · ${euphoria.top_risk.level_label}`
-                : "N/D"}
-            </span>
-            {((euphoria.summary.trim_count ?? 0) > 0 ||
-              ((euphoria.summary.counts.trim1 ?? 0) +
-                (euphoria.summary.counts.trim2 ?? 0) +
-                (euphoria.summary.counts.sell ?? 0)) >
-                0) && (
-              <span className="rounded-full border border-[#FECACA] bg-[#FEF2F2] px-2 py-0.5 text-[11px] font-bold text-[#991B1B] tabular-nums">
-                {euphoria.summary.trim_count ??
-                  (euphoria.summary.counts.trim1 ?? 0) +
-                    (euphoria.summary.counts.trim2 ?? 0) +
-                    (euphoria.summary.counts.sell ?? 0)}{" "}
-                en recorte/venta
-              </span>
-            )}
-            {(euphoria.summary.armed_count ?? 0) > 0 && (
-              <span className="rounded-full border border-[#FED7AA] bg-[#FFF7ED] px-2 py-0.5 text-[11px] font-bold text-[#9A3412] tabular-nums">
-                🎯 {euphoria.summary.armed_count} venta armada
-              </span>
-            )}
-            {(euphoria.summary.rebuy_count ?? euphoria.summary.counts.rebuy ?? 0) > 0 && (
-              <span className="rounded-full border border-[#BBF7D0] bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-bold text-[#15803D] tabular-nums">
-                {euphoria.summary.rebuy_count ?? euphoria.summary.counts.rebuy} en zona recompra
-              </span>
-            )}
-            {(euphoria.top_risk?.macro_brakes_active ?? 0) > 0 && (
-              <span className="rounded-full border border-[#E5E7EB] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-semibold text-[#475569] tabular-nums">
-                Frenos macro {euphoria.top_risk?.macro_brakes_active}/{euphoria.top_risk?.macro_brakes_total ?? 4}
-              </span>
-            )}
-            <span className="text-[11.5px] text-[#334155]">{euphoria.summary.headline}</span>
-          </div>
-          <a
-            href="#section-3-euphoria"
-            className="shrink-0 font-bold text-[#6D28D9] hover:text-[#4C1D95] hover:underline"
+          <button
+            type="button"
+            onClick={() => setEwExpanded((v) => !v)}
+            aria-expanded={ewExpanded}
+            className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-left"
           >
-            Ver detalle en Sección 3 →
-          </a>
+            <div className="flex flex-wrap items-center gap-2">
+              {early_warning_tech.active ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  {early_warning_tech.badge_label}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                  Alerta Temprana Tech
+                </span>
+              )}
+              <span
+                className={`text-xs font-medium tabular-nums ${
+                  early_warning_tech.active
+                    ? "text-amber-900 dark:text-amber-200"
+                    : "text-slate-600 dark:text-slate-300"
+                }`}
+              >
+                {early_warning_tech.conditions_met} de 4 condiciones activas (dispara con ≥{" "}
+                {early_warning_tech.required})
+                {early_warning_tech.min_score !== undefined &&
+                  early_warning_tech.conditions_met >= early_warning_tech.required &&
+                  early_warning_tech.regime_gate_met === false &&
+                  " · filtrada por régimen"}
+              </span>
+              <span className="hidden text-[11px] text-slate-400 sm:inline dark:text-slate-500">
+                · Filtro Score ≥ {early_warning_tech.min_score ?? 72} y Macro ≥{" "}
+                {early_warning_tech.min_macro_score ?? 68}
+              </span>
+            </div>
+
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 transition hover:border-blue-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+              {ewExpanded ? (
+                <>
+                  <ChevronUp className="h-3.5 w-3.5" />
+                  Minimizar
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="h-3.5 w-3.5" />
+                  Ver 4 condiciones
+                </>
+              )}
+            </span>
+          </button>
+
+          {ewExpanded && (
+            <div className="grid grid-cols-1 gap-2 border-t border-slate-200/70 px-4 py-3 sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-800">
+              {early_warning_tech.conditions.map((cond) => (
+                <div
+                  key={cond.id}
+                  className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${
+                    cond.met
+                      ? "border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/60 dark:text-amber-200"
+                      : "border-slate-200/80 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
+                  }`}
+                >
+                  {cond.met ? (
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                  ) : (
+                    <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-300 dark:text-slate-600" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="font-semibold leading-snug">{cond.label}</div>
+                    <div className="mt-0.5 text-[11px] opacity-80 tabular-nums">
+                      {cond.reading}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
-      )}
+
+        {/* Franja ejecutiva de Riesgo de Techo Tech (Sección 3) */}
+        {euphoria && (
+          <div
+            id="euphoria-overview-strip"
+            className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-950/50"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums ${topRiskBadgeClasses(
+                  euphoria.top_risk?.score
+                )}`}
+              >
+                <Flame className="h-3 w-3" />
+                Top Risk Tech:{" "}
+                {euphoria.top_risk?.score !== null && euphoria.top_risk?.score !== undefined
+                  ? `${euphoria.top_risk.score.toFixed(0)}/100 · ${euphoria.top_risk.level_label}`
+                  : "N/D"}
+              </span>
+              {trimTotal > 0 && (
+                <span className="rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-700 tabular-nums dark:border-red-800/70 dark:bg-red-950/60 dark:text-red-300">
+                  {trimTotal} en recorte/venta
+                </span>
+              )}
+              {(euphoria.summary.armed_count ?? 0) > 0 && (
+                <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800 tabular-nums dark:border-amber-800/70 dark:bg-amber-950/60 dark:text-amber-300">
+                  {euphoria.summary.armed_count} venta armada
+                </span>
+              )}
+              {rebuyTotal > 0 && (
+                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 tabular-nums dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300">
+                  {rebuyTotal} en zona recompra
+                </span>
+              )}
+              {(euphoria.top_risk?.macro_brakes_active ?? 0) > 0 && (
+                <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600 tabular-nums dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+                  Frenos macro {euphoria.top_risk?.macro_brakes_active}/
+                  {euphoria.top_risk?.macro_brakes_total ?? 4}
+                </span>
+              )}
+              <span className="text-[11.5px] text-slate-600 dark:text-slate-300">
+                {euphoria.summary.headline}
+              </span>
+            </div>
+            <a
+              href="#section-3-euphoria"
+              className="shrink-0 font-bold text-blue-700 hover:underline dark:text-blue-400"
+            >
+              Ver en Sección 3 →
+            </a>
+          </div>
+        )}
+      </div>
     </section>
   );
 }
+

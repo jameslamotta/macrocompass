@@ -20,14 +20,23 @@ export const metadata: Metadata = {
     "Panel de control macroeconómico y financiero (70% Macro / 30% Mercado & Posicionamiento) con puntuación 0–100, análisis histórico en 9 módulos y backtest de 10 años.",
 };
 
+const THEME_INIT_SCRIPT = `(function(){try{var s=localStorage.getItem('macrocompass-theme');var d=s?s==='dark':window.matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.classList.toggle('dark',d);}catch(e){}})();`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="es" className={`${inter.variable} ${jetbrainsMono.variable}`}>
-      <body className="min-h-screen bg-white text-[#111827] antialiased">
+    <html
+      lang="es"
+      suppressHydrationWarning
+      className={`${inter.variable} ${jetbrainsMono.variable}`}
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="min-h-screen bg-[#F8FAFC] text-slate-900 antialiased transition-colors duration-200 dark:bg-[#0B1120] dark:text-slate-100">
         {children}
       </body>
     </html>

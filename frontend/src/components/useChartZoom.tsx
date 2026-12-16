@@ -225,7 +225,7 @@ export function ChartZoomToolbar({
     <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
       <div className="flex flex-wrap items-center gap-1.5">
         <div
-          className="inline-flex rounded-md border border-[#E5E7EB] bg-[#F5F6F8] p-0.5"
+          className="inline-flex rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 dark:border-slate-700 dark:bg-slate-950"
           role="group"
           aria-label="Rango temporal del gráfico"
         >
@@ -234,10 +234,10 @@ export function ChartZoomToolbar({
               key={preset}
               type="button"
               onClick={() => onSelectPreset(preset)}
-              className={`cursor-pointer rounded px-2 py-0.5 text-[11px] font-semibold transition ${
+              className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-semibold transition ${
                 activePreset === preset
-                  ? "bg-white text-[#111827] shadow-2xs"
-                  : "text-[#6B7280] hover:text-[#111827]"
+                  ? "bg-white text-slate-900 shadow-2xs dark:bg-slate-800 dark:text-slate-50"
+                  : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
               }`}
             >
               {preset}
@@ -245,13 +245,13 @@ export function ChartZoomToolbar({
           ))}
         </div>
 
-        <div className="inline-flex items-center overflow-hidden rounded-md border border-[#E5E7EB] bg-white">
+        <div className="inline-flex items-center overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
           <button
             type="button"
             onClick={onZoomIn}
             title="Acercar zoom"
             aria-label="Acercar zoom"
-            className="cursor-pointer px-1.5 py-1 text-[#4B5563] transition hover:bg-[#F3F4F6] hover:text-[#111827]"
+            className="cursor-pointer px-1.5 py-1 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-50"
           >
             <ZoomIn className="h-3.5 w-3.5" />
           </button>
@@ -261,7 +261,7 @@ export function ChartZoomToolbar({
             disabled={!isZoomed}
             title="Alejar zoom"
             aria-label="Alejar zoom"
-            className="cursor-pointer border-l border-[#E5E7EB] px-1.5 py-1 text-[#4B5563] transition hover:bg-[#F3F4F6] hover:text-[#111827] disabled:cursor-not-allowed disabled:opacity-35"
+            className="cursor-pointer border-l border-slate-200 px-1.5 py-1 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-35 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-50"
           >
             <ZoomOut className="h-3.5 w-3.5" />
           </button>
@@ -271,7 +271,7 @@ export function ChartZoomToolbar({
           <button
             type="button"
             onClick={onReset}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#DBEAFE] bg-[#EFF6FF] px-2 py-0.5 font-semibold text-[#1D4ED8] transition hover:bg-[#DBEAFE]"
+            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2 py-0.5 font-semibold text-blue-700 transition hover:bg-blue-100 dark:border-blue-800/70 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60"
           >
             <RotateCcw className="h-3 w-3" />
             Restablecer
@@ -279,14 +279,14 @@ export function ChartZoomToolbar({
         )}
       </div>
 
-      <div className="flex items-center gap-2 text-[11px] text-[#8B929E] tabular-nums">
+      <div className="flex items-center gap-2 text-[11px] text-slate-400 tabular-nums dark:text-slate-500">
         {!compact && (
           <span className="hidden sm:inline">
             Arrastra sobre el gráfico para hacer zoom
           </span>
         )}
         {rangeLabel && (
-          <span className="rounded bg-[#F5F6F8] px-1.5 py-0.5 text-[#4B5563]">
+          <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
             {rangeLabel}
           </span>
         )}

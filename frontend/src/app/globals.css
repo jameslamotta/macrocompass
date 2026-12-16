@@ -1,20 +1,42 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg-page: #ffffff;
-  --bg-subtle: #f5f6f8;
-  --bg-banner: #fafbfc;
-  --border-hairline: #e6e8ec;
-  --ink-primary: #111827;
-  --ink-secondary: #4b5563;
-  --ink-muted: #7b8494;
-  --chart-blue: #2573c2;
+  --bg-page: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1f5f9;
+  --bg-banner: #f8fafc;
+  --border-hairline: #e2e8f0;
+  --ink-primary: #0f172a;
+  --ink-secondary: #475569;
+  --ink-muted: #64748b;
+  --chart-blue: #2563eb;
   --chart-slate: #334155;
-  --chart-ma: #aeb6c2;
+  --chart-ma: #94a3b8;
+  --chart-grid: #edf2f7;
   --zone-red-bg: rgba(220, 38, 38, 0.085);
   --zone-red-ink: #b91c1c;
   --zone-green-bg: rgba(22, 163, 74, 0.095);
   --zone-green-ink: #15803d;
+}
+
+.dark {
+  --bg-page: #0b1120;
+  --bg-surface: #111827;
+  --bg-subtle: #172033;
+  --bg-banner: #0f172a;
+  --border-hairline: #1e293b;
+  --ink-primary: #f1f5f9;
+  --ink-secondary: #cbd5e1;
+  --ink-muted: #94a3b8;
+  --chart-blue: #60a5fa;
+  --chart-slate: #94a3b8;
+  --chart-ma: #64748b;
+  --chart-grid: #1e293b;
+  --zone-red-bg: rgba(248, 113, 113, 0.14);
+  --zone-red-ink: #fca5a5;
+  --zone-green-bg: rgba(74, 222, 128, 0.14);
+  --zone-green-ink: #86efac;
 }
 
 @theme inline {
@@ -29,6 +51,10 @@ html {
   color-scheme: light;
 }
 
+html.dark {
+  color-scheme: dark;
+}
+
 body {
   background: var(--bg-page);
   color: var(--ink-primary);
@@ -41,10 +67,144 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Recharts tooltip crisp styling */
+/* Recharts crisp styling in Light & Dark Mode */
 .recharts-default-tooltip {
   border-radius: 10px !important;
-  border: 1px solid #e5e7eb !important;
-  box-shadow: 0 8px 24px -4px rgba(17, 24, 39, 0.1) !important;
+  border: 1px solid var(--border-hairline) !important;
+  background-color: var(--bg-surface) !important;
+  color: var(--ink-primary) !important;
+  box-shadow: 0 10px 26px -6px rgba(15, 23, 42, 0.18) !important;
   font-size: 12px !important;
+}
+
+.dark .recharts-default-tooltip {
+  background-color: #0f172a !important;
+  border-color: #334155 !important;
+  color: #f1f5f9 !important;
+  box-shadow: 0 14px 32px -6px rgba(0, 0, 0, 0.55) !important;
+}
+
+.dark .recharts-tooltip-label {
+  color: #f8fafc !important;
+}
+
+.dark .recharts-cartesian-grid line {
+  stroke: #1e293b !important;
+}
+
+.dark .recharts-cartesian-axis-tick-value tspan,
+.dark .recharts-cartesian-axis-tick text {
+  fill: #94a3b8 !important;
+}
+
+.dark .recharts-line-curve[stroke="#1F2937"],
+.dark .recharts-line-curve[stroke="#111827"],
+.dark .recharts-line-curve[stroke="#334155"] {
+  stroke: #e2e8f0 !important;
+}
+
+.dark .recharts-line-curve[stroke="#1E3A5F"],
+.dark .recharts-line-curve[stroke="#162C4E"] {
+  stroke: #60a5fa !important;
+}
+
+.dark .recharts-reference-line line[stroke="#CBD5E1"] {
+  stroke: #334155 !important;
+}
+
+/* Dark-mode compatibility layer for Section 2's 9 analytical chart modules */
+.dark .mc-dark-compat .bg-white {
+  background-color: #111827 !important;
+}
+
+.dark .mc-dark-compat [class*="bg-[#F5F6F8]"],
+.dark .mc-dark-compat [class*="bg-[#F4F5F7]"],
+.dark .mc-dark-compat [class*="bg-[#F8FAFC]"],
+.dark .mc-dark-compat [class*="bg-[#FAFBFD]"],
+.dark .mc-dark-compat [class*="bg-[#F3F4F6]"] {
+  background-color: #172033 !important;
+}
+
+.dark .mc-dark-compat [class*="bg-[#1E3A5F]"] {
+  background-color: #60a5fa !important;
+}
+
+.dark .mc-dark-compat [class*="text-[#111827]"],
+.dark .mc-dark-compat [class*="text-[#1F2937]"],
+.dark .mc-dark-compat [class*="text-[#0F172A]"],
+.dark .mc-dark-compat [class*="text-[#162C4E]"],
+.dark .mc-dark-compat [class*="text-[#1E293B]"] {
+  color: #f1f5f9 !important;
+}
+
+.dark .mc-dark-compat [class*="text-[#334155]"],
+.dark .mc-dark-compat [class*="text-[#374151]"],
+.dark .mc-dark-compat [class*="text-[#4B5563]"],
+.dark .mc-dark-compat [class*="text-[#475569]"] {
+  color: #cbd5e1 !important;
+}
+
+.dark .mc-dark-compat [class*="text-[#6B7280]"],
+.dark .mc-dark-compat [class*="text-[#64748B]"],
+.dark .mc-dark-compat [class*="text-[#7B8494]"] {
+  color: #94a3b8 !important;
+}
+
+.dark .mc-dark-compat [class*="border-[#E6E8EC]"],
+.dark .mc-dark-compat [class*="border-[#E5E7EB]"],
+.dark .mc-dark-compat [class*="border-[#E2E8F0]"],
+.dark .mc-dark-compat [class*="border-[#EDF0F3]"],
+.dark .mc-dark-compat [class*="border-[#EEF0F4]"],
+.dark .mc-dark-compat [class*="border-[#F1F5F9]"],
+.dark .mc-dark-compat [class*="border-[#111827]"] {
+  border-color: #1e293b !important;
+}
+
+.dark .mc-dark-compat [class*="divide-[#F1F5F9]"] > :not(:last-child) {
+  border-color: #1e293b !important;
+}
+
+.dark .mc-dark-compat [class*="bg-[#ECFDF5]"],
+.dark .mc-dark-compat [class*="bg-[#DCFCE7]"] {
+  background-color: rgba(22, 163, 74, 0.16) !important;
+}
+
+.dark .mc-dark-compat [class*="bg-[#FEF2F2]"],
+.dark .mc-dark-compat [class*="bg-[#FEE2E2]"] {
+  background-color: rgba(220, 38, 38, 0.16) !important;
+}
+
+.dark .mc-dark-compat [class*="bg-[#FFFBEB]"],
+.dark .mc-dark-compat [class*="bg-[#FEF3C7]"],
+.dark .mc-dark-compat [class*="bg-[#FFF7ED]"] {
+  background-color: rgba(217, 119, 6, 0.16) !important;
+}
+
+.dark .mc-dark-compat [class*="bg-[#F0FDFA]"],
+.dark .mc-dark-compat [class*="bg-[#EFF6FF]"],
+.dark .mc-dark-compat [class*="bg-[#F8FAFF]"] {
+  background-color: rgba(37, 99, 235, 0.14) !important;
+}
+
+.dark .mc-dark-compat [class*="text-[#15803D]"],
+.dark .mc-dark-compat [class*="text-[#166534]"] {
+  color: #86efac !important;
+}
+
+.dark .mc-dark-compat [class*="text-[#B91C1C]"],
+.dark .mc-dark-compat [class*="text-[#991B1B]"] {
+  color: #fca5a5 !important;
+}
+
+.dark .mc-dark-compat [class*="text-[#B45309]"],
+.dark .mc-dark-compat [class*="text-[#92400E]"],
+.dark .mc-dark-compat [class*="text-[#9A3412]"] {
+  color: #fcd34d !important;
+}
+
+.dark .mc-dark-compat [class*="text-[#0F766E]"],
+.dark .mc-dark-compat [class*="text-[#1D4ED8]"],
+.dark .mc-dark-compat [class*="text-[#1E40AF]"],
+.dark .mc-dark-compat [class*="text-[#2573C2]"] {
+  color: #93c5fd !important;
 }

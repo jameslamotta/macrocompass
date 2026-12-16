@@ -15,25 +15,29 @@ const QUADRANTS = [
     key: "stagflation",
     title: "Estanflación",
     subtitle: "Crecimiento ↓ · Inflación ↑",
-    activeClass: "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] ring-1 ring-[#FCA5A5]",
+    activeClass:
+      "border-red-200 bg-red-50 text-red-900 ring-1 ring-red-300 dark:border-red-800/80 dark:bg-red-950/55 dark:text-red-200 dark:ring-red-700/70",
   },
   {
     key: "reflation",
     title: "Reflación",
     subtitle: "Crecimiento ↑ · Inflación ↑",
-    activeClass: "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E] ring-1 ring-[#FCD34D]",
+    activeClass:
+      "border-amber-200 bg-amber-50 text-amber-900 ring-1 ring-amber-300 dark:border-amber-800/80 dark:bg-amber-950/55 dark:text-amber-200 dark:ring-amber-700/70",
   },
   {
     key: "disinflation",
     title: "Desinflación / Enfriamiento",
     subtitle: "Crecimiento ↓ · Inflación ↓",
-    activeClass: "border-[#99F6E4] bg-[#F0FDFA] text-[#115E59] ring-1 ring-[#5EEAD4]",
+    activeClass:
+      "border-teal-200 bg-teal-50 text-teal-900 ring-1 ring-teal-300 dark:border-teal-800/80 dark:bg-teal-950/55 dark:text-teal-200 dark:ring-teal-700/70",
   },
   {
     key: "goldilocks",
     title: "Goldilocks",
     subtitle: "Crecimiento ↑ · Inflación ↓",
-    activeClass: "border-[#BBF7D0] bg-[#ECFDF5] text-[#166534] ring-1 ring-[#86EFAC]",
+    activeClass:
+      "border-emerald-200 bg-emerald-50 text-emerald-900 ring-1 ring-emerald-300 dark:border-emerald-800/80 dark:bg-emerald-950/55 dark:text-emerald-200 dark:ring-emerald-700/70",
   },
 ];
 
@@ -41,17 +45,20 @@ function stanceClasses(stance: string): { badge: string; icon: React.ReactNode }
   switch (stance) {
     case "sobreponderar":
       return {
-        badge: "border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D]",
+        badge:
+          "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300",
         icon: <ArrowUpRight className="h-3.5 w-3.5" />,
       };
     case "infraponderar":
       return {
-        badge: "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]",
+        badge:
+          "border-red-200 bg-red-50 text-red-700 dark:border-red-800/70 dark:bg-red-950/60 dark:text-red-300",
         icon: <ArrowDownRight className="h-3.5 w-3.5" />,
       };
     default:
       return {
-        badge: "border-[#E5E7EB] bg-[#F3F4F6] text-[#374151]",
+        badge:
+          "border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300",
         icon: <Minus className="h-3.5 w-3.5" />,
       };
   }
@@ -68,18 +75,18 @@ export function StrategyMatrixPanel({
     <section
       id="strategy-matrix-panel"
       aria-label="Estrategia: Matriz de 4 regímenes macro y mapa de sesgos por clase de activo"
-      className="grid grid-cols-1 gap-4 lg:grid-cols-12"
+      className="scroll-mt-28 grid grid-cols-1 gap-4 lg:grid-cols-12"
     >
       {/* Izquierda: Cuadrante Macro (Crecimiento × Inflación) */}
       {quadrant && (
-        <div className="rounded-2xl border border-[#E6E8EC] bg-white p-5 lg:col-span-5">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] lg:col-span-5 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#162C4E] text-white">
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-slate-900 text-white dark:bg-blue-600">
                 <Compass className="h-3.5 w-3.5" />
               </span>
-              <span className="text-[11px] font-bold tracking-[0.07em] text-[#162C4E] uppercase">
-                Estrategia · Régimen Macro (4 Cuadrantes)
+              <span className="text-[11px] font-bold tracking-[0.07em] text-slate-700 uppercase dark:text-slate-300">
+                Estrategia · 4 Cuadrantes
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -88,16 +95,16 @@ export function StrategyMatrixPanel({
                   title={quadrant.confidence.text}
                   className={`rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${
                     quadrant.confidence.key === "alta"
-                      ? "border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D]"
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300"
                       : quadrant.confidence.key === "media"
-                        ? "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]"
-                        : "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]"
+                        ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/60 dark:text-amber-300"
+                        : "border-red-200 bg-red-50 text-red-700 dark:border-red-800/70 dark:bg-red-950/60 dark:text-red-300"
                   }`}
                 >
                   {quadrant.confidence.label}
                 </span>
               )}
-              <span className="rounded-md bg-[#F3F4F6] px-2 py-0.5 text-[11px] font-bold text-[#111827]">
+              <span className="rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                 {quadrant.label}
               </span>
             </div>
@@ -105,21 +112,24 @@ export function StrategyMatrixPanel({
 
           {/* Matriz visual 2x2 */}
           <div className="mt-3.5">
-            <div className="mb-1 flex items-center justify-between text-[10px] font-semibold text-[#64748B] uppercase">
+            <div className="mb-1 flex items-center justify-between text-[10px] font-semibold text-slate-500 uppercase dark:text-slate-400">
               <span>← Crecimiento débil</span>
-              <span>Inflación ↑ arriba · ↓ abajo</span>
+              <span>Inflación ↑ / ↓</span>
               <span>Crecimiento sólido →</span>
             </div>
             <div className="relative grid grid-cols-2 gap-2">
-              {QUADRANTS.map((q) => {
+              {QUADRANTS.map((q, idx) => {
                 const isActive = quadrant.key === q.key;
+                const isTopRow = idx < 2;
                 return (
                   <div
                     key={q.key}
-                    className={`rounded-xl border px-3 py-2.5 transition ${
+                    className={`flex min-h-[86px] flex-col rounded-xl border px-3 py-2.5 transition ${
+                      isTopRow ? "justify-start" : "justify-end"
+                    } ${
                       isActive
                         ? q.activeClass
-                        : "border-[#EDF0F3] bg-[#FAFBFD] text-[#64748B] opacity-70"
+                        : "border-slate-200/80 bg-slate-50/70 text-slate-500 opacity-75 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-400"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1">
@@ -142,7 +152,7 @@ export function StrategyMatrixPanel({
                 <span
                   aria-label={`Posición actual: crecimiento ${quadrant.position.x.toFixed(2)}, inflación ${quadrant.position.y.toFixed(2)}`}
                   title={`Eje Crecimiento ${quadrant.position.x >= 0 ? "+" : ""}${quadrant.position.x.toFixed(2)} · Eje Inflación ${quadrant.position.y >= 0 ? "+" : ""}${quadrant.position.y.toFixed(2)} (escala −2 a +2)`}
-                  className="pointer-events-auto absolute h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-[#162C4E] shadow-[0_0_0_2px_rgba(22,44,78,0.35)]"
+                  className="pointer-events-auto absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-blue-600 shadow-[0_0_0_2px_rgba(37,99,235,0.35)] dark:border-slate-900 dark:bg-blue-400"
                   style={{
                     left: `${((quadrant.position.x + 2) / 4) * 100}%`,
                     top: `${((2 - quadrant.position.y) / 4) * 100}%`,
@@ -151,47 +161,63 @@ export function StrategyMatrixPanel({
               )}
             </div>
             {quadrant.position && (
-              <div className="mt-1 text-[10px] text-[#64748B] tabular-nums">
-                ● Posición continua: Crecimiento {quadrant.position.x >= 0 ? "+" : ""}
+              <div className="mt-1.5 text-[10px] text-slate-500 tabular-nums dark:text-slate-400">
+                Posición continua: Crecimiento {quadrant.position.x >= 0 ? "+" : ""}
                 {quadrant.position.x.toFixed(2)} · Inflación {quadrant.position.y >= 0 ? "+" : ""}
-                {quadrant.position.y.toFixed(2)} (escala −2 a +2; cuanto más cerca del centro, más frágil la clasificación)
+                {quadrant.position.y.toFixed(2)} (escala −2 a +2)
               </div>
             )}
           </div>
 
-          <p className="mt-3 text-[12.5px] leading-relaxed text-[#334155]">
+          <p className="mt-3 text-[12.5px] leading-relaxed text-slate-600 dark:text-slate-300">
             {quadrant.summary}
           </p>
 
           {quadrant.frontier?.active && quadrant.frontier.text && (
-            <div className="mt-2.5 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[11.5px] leading-snug text-[#92400E]">
+            <div className="mt-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] leading-snug text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
               <strong>En la frontera {quadrant.frontier.label}:</strong> {quadrant.frontier.text}
             </div>
           )}
           {quadrant.drift && (
-            <div className="mt-2 rounded-lg bg-[#F8FAFC] px-3 py-2 text-[11.5px] leading-snug text-[#334155]">
-              <strong>Deriva 3M → {quadrant.drift.consolidating ? `${quadrant.label} (se consolida)` : quadrant.drift.toward_label}:</strong>{" "}
+            <div className="mt-2 rounded-lg border border-slate-200/80 bg-slate-50 px-3 py-2 text-[11.5px] leading-snug text-slate-600 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-300">
+              <strong className="text-slate-900 dark:text-slate-100">
+                Deriva 3M →{" "}
+                {quadrant.drift.consolidating
+                  ? `${quadrant.label} (se consolida)`
+                  : quadrant.drift.toward_label}
+                :
+              </strong>{" "}
               {quadrant.drift.text}
             </div>
           )}
 
-          <div className="mt-3 space-y-1.5 border-t border-[#F1F5F9] pt-2.5 text-[11.5px]">
+          <div className="mt-3 space-y-1.5 border-t border-slate-100 pt-2.5 text-[11.5px] dark:border-slate-800">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="font-semibold text-[#15803D]">Suelen liderar:</span>
-              <span className="text-[#374151]">{quadrant.leaders.join(" · ")}</span>
+              <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                Suelen liderar:
+              </span>
+              <span className="text-slate-700 dark:text-slate-300">
+                {quadrant.leaders.join(" · ")}
+              </span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="font-semibold text-[#B91C1C]">Suelen sufrir:</span>
-              <span className="text-[#4B5563]">{quadrant.laggards.join(" · ")}</span>
+              <span className="font-semibold text-red-700 dark:text-red-400">
+                Suelen sufrir:
+              </span>
+              <span className="text-slate-600 dark:text-slate-400">
+                {quadrant.laggards.join(" · ")}
+              </span>
             </div>
           </div>
 
-          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg bg-[#F8FAFC] px-3 py-1.5 text-[10.5px] text-[#64748B] tabular-nums">
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg bg-slate-50 px-3 py-1.5 text-[10.5px] text-slate-500 tabular-nums dark:bg-slate-950/60 dark:text-slate-400">
             <span>
-              <strong className="text-[#334155]">Crecimiento:</strong> {quadrant.growth_metrics}
+              <strong className="text-slate-700 dark:text-slate-200">Crecimiento:</strong>{" "}
+              {quadrant.growth_metrics}
             </span>
             <span>
-              <strong className="text-[#334155]">Inflación:</strong> {quadrant.inflation_metrics}
+              <strong className="text-slate-700 dark:text-slate-200">Inflación:</strong>{" "}
+              {quadrant.inflation_metrics}
             </span>
           </div>
         </div>
@@ -199,22 +225,22 @@ export function StrategyMatrixPanel({
 
       {/* Derecha: Mapa de Sesgos Estratégicos por Clase de Activo */}
       {biases.length > 0 && (
-        <div className="rounded-2xl border border-[#E6E8EC] bg-white p-5 lg:col-span-7">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] lg:col-span-7 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#334155] text-white">
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-slate-700 text-white dark:bg-slate-700">
                 <PieChart className="h-3.5 w-3.5" />
               </span>
-              <span className="text-[11px] font-bold tracking-[0.07em] text-[#1E293B] uppercase">
-                Mapa de Posicionamiento Estratégico (Sesgos de Cartera)
+              <span className="text-[11px] font-bold tracking-[0.07em] text-slate-700 uppercase dark:text-slate-300">
+                Sesgos Estratégicos de Cartera
               </span>
             </div>
-            <span className="text-[11px] text-[#64748B]">
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
               Cruce de Score 0–100 + Cuadrante Macro
             </span>
           </div>
 
-          <div className="mt-3.5 divide-y divide-[#F1F5F9]">
+          <div className="mt-3.5 divide-y divide-slate-100 dark:divide-slate-800">
             {biases.map((row) => {
               const st = stanceClasses(row.stance);
               return (
@@ -223,10 +249,10 @@ export function StrategyMatrixPanel({
                   className="grid grid-cols-1 gap-1.5 py-2.5 first:pt-0 last:pb-0 sm:grid-cols-12 sm:items-center sm:gap-3"
                 >
                   <div className="sm:col-span-4">
-                    <div className="text-[13px] font-bold text-[#111827]">
+                    <div className="text-[13px] font-bold text-slate-900 dark:text-slate-100">
                       {row.asset}
                     </div>
-                    <div className="font-mono text-[10.5px] text-[#64748B]">
+                    <div className="font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
                       {row.tickers}
                     </div>
                   </div>
@@ -238,12 +264,12 @@ export function StrategyMatrixPanel({
                       {row.stance_label}
                     </span>
                     {row.adjusted_by && (
-                      <span className="mt-1 block text-[10px] font-semibold text-[#7C3AED]">
+                      <span className="mt-1 block text-[10px] font-semibold text-blue-700 dark:text-blue-400">
                         ↻ Ajustado por: {row.adjusted_by}
                       </span>
                     )}
                   </div>
-                  <p className="text-[12px] leading-snug text-[#4B5563] sm:col-span-5">
+                  <p className="text-[12px] leading-snug text-slate-600 sm:col-span-5 dark:text-slate-300">
                     {row.rationale}
                   </p>
                 </div>
@@ -252,21 +278,21 @@ export function StrategyMatrixPanel({
           </div>
 
           {globalContext?.copper_gold_signal && (
-            <div className="mt-3.5 rounded-xl border border-[#DCE4EE] bg-[#F8FAFD] px-3.5 py-2.5">
+            <div className="mt-3.5 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-950/50">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] font-bold tracking-wide text-[#162C4E] uppercase">
-                    Pulso Industrial Adelantado · Cobre / Oro (CPER/GLD)
+                  <span className="text-[11px] font-bold tracking-wide text-slate-700 uppercase dark:text-slate-300">
+                    Pulso Industrial · Cobre / Oro (CPER/GLD)
                   </span>
                   <span
                     className={`rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${
                       globalContext.copper_gold_signal.tone === "red"
-                        ? "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]"
+                        ? "border-red-200 bg-red-50 text-red-700 dark:border-red-800/70 dark:bg-red-950/60 dark:text-red-300"
                         : globalContext.copper_gold_signal.tone === "amber"
-                        ? "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]"
+                        ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/60 dark:text-amber-300"
                         : globalContext.copper_gold_signal.tone === "green"
-                        ? "border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D]"
-                        : "border-[#E5E7EB] bg-white text-[#374151]"
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300"
+                        : "border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
                     }`}
                   >
                     {globalContext.copper_gold_signal.label}
@@ -274,7 +300,7 @@ export function StrategyMatrixPanel({
                 </div>
                 <a
                   href="#global-context-panel"
-                  className="text-[11px] font-semibold text-[#2573C2] tabular-nums hover:underline"
+                  className="text-[11px] font-semibold text-blue-700 tabular-nums hover:underline dark:text-blue-400"
                 >
                   Cobre/Oro {formatSigned(globalContext.kpis.copper_gold_roc_3m_pct, "%", 1)} 3M
                   {globalContext.kpis.copper_gold_dist_sma200_pct != null &&
@@ -282,20 +308,25 @@ export function StrategyMatrixPanel({
                   · P{globalContext.kpis.copper_gold_2y_pct?.toFixed(0) ?? "—"} →
                 </a>
               </div>
-              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[#475569] tabular-nums">
-                {globalContext.kpis.cper_roc_3m_pct != null && globalContext.kpis.gld_roc_3m_pct != null && (
-                  <span>
-                    <strong className="text-[#111827]">Desglose 3M:</strong> Cobre (CPER){" "}
-                    <strong>{formatSigned(globalContext.kpis.cper_roc_3m_pct, "%", 1)}</strong> vs Oro (GLD){" "}
-                    <strong>{formatSigned(globalContext.kpis.gld_roc_3m_pct, "%", 1)}</strong>
-                  </span>
-                )}
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-600 tabular-nums dark:text-slate-300">
+                {globalContext.kpis.cper_roc_3m_pct != null &&
+                  globalContext.kpis.gld_roc_3m_pct != null && (
+                    <span>
+                      <strong className="text-slate-900 dark:text-slate-100">Desglose 3M:</strong>{" "}
+                      Cobre (CPER){" "}
+                      <strong>{formatSigned(globalContext.kpis.cper_roc_3m_pct, "%", 1)}</strong> vs
+                      Oro (GLD){" "}
+                      <strong>{formatSigned(globalContext.kpis.gld_roc_3m_pct, "%", 1)}</strong>
+                    </span>
+                  )}
                 {globalContext.copper_gold_signal.driver_label && (
-                  <span className="text-[#64748B]">· {globalContext.copper_gold_signal.driver_label}</span>
+                  <span className="text-slate-500 dark:text-slate-400">
+                    · {globalContext.copper_gold_signal.driver_label}
+                  </span>
                 )}
               </div>
               {globalContext.copper_gold_signal.action_note && (
-                <p className="mt-1 text-[11.5px] leading-snug text-[#334155]">
+                <p className="mt-1 text-[11.5px] leading-snug text-slate-600 dark:text-slate-300">
                   {globalContext.copper_gold_signal.action_note}
                 </p>
               )}
@@ -306,3 +337,4 @@ export function StrategyMatrixPanel({
     </section>
   );
 }
+

@@ -105,7 +105,7 @@ export function BofAGauge({
           y1={capInner.y}
           x2={capOuter.x}
           y2={capOuter.y}
-          stroke="#FFFFFF"
+          className="stroke-white dark:stroke-slate-950"
           strokeWidth={2}
         />
         <line
@@ -113,7 +113,7 @@ export function BofAGauge({
           y1={euphInner.y}
           x2={euphOuter.x}
           y2={euphOuter.y}
-          stroke="#FFFFFF"
+          className="stroke-white dark:stroke-slate-950"
           strokeWidth={2}
         />
 
@@ -151,36 +151,41 @@ export function BofAGauge({
               x={pos.x}
               y={pos.y + 3}
               textAnchor="middle"
-              fill="#6B7280"
               fontSize="9"
               fontWeight="600"
-              className="tabular-nums"
+              className="fill-slate-500 tabular-nums dark:fill-slate-400"
             >
               {t}
             </text>
           );
         })}
 
-        {/* Aguja negra + centro */}
+        {/* Aguja adaptable claro/oscuro + centro */}
         <line
           x1={cx}
           y1={cy}
           x2={needleTip.x}
           y2={needleTip.y}
-          stroke="#111827"
+          className="stroke-slate-900 dark:stroke-slate-100"
           strokeWidth={2.5}
           strokeLinecap="round"
         />
-        <circle cx={cx} cy={cy} r={5} fill="#111827" stroke="#FFFFFF" strokeWidth={1.8} />
+        <circle
+          cx={cx}
+          cy={cy}
+          r={5}
+          className="fill-slate-900 stroke-white dark:fill-slate-100 dark:stroke-slate-950"
+          strokeWidth={1.8}
+        />
 
         {/* Etiquetas de extremos bajo el arco */}
         <text
           x={cx - rOuter - 2}
           y={cy + 18}
           textAnchor="start"
-          fill="#15803D"
           fontSize="9.5"
           fontWeight="700"
+          className="fill-emerald-700 dark:fill-emerald-400"
         >
           Capitulación (&lt;{capMax})
         </text>
@@ -188,9 +193,9 @@ export function BofAGauge({
           x={cx + rOuter + 2}
           y={cy + 18}
           textAnchor="end"
-          fill="#B91C1C"
           fontSize="9.5"
           fontWeight="700"
+          className="fill-red-700 dark:fill-red-400"
         >
           Euforia (≥{euphMin})
         </text>
@@ -205,8 +210,8 @@ export function BofAGauge({
               title={`Referencia histórica ${a.label} (${a.date}): ${a.score.toFixed(1)} / 100`}
               className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
                 a.side === "bear"
-                  ? "border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D]"
-                  : "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300"
+                  : "border-red-200 bg-red-50 text-red-700 dark:border-red-800/70 dark:bg-red-950/60 dark:text-red-300"
               }`}
             >
               <span>{a.label}:</span>
