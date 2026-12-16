@@ -243,12 +243,12 @@ def test_selloff_damping_on_rates_and_inflation_and_breadth_scaling():
 
 
 def test_early_warning_tech_exact_3_of_4_combinations_and_regime_gate():
-    """Alerta Temprana Tech exige >= 3/4 condiciones Y puerta de régimen (Score >= 72 y Macro >= 68)."""
+    """Alerta Temprana Tech exige >= 3/4 pilares, madurez de ciclo y puerta de régimen (Score >= 67.5 y Mercado >= 77 o Macro >= 72)."""
     hot_regime = {
         "net_liq_roc_3m_pct": 0.5,
         "nfci": -0.75,
-        "dfii10": 2.4,
-        "dfii10_max_shock_bp": 25.0,
+        "dfii10": 1.60,
+        "dfii10_max_shock_bp": 15.0,
         "policy_spread_bp": 70.0,
         "cfnai": 0.55,
         "indpro_yoy_pct": 4.0,
@@ -270,17 +270,17 @@ def test_early_warning_tech_exact_3_of_4_combinations_and_regime_gate():
         "iwf_iwd_2y_minmax": 80.0,
         "pct_sectors_above_sma200": 92.0,
         "pct_global_above_sma200": 90.0,
-        "vxn": 18.0,
-        "vix_term_ratio": 0.84,
+        "vxn": 19.0,
+        "vix_term_ratio": 0.90,
         "cyc_def_ma5": 88.0,
         "spy_tlt_2y_pct": 86.0,
         "eem_spy_2y_pct": 80.0,
         "xlk_xlp_2y_pct": 85.0,
     }
     cond_overrides = {
-        "c1": {"qqq_dist_sma200_pct": 19.5},          # QQQ > +18%
-        "c2": {"vxn": 15.8},                          # ^VXN < 16.5
-        "c3": {"dfii10_max_shock_bp": 45.0},          # DFII10 > +40 bp
+        "c1": {"qqq_dist_sma200_pct": 17.5},          # QQQ > +16.5%
+        "c2": {"vxn": 16.5},                          # ^VXN < 17.5
+        "c3": {"dfii10_max_shock_bp": 35.0},          # DFII10 > +28 bp
         "c4": {"breadth_bearish_divergence": True},   # Divergencia QQQE/QQQ
     }
 
@@ -298,7 +298,7 @@ def test_early_warning_tech_exact_3_of_4_combinations_and_regime_gate():
                 f"Falló combinación {combo} (k={k})"
             )
 
-    # Con las 4 condiciones técnicas activas pero régimen macro neutro -> filtrada (False)
+    # Con las 4 condiciones técnicas activas pero régimen macro y de mercado fríos/neutros -> filtrada (False)
     gated_out = _make_single_row_indicators(
         qqq_dist_sma200_pct=20.0,
         vxn=15.5,
@@ -311,18 +311,50 @@ def test_early_warning_tech_exact_3_of_4_combinations_and_regime_gate():
     assert bool(s_gated["ew_regime_gate_met"].iloc[0]) is False
     assert bool(s_gated["tech_early_warning"].iloc[0]) is False
 
-    # Rama alternativa (SMH > +28%, Liq < -2.5%, IWF/IWD > 92) dentro de régimen caliente
-    alt_merged = dict(hot_regime)
-    alt_merged.update(
-        smh_dist_sma200_pct=30.0,
-        vxn=16.0,
-        net_liq_roc_3m_pct=-3.0,
-        breadth_bearish_divergence=False,
-        iwf_iwd_2y_minmax=95.0,
+    # Rama moderna (SMH > +26%, VIX/VIX3M <= 0.85 con VXN=20.5, ERP comprimido DFII10 >= 1.95% + SMH > +34%, IWF/IWD > 92 con QQQE/QQQ estrechándose)
+    # y con Macro templado (~60 < 72) pero Mercado muy caliente (>= 77, caso Jul-2024 / Goldilocks) -> SÍ dispara
+    goldilocks_tech_stretch = _make_single_row_indicators(
+        qqq_dist_sma200_pct=15.5,
+        smh_dist_sma200_pct=36.0,
+        vxn=20.5,
+        vix_term_ratio=0.82,
+        dfii10=2.05,
+        dfii10_max_shock_bp=5.0,
+        net_liq_roc_3m_pct=0.5,
+        iwf_iwd_2y_minmax=96.0,
+        qqqe_qqq_ratio=0.16,
+        qqqe_qqq_sma200=0.18,
+        qqqe_qqq_roc_1m_pct=-1.2,
+        pct_sectors_above_sma200=85.0,
+        pct_global_above_sma200=85.0,
+        cyc_def_ma5=90.0,
+        spy_tlt_2y_pct=90.0,
+        eem_spy_2y_pct=80.0,
+        xlk_xlp_2y_pct=92.0,
+        hy_oas_bp=310.0,
+        bbb_oas_bp=95.0,
+        ccc_oas_bp=760.0,
+        stlfsi4=-0.55,
+        sloos_ci=-5.0,
+        hyg_ief_2y_minmax=82.0,
+        emb_ief_2y_minmax=80.0,
     )
-    alt_scored = compute_module_scores_and_composite(_make_single_row_indicators(**alt_merged))
+    alt_scored = compute_module_scores_and_composite(goldilocks_tech_stretch)
+    assert float(alt_scored["macro_subscore"].iloc[0]) < 72.0
+    assert float(alt_scored["market_subscore"].iloc[0]) >= 77.0
     assert int(alt_scored["ew_conditions_met"].iloc[0]) == 4
+    assert bool(alt_scored["ew_regime_gate_met"].iloc[0]) is True
     assert bool(alt_scored["tech_early_warning"].iloc[0]) is True
+
+    # M7: Amplitud sana al 100% sin divergencia se topa en 74.0; con divergencia sube a 92.0
+    m7_healthy = compute_module_scores_and_composite(
+        _make_single_row_indicators(pct_sectors_above_sma200=100.0, pct_global_above_sma200=100.0, breadth_bearish_divergence=False)
+    )
+    m7_div = compute_module_scores_and_composite(
+        _make_single_row_indicators(pct_sectors_above_sma200=100.0, pct_global_above_sma200=100.0, breadth_bearish_divergence=True)
+    )
+    assert pytest.approx(float(m7_healthy["score_market_breadth"].iloc[0]), abs=1e-6) == 74.0
+    assert pytest.approx(float(m7_div["score_market_breadth"].iloc[0]), abs=1e-6) == 92.0
 
 
 def test_backtest_decouples_euphoria_red_from_amber_tech_alert():

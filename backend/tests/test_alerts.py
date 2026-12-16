@@ -406,3 +406,30 @@ def test_goldilocks_trap_and_canaries_alert_trigger_and_dedup():
     assert should_dup is False
 
 
+def test_confirmed_rollover_turn_and_vwashout_alert_dedup():
+    p_v = _sample_payload(48.0, "neutral", "Neutral", ew_active=False)
+    p_v["summary"]["tactical_radar"] = {
+        "euphoria_confirmed": False,
+        "capitulation_confirmed": False,
+        "v_washout": {"active": True, "label": "Suelo táctico en V confirmado", "summary": "Washout estabilizado."},
+        "signal_phase": {"key": "v_washout_buy", "label": "Suelo táctico en V confirmado"},
+    }
+    prev = {
+        "as_of_date": "2026-12-01",
+        "score": 47.0,
+        "regime_key": "neutral",
+        "regime_label": "Neutral",
+        "tech_early_warning": 0,
+        "euphoria_signature": "",
+    }
+    should, reasons = evaluate_alert_trigger(p_v, last_alert=prev)
+    assert should is True
+    assert any("Suelo táctico en V confirmado" in r for r in reasons)
+    msg = format_alert_message(p_v, reasons=reasons, last_alert=prev)
+    assert "SUELO TÁCTICO EN V CONFIRMADO" in msg
+
+    prev_vw = dict(prev, euphoria_signature="VW:1")
+    should_dup, _ = evaluate_alert_trigger(p_v, last_alert=prev_vw)
+    assert should_dup is False
+
+

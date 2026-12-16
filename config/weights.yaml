@@ -151,13 +151,20 @@ thresholds:
 
 early_warning_tech:
   min_conditions: 3
-  min_score: 72.0
-  min_macro_score: 68.0
-  qqq_sma200_pct: 18.0
-  smh_sma200_pct: 28.0
-  vxn_below: 16.5
-  net_liq_3m_below_pct: -2.5
-  dfii10_rise_bp: 40.0
+  min_score: 67.5
+  min_macro_score: 72.0
+  min_market_score: 77.0
+  post_cap_cooldown_days: 185
+  blowoff_qqq_sma200_pct: 20.0
+  blowoff_smh_sma200_pct: 42.0
+  qqq_min_sma200_pct: 11.5
+  qqq_sma200_pct: 16.5
+  smh_sma200_pct: 26.0
+  vxn_below: 17.5
+  vix_term_below: 0.85
+  net_liq_3m_below_pct: -2.2
+  dfii10_rise_bp: 28.0
+  dfii10_erp_real_yield_pct: 1.95
   iwf_iwd_above: 92.0
 
 zone_thresholds:

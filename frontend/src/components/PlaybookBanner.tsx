@@ -401,11 +401,14 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
                 {early_warning_tech.min_score !== undefined &&
                   early_warning_tech.conditions_met >= early_warning_tech.required &&
                   early_warning_tech.regime_gate_met === false &&
-                  " · filtrada por régimen"}
+                  (early_warning_tech.cycle_mature === false
+                    ? " · filtrada por impulso temprano post-suelo"
+                    : " · filtrada por régimen")}
               </span>
               <span className="hidden text-[11px] text-slate-400 sm:inline dark:text-slate-500">
-                · Filtro Score ≥ {early_warning_tech.min_score ?? 72} y Macro ≥{" "}
-                {early_warning_tech.min_macro_score ?? 68}
+                · Filtro Score ≥ {early_warning_tech.min_score ?? 67.5} y (Mercado ≥{" "}
+                {early_warning_tech.min_market_score ?? 77} o Macro ≥{" "}
+                {early_warning_tech.min_macro_score ?? 72})
               </span>
             </div>
 

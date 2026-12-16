@@ -33,6 +33,8 @@ export interface EarlyWarningTech {
   required: number;
   min_score?: number;
   min_macro_score?: number;
+  min_market_score?: number;
+  cycle_mature?: boolean;
   regime_gate_met?: boolean;
   badge_label: string;
   conditions: EarlyWarningCondition[];
@@ -271,6 +273,10 @@ export interface TacticalRadar {
   score_1m_delta: number | null;
   min_1m_score: number | null;
   max_1m_score: number | null;
+  cycle_mature?: boolean;
+  euphoria_confirmed?: boolean;
+  capitulation_confirmed?: boolean;
+  v_washout?: { active: boolean; label: string; summary: string };
   signal_phase: TacticalSignalPhase;
   monetary_headwind: MonetaryHeadwind;
   goldilocks_trap?: GoldilocksTrap;
@@ -706,6 +712,7 @@ export interface BacktestPayload {
     euphoria_score_only: BacktestZoneStats;
     tech_early_warning: BacktestZoneStats;
     green_zone: BacktestZoneStats;
+    capitulation_score_only?: BacktestZoneStats;
     baseline: BacktestZoneStats;
   };
   episodes?: BacktestEpisode[];

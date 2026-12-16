@@ -104,7 +104,7 @@ export function BacktestPanel({
               Backtest Histórico (10 años) · Señales Macro vs. {ticker}
             </h2>
             <span className="text-[12px] text-slate-500 dark:text-slate-400">
-              cálculo causal (sin look-ahead) · rojo = Euforia (≥ {euphMin}) · ámbar = Alerta Tech · verde = Capitulación (&lt; {capMax})
+              cálculo causal (sin look-ahead) · rojo = Euforia confirmada (giro) · ámbar = Alerta Tech (valoración/extensión) · verde = Capitulación/suelo confirmado
             </span>
           </div>
         </div>
@@ -148,7 +148,7 @@ export function BacktestPanel({
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/60 px-4 py-3 dark:border-emerald-900/60 dark:bg-emerald-950/35">
             <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
-              Zona Capitulación (&lt; {capMax})
+              Compras Confirmadas (&lt; {capMax} + giro / V)
             </div>
             <div className="mt-1 text-xl font-bold text-slate-900 tabular-nums dark:text-slate-50">
               {fmtEpisodes(data.stats.green_zone.episodes)}
@@ -182,7 +182,7 @@ export function BacktestPanel({
 
           <div className="rounded-xl border border-red-200/80 bg-red-50/60 px-4 py-3 dark:border-red-900/60 dark:bg-red-950/35">
             <div className="text-[11px] font-bold text-red-700 dark:text-red-400">
-              Zona Euforia (Score ≥ {euphMin})
+              Euforia Confirmada (≥ {euphMin} + giro)
             </div>
             <div className="mt-1 text-xl font-bold text-slate-900 tabular-nums dark:text-slate-50">
               {fmtEpisodes(data.stats.red_zone.episodes)}
@@ -216,7 +216,7 @@ export function BacktestPanel({
 
           <div className="rounded-xl border border-amber-200/80 bg-amber-50/60 px-4 py-3 dark:border-amber-900/60 dark:bg-amber-950/35">
             <div className="text-[11px] font-bold text-amber-800 dark:text-amber-300">
-              Alerta Temprana Tech
+              Alerta Temprana Tech (Extensión / ERP)
             </div>
             <div className="mt-1 text-xl font-bold text-slate-900 tabular-nums dark:text-slate-50">
               {fmtEpisodes(data.stats.tech_early_warning.episodes)}

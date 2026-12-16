@@ -128,6 +128,17 @@ export function TacticalRadarPanel({
         </div>
       )}
 
+      {/* Aviso de Suelo Táctico en V (washout rápido de volatilidad estabilizado en tendencia alcista) */}
+      {radar.v_washout?.active && (
+        <div className="mt-3.5 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-900 dark:border-emerald-800/70 dark:bg-emerald-950/45 dark:text-emerald-200">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          <div>
+            <span className="font-bold">{radar.v_washout.label}: </span>
+            <span>{radar.v_washout.summary}</span>
+          </div>
+        </div>
+      )}
+
       {/* Barra visual de proximidad a umbrales */}
       <div className="mt-4 rounded-xl border border-slate-200/80 bg-slate-50/70 px-4 py-3 dark:border-slate-800 dark:bg-slate-950/50">
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">

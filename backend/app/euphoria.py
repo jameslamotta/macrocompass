@@ -66,8 +66,8 @@ TOP_SIGNALS: list[tuple[str, str]] = [
     ("sma20", "Pérdida sostenida de SMA20"),
     ("sma50", "Cierre bajo SMA50"),
     ("stop", "Ruptura del stop chandelier"),
-    ("rsi_div", "Divergencia bajista RSI (diario o semanal)"),
-    ("peak_rev", "Reversión desde máximo extendido (≥ 6%)"),
+    ("rsi_div", "Divergencia bajista RSI (semanal o agotamiento diario)"),
+    ("peak_rev", "Reversión desde máximo extendido (8,5–12% según perfil)"),
     ("rel", "Ruptura de fuerza relativa vs referencia"),
 ]
 
@@ -78,7 +78,7 @@ TOP_RISK_LEVELS: list[dict[str, Any]] = [
     {"key": "high", "label": "Elevado", "min": 50.0, "tone": "amber"},
     {"key": "critical", "label": "Crítico", "min": 65.0, "tone": "red"},
 ]
-TOP_RISK_GATE = 50.0
+TOP_RISK_GATE = 54.0
 
 # Fase B · Perfiles de volatilidad y ventana causal de armado tras pico de euforia
 HIGH_BETA_TICKERS: frozenset[str] = frozenset({"NVDA", "TSLA", "AMD", "MU", "MRVL"})
@@ -292,7 +292,15 @@ def compute_euphoria_context(scored: pd.DataFrame) -> pd.DataFrame:
     semis_cycle = _pct_rank(_col(scored, "semis_ip_yoy_pct"))
     ctx_semis = (0.8 * ctx + 0.2 * semis_cycle).where(semis_cycle.notna(), ctx)
 
-    gate = (score >= 76.0) | ew
+    cycle_mature = (
+        scored["cycle_mature_post_cap"].fillna(True).astype(bool)
+        if "cycle_mature_post_cap" in scored.columns
+        else ~(score.rolling(185, min_periods=1).min() < 25.0).fillna(False)
+    )
+    macro_sub = _col(scored, "macro_subscore")
+    macro_ok = macro_sub.isna() | (macro_sub >= 74.5)
+    # Desacoplamos `ew` de `gate` para que la Alerta Tech informe el contexto sin forzar Recorte 2 (-25%) prematuro
+    gate = (score >= 76.0) & macro_ok & cycle_mature
     return pd.DataFrame(
         {
             "ctx": ctx,
@@ -302,6 +310,7 @@ def compute_euphoria_context(scored: pd.DataFrame) -> pd.DataFrame:
             "score": score,
             "vxn": vxn,
             "conc": conc,
+            "cycle_mature": cycle_mature,
         },
         index=idx,
     )
@@ -363,15 +372,19 @@ def classify_levels(
     gate: pd.Series,
     th_df: pd.DataFrame | None = None,
     top_signals: pd.Series | None = None,
+    trend_intact_above_sma20: pd.Series | None = None,
+    in_recovery_wave: pd.Series | None = None,
+    rebuy_ready: pd.Series | None = None,
 ) -> tuple[pd.Series, pd.Series, pd.Series]:
     """Clasifica cada sesión en (level, armed_sell, holding_rocket) de forma estrictamente causal.
 
     - Mantiene intacto el Euphoria Score.
-    - «Filtro anti-corte vertical»: en Recorte 1/2 exige al menos una primera grieta de inercia
-      (caída ≥ 2.5 pts desde el pico de 20 sesiones, ≥ 1 señal de techo, puerta macro activa o clímax ≥ th_sell).
-    - «Ventana de armado (30s)»: si el activo alcanzó ≥ th_sell en las últimas 30 sesiones, sigue sobre/junto
-      a su SMA200 (≥ -2%) con Euphoria ≥ 50 y se activan ≥ 3 de 6 señales de techo, ejecuta la Venta táctica (+20%)
-      evitando la paradoja de que el Score ya haya bajado de 90 justo el día en que se confirma la ruptura.
+    - «Inmunidad de recuperación post-lavado»: tras un suelo profundo, no recorta la primera onda de recuperación
+      hacia el antiguo máximo de 2 años (evita vender líderes recién salidos de un mercado bajista).
+    - «Filtro anti-corte vertical»: mientras el precio viaje limpio sobre SMA20 alcista sin puerta macro crítica,
+      protege el cohete incluso en clímax y exige grieta real antes de activar Recorte 1/2.
+    - «Ventana de armado (30s)»: si alcanzó ≥ th_sell en las últimas 30 sesiones y se confirma el giro (≥ 3/6),
+      ejecuta la Venta táctica (+20%).
     """
     idx = euph.index
     e = euph
@@ -392,25 +405,47 @@ def classify_levels(
         ext_min = pd.Series(82.0, index=idx, dtype=float)
 
     ext_high = (ext200 >= ext_min).fillna(False)
+    rec_wave = (
+        in_recovery_wave.reindex(idx).fillna(False).astype(bool)
+        if in_recovery_wave is not None
+        else pd.Series(False, index=idx, dtype=bool)
+    )
 
     if top_signals is not None:
         n_sig = top_signals.reindex(idx).fillna(0.0)
         e_peak_hook = e.rolling(TRIM_HOOK_WINDOW, min_periods=1).max()
-        trim_ready = ((e <= e_peak_hook - TRIM_HOOK_PTS) | (n_sig >= 1.0) | g | (e >= th_sell)).fillna(False)
+        if trend_intact_above_sma20 is not None:
+            clean_rocket = trend_intact_above_sma20.reindex(idx).fillna(False).astype(bool)
+            # Con precio limpio sobre SMA20>SMA50, no apagar la protección de cohete por mero nivel >= th_sell:
+            # exigir grieta de precio (~clean_rocket), caída más clara de Euphoria (>= 5.5 pts), >=2 señales o puerta macro
+            base_ready = (
+                ((~clean_rocket) & ((e <= e_peak_hook - TRIM_HOOK_PTS) | (n_sig >= 1.0)))
+                | (e <= e_peak_hook - 5.5)
+                | (n_sig >= 2.0)
+                | g
+            )
+            trim_ready = (base_ready & (~rec_wave)).fillna(False)
+        else:
+            trim_ready = (((e <= e_peak_hook - TRIM_HOOK_PTS) | (n_sig >= 1.0) | g | (e >= th_sell)) & (~rec_wave)).fillna(False)
     else:
-        trim_ready = pd.Series(True, index=idx, dtype=bool)
+        trim_ready = (~rec_wave).fillna(True)
 
     holding_rocket = ((e >= th_trim1) & ext_high & (~trim_ready)).fillna(False)
 
     e_peak_arm = e.rolling(ARMED_SELL_WINDOW, min_periods=1).max()
-    armed_window_ok = ((e_peak_arm >= th_sell) & (dist200 >= -2.0) & (e >= 50.0)).fillna(False)
+    armed_window_ok = ((e_peak_arm >= th_sell) & (dist200 >= -2.0) & (e >= 50.0) & (~rec_wave)).fillna(False)
+
+    if rebuy_ready is not None:
+        rb_mask = rebuy_ready.reindex(idx).fillna(False).astype(bool)
+    else:
+        rb_mask = ((e <= 22.0) & (dist200 <= -5.0)).fillna(False)
 
     level = pd.Series(np.nan, index=idx, dtype=object)
     level = level.mask(e.notna(), "hold")
-    level = level.mask((e <= 22.0) & (dist200 <= -5.0), "rebuy")
+    level = level.mask(rb_mask, "rebuy")
     level = level.mask(e >= th_watch, "watch")
     level = level.mask((e >= th_trim1) & ext_high & trim_ready, "trim1")
-    level = level.mask((((e >= th_trim2) & trim_ready) | ((e >= th_trim1) & g)) & ext_high, "trim2")
+    level = level.mask((((e >= th_trim2) & trim_ready) | ((e >= th_trim1) & g & (~rec_wave))) & ext_high, "trim2")
     level = level.mask(armed_window_ok & conf, "sell")
 
     armed_waiting = (armed_window_ok & (~conf)).fillna(False)
@@ -481,25 +516,33 @@ def compute_euphoria_frame(
     # Bajo la SMA200 nunca puede haber señal de euforia (techo 45)
     euph = euph.where(dist200 >= 0.0, np.minimum(euph, 45.0))
 
-    # Stop dinámico chandelier (aprox. con cierres: máx. 22s − 3 × rango medio diario)
-    stop = p.rolling(22, min_periods=22).max() - 3.0 * p.diff().abs().rolling(22, min_periods=22).mean()
+    is_high_beta = ticker in HIGH_BETA_TICKERS
+    stop_mult = 4.2 if is_high_beta else 3.6
+    rev_factor = 0.88 if is_high_beta else 0.915  # -12% alto beta vs -8.5% ETF/megacap
 
-    # Checklist de Confirmación de Techo: 6 señales causales de agotamiento
+    # Stop dinámico chandelier calibrado por volatilidad para no disparar en pausas rutinarias del -4.5%
+    stop = p.rolling(22, min_periods=22).max() - stop_mult * p.diff().abs().rolling(22, min_periods=22).mean()
+
+    # Checklist de Confirmación de Techo: 6 señales causales desduplicadas
     below_sma20 = (p < sma20) & sma20.notna()
-    near_high = p >= 0.98 * p.rolling(63, min_periods=20).max()
-    rsi_div_d = near_high & (rsi_d < rsi_d.rolling(63, min_periods=20).max() - 8.0)
-    rsi_div_w = near_high & (rsi_w < rsi_w.rolling(126, min_periods=60).max() - 6.0)
+    max63 = p.rolling(63, min_periods=20).max()
+    near_high = p >= 0.975 * max63
+    rsi_d_peak63 = rsi_d.rolling(63, min_periods=20).max()
+    rsi_div_d = near_high & (rsi_d_peak63 >= 76.0) & (rsi_d <= 62.0)
+    rsi_div_w = near_high & (rsi_w < rsi_w.rolling(126, min_periods=60).max() - 6.5)
     rsi_div = (rsi_div_d | rsi_div_w).fillna(False)
     below_stop = (p < stop) & stop.notna()
-    sig_sma20 = below_sma20.astype(float).rolling(5, min_periods=5).sum() >= 3.0
+    sma20_flattening = sma20 <= sma20.shift(3) * 1.002
+    sig_sma20 = (below_sma20.astype(float).rolling(5, min_periods=5).sum() >= 4.0) & sma20_flattening
     sig_sma50 = (p < sma50) & sma50.notna()
-    max63 = p.rolling(63, min_periods=20).max()
-    sig_peak = (p <= 0.94 * max63) & (max63 >= 1.10 * sma200)
+    sig_peak = (p <= rev_factor * max63) & (max63 >= 1.12 * sma200)
     if bench is not None and bench.notna().sum() > 200:
         ratio_b = p / bench.astype(float).replace(0.0, np.nan)
-        sig_rel = (ratio_b < ratio_b.rolling(50, min_periods=50).mean()) & (dd52 > -15.0)
+        ratio_s50 = ratio_b.rolling(50, min_periods=50).mean()
+        sig_rel = (ratio_b < ratio_s50) & (ratio_b <= ratio_b.shift(15) * 0.975) & (dd52 > -16.0)
     else:
         sig_rel = pd.Series(False, index=idx)
+
     sigs = pd.DataFrame(
         {
             "sig_sma20": sig_sma20.fillna(False),
@@ -514,9 +557,31 @@ def compute_euphoria_frame(
     top_signals = sigs.sum(axis=1).astype(float).where(p.notna())
     confirm = (top_signals >= CONFIRM_MIN).fillna(False)
 
+    # Inmunidad causal de primera onda post-suelo bajista (~8.5 meses tras lavado profundo si aún no rompe +30% sobre máx. 2A previo)
+    deep_washout = (euph <= 18.0) & (dist200 <= -12.0)
+    recent_deep_washout = (deep_washout.astype(float).rolling(180, min_periods=1).max() > 0.5).fillna(False)
+    prior_2y_high = p.rolling(504, min_periods=60).max().shift(60)
+    in_recovery_wave = (recent_deep_washout & prior_2y_high.notna() & (p < 1.30 * prior_2y_high)).fillna(False)
+
+    # Protección de cohete: tendencia intacta sobre SMA20 >= SMA50
+    trend_intact = (sma20.notna() & sma50.notna() & (p >= sma20) & (sma20 >= sma50)).fillna(False)
+
+    # Filtro anti-cuchillo en Zona Recompra (<= 22): exigir lavado bajo SMA200 + estabilización (recupera SMA20 o rebote RSI)
+    rsi_rebound = rsi_d >= (rsi_d.rolling(10, min_periods=2).min() + 6.0)
+    rebuy_ready = ((euph <= 22.0) & (dist200 <= -8.0) & ((p >= sma20) | rsi_rebound)).fillna(False)
+
     th_df = compute_profile_thresholds(euph, ticker=ticker)
     level, armed_waiting, holding_rocket = classify_levels(
-        euph, dist200, ext200, confirm, gate, th_df=th_df, top_signals=top_signals
+        euph,
+        dist200,
+        ext200,
+        confirm,
+        gate,
+        th_df=th_df,
+        top_signals=top_signals,
+        trend_intact_above_sma20=trend_intact,
+        in_recovery_wave=in_recovery_wave,
+        rebuy_ready=rebuy_ready,
     )
 
     return pd.DataFrame(
@@ -545,6 +610,9 @@ def compute_euphoria_frame(
             "th_trim2": th_df["th_trim2"],
             "th_sell": th_df["th_sell"],
             "ext_min": th_df["ext_min"],
+            "in_recovery_wave": in_recovery_wave,
+            "trend_intact": trend_intact,
+            "rebuy_ready": rebuy_ready,
             "armed_waiting": armed_waiting,
             "holding_rocket": holding_rocket,
             "below_sma20": below_sma20.fillna(False),
@@ -774,7 +842,14 @@ def backtest_thresholds(frame: pd.DataFrame, years: int = 10) -> dict[str, Any]:
         _stats_for(_episode_starts(e, float(th2_cur)), th2_cur, "Recorte 2", "sell"),
         _stats_for(_episode_starts(e, float(th3_cur)), th3_cur, "Venta táctica", "sell"),
     ]
-    rebuy_stats = _stats_for(_episode_starts(e, 22.0, below=True), 22, "Zona recompra (≤22)", "rebuy")
+    if "level" in window.columns:
+        is_rebuy = (window["level"] == "rebuy").astype(float)
+        rebuy_starts = _episode_starts(is_rebuy, 0.5, lookback=12)
+        if not rebuy_starts:
+            rebuy_starts = _episode_starts(e, 22.0, below=True)
+    else:
+        rebuy_starts = _episode_starts(e, 22.0, below=True)
+    rebuy_stats = _stats_for(rebuy_starts, 22, "Zona recompra (≤22)", "rebuy")
 
     # Episodios reales de Venta táctica confirmada (ventana armada + ≥ 3 de 6 señales de techo)
     confirmed_sell_stats = None
@@ -803,13 +878,24 @@ def _simulate_ladder_curve(
     lv: np.ndarray,
     mv: np.ndarray,
     rf_daily: np.ndarray,
+    s20: np.ndarray | None = None,
 ) -> tuple[np.ndarray, int]:
-    """Simula curva patrimonial t+1 de la escalera conservadora (10/15/20%, caja remunerada al tipo EFFR)."""
+    """Simula curva patrimonial t+1 de la escalera conservadora (10/15/20%, caja remunerada al tipo EFFR).
+
+    Recompra dual causal:
+      1) Corrección sana sobre/junto a SMA200: exige descuento real respecto al precio medio de venta (≥8%)
+         o test de SMA200 con descuento, más estabilización sobre SMA20 (evita quedarse fuera en tendencias
+         seculares donde el Euphoria Score no baja de 48 al tocar SMA50).
+      2) Mercado bajista (< 0.94 × SMA200): prohíbe recomprar el primer día de ruptura de SMA200; espera lavado
+         profundo (Euphoria ≤ 24, Score Global < 26 o ≤ 0.82 × SMA200) y confirmación de giro (cierre > SMA20).
+    """
     n = len(p)
     units = 1.0
     cash = 0.0
     cycle_units = units
     done: set[str] = set()
+    avg_sell_px = 0.0
+    sold_units_acc = 0.0
     trades = 0
     cooldown = 0
     equity = np.empty(n, dtype=float)
@@ -827,22 +913,47 @@ def _simulate_ladder_curve(
             for step in chain[sig]:
                 if step not in done:
                     q = min(units, cycle_units * pct[step])
-                    if q > 0:
+                    if q > 0 and exec_px > 0:
                         units -= q
                         cash += q * exec_px
+                        avg_sell_px = (avg_sell_px * sold_units_acc + exec_px * q) / (sold_units_acc + q)
+                        sold_units_acc += q
                         trades += 1
                     done.add(step)
         elif done and cash > 0:
-            rebuy = (
-                (not np.isnan(s200[t - 1]) and p[t - 1] <= s200[t - 1])
-                or (not np.isnan(s50[t - 1]) and p[t - 1] <= s50[t - 1] and not np.isnan(e[t - 1]) and e[t - 1] < 48.0)
-                or (not np.isnan(mv[t - 1]) and mv[t - 1] < 30.0)
-            )
+            px_prev = float(p[t - 1])
+            s200_prev = float(s200[t - 1]) if not np.isnan(s200[t - 1]) else np.nan
+            s20_prev = float(s20[t - 1]) if (s20 is not None and not np.isnan(s20[t - 1])) else np.nan
+            e_prev = float(e[t - 1]) if not np.isnan(e[t - 1]) else np.nan
+            mv_prev = float(mv[t - 1]) if not np.isnan(mv[t - 1]) else np.nan
+
+            above_s20 = np.isnan(s20_prev) or (px_prev > s20_prev)
+            has_s200 = not np.isnan(s200_prev) and s200_prev > 0
+            recent_low_15 = float(np.nanmin(p[max(0, t - 15) : t]))
+
+            if has_s200 and px_prev >= 0.94 * s200_prev:
+                discount_ok = avg_sell_px > 0 and (
+                    (px_prev <= 0.91 * avg_sell_px)
+                    or (recent_low_15 <= 1.015 * s200_prev and px_prev <= 0.96 * avg_sell_px)
+                )
+                rebuy = discount_ok and above_s20
+            elif has_s200:
+                deep_wash = (
+                    (not np.isnan(e_prev) and e_prev <= 24.0)
+                    or (not np.isnan(mv_prev) and mv_prev < 26.0)
+                    or (px_prev <= 0.82 * s200_prev)
+                )
+                rebuy = deep_wash and above_s20
+            else:
+                rebuy = (not np.isnan(mv_prev) and mv_prev < 26.0) and above_s20
+
             if rebuy and exec_px > 0:
                 units += cash / exec_px
                 cash = 0.0
                 trades += 1
                 done = set()
+                avg_sell_px = 0.0
+                sold_units_acc = 0.0
                 cycle_units = units
                 cooldown = 10
         equity[t] = units * p[t] + cash
@@ -897,6 +1008,7 @@ def compare_ladder_vs_hold(
     p = window["price"].to_numpy(dtype=float)
     s200 = window["sma200"].to_numpy(dtype=float)
     s50 = window["sma50"].to_numpy(dtype=float)
+    s20 = window["sma20"].to_numpy(dtype=float) if "sma20" in window.columns else None
     e = window["euphoria"].to_numpy(dtype=float)
     lv = window["level"].to_numpy(dtype=object)
     mv = macro_score.reindex(window.index).to_numpy(dtype=float) if macro_score is not None else np.full(len(p), np.nan)
@@ -908,7 +1020,7 @@ def compare_ladder_vs_hold(
     n = len(p)
     yrs = n / 252.0
 
-    equity_gross, trades = _simulate_ladder_curve(p, s200, s50, e, lv, mv, rf_daily)
+    equity_gross, trades = _simulate_ladder_curve(p, s200, s50, e, lv, mv, rf_daily, s20=s20)
 
     def stats(curve: np.ndarray) -> tuple[float | None, float | None, float | None]:
         if curve[0] <= 0 or yrs <= 0:
@@ -1410,7 +1522,16 @@ def build_euphoria_frames(scored: pd.DataFrame) -> tuple[pd.DataFrame, dict[str,
     for t, fr in frames.items():
         th_df = fr[["th_watch", "th_trim1", "th_trim2", "th_sell", "ext_min"]]
         lvl, armed_w, hold_r = classify_levels(
-            fr["euphoria"], fr["dist_sma200_pct"], fr["ext200_pct"], fr["confirm"], gate_ext, th_df=th_df, top_signals=fr["top_signals"]
+            fr["euphoria"],
+            fr["dist_sma200_pct"],
+            fr["ext200_pct"],
+            fr["confirm"],
+            gate_ext,
+            th_df=th_df,
+            top_signals=fr["top_signals"],
+            trend_intact_above_sma20=fr.get("trend_intact"),
+            in_recovery_wave=fr.get("in_recovery_wave"),
+            rebuy_ready=fr.get("rebuy_ready"),
         )
         fr["level"] = lvl
         fr["armed_waiting"] = armed_w
@@ -1443,8 +1564,8 @@ def build_euphoria_payload(scored: pd.DataFrame, years: int = 10) -> dict[str, A
     else:
         ctx_text = "Contexto frío (miedo / capitulación): no es momento de vender en euforia; el foco pasa a identificar líderes en zona de recompra escalonada."
     if gate_now:
-        why = "Score ≥ 76 o Alerta Tech" if gate_base_now else f"Top Risk de mercado ≥ {TOP_RISK_GATE:.0f}"
-        ctx_text += f" Puerta macro activa ({why}): adelanta el Recorte 2 al cruzar el primer umbral de perfil del activo."
+        why = "Score ≥ 76 con Macro caliente en ciclo maduro" if gate_base_now else f"Top Risk de mercado ≥ {TOP_RISK_GATE:.0f}"
+        ctx_text += f" Puerta macro activa ({why}): adelanta el Recorte 2 cuando un activo extendido rompe su inercia."
 
     assets_out: list[dict[str, Any]] = []
     for a in universe:

@@ -630,9 +630,30 @@ def build_tactical_radar(
     rebound_from_low = round(score_now - (min_1m or score_now), 1)
     pullback_from_high = round((max_1m or score_now) - score_now, 1)
 
+    cycle_mature_now = (
+        bool(latest.get("cycle_mature_post_cap"))
+        if pd.notna(latest.get("cycle_mature_post_cap"))
+        else True
+    )
+    euph_conf_now = (
+        bool(latest.get("euphoria_confirmed"))
+        if pd.notna(latest.get("euphoria_confirmed"))
+        else False
+    )
+    cap_conf_now = (
+        bool(latest.get("capitulation_confirmed"))
+        if pd.notna(latest.get("capitulation_confirmed"))
+        else False
+    )
+    v_wash_now = (
+        bool(latest.get("bull_v_washout"))
+        if pd.notna(latest.get("bull_v_washout"))
+        else False
+    )
+
     # Fase táctica de la señal (evitar atrapar cuchillos cayendo o vender demasiado pronto)
     if score_now < cap_max:
-        if rebound_from_low >= 3.0 and (score_5d is not None and score_5d > 0.5):
+        if cap_conf_now or (rebound_from_low >= 3.0 and (score_5d is not None and score_5d > 0.5)):
             phase = {
                 "key": "turning_up",
                 "label": "Girando al alza (confirmación)",
@@ -653,8 +674,22 @@ def build_tactical_radar(
                 "tone": "teal",
                 "guidance": "La presión vendedora frena en zona de capitulación: buen punto para desplegar compras escalonadas con disciplina.",
             }
+    elif v_wash_now:
+        phase = {
+            "key": "v_washout_buy",
+            "label": "Suelo táctico en V confirmado",
+            "tone": "green",
+            "guidance": "Lavado rápido de volatilidad (^VXN / backwardation VIX) ya calmado sobre SMA10 con tendencia primaria alcista intacta: ventana táctica de compra en corrección no recesiva.",
+        }
     elif score_now >= euph_min:
-        if pullback_from_high >= 2.5 and (score_5d is not None and score_5d < -0.5):
+        if not cycle_mature_now:
+            phase = {
+                "key": "post_cap_impulse",
+                "label": "Impulso temprano post-suelo (no vender pronto)",
+                "tone": "teal",
+                "guidance": "El mercado salió de Capitulación (<25) hace menos de ~9 meses: la fuerte inercia es propia de un nuevo ciclo alcista. Mantener con stop chandelier sin precipitar recortes.",
+            }
+        elif euph_conf_now or (pullback_from_high >= 2.5 and (score_5d is not None and score_5d < -0.5)):
             phase = {
                 "key": "rolling_over",
                 "label": "Perdiendo impulso en techo",
@@ -664,17 +699,24 @@ def build_tactical_radar(
         else:
             phase = {
                 "key": "accelerating",
-                "label": "Euforia con inercia alcista",
+                "label": "Euforia con inercia alcista intacta",
                 "tone": "amber",
-                "guidance": "El impulso sigue caliente en zona roja: recortar de forma escalonada (10–15% por tramo) sin intentar adivinar el máximo exacto.",
+                "guidance": "Sobrecalentamiento sin grieta técnica aún: congelar compras por FOMO y subir stops chandelier; esperar primera grieta (<SMA20 + giro del score o Alerta Tech) antes de recortar.",
             }
     elif score_now >= 65.0:
-        if score_5d is not None and score_5d >= 1.5:
+        if euph_conf_now:
+            phase = {
+                "key": "rolling_over",
+                "label": "Giro desde euforia confirmado",
+                "tone": "red",
+                "guidance": f"Tras marcar pico en zona de euforia ({max_1m:.1f}), el score pierde tracción y rompe soportes cortos: ventana óptima para ejecutar recortes pendientes.",
+            }
+        elif score_5d is not None and score_5d >= 1.5:
             phase = {
                 "key": "approaching_euphoria",
                 "label": "Acercándose a Euforia",
                 "tone": "amber",
-                "guidance": "Temperatura en ascenso hacia zona roja: preparar lista de posiciones extendidas a recortar si cruza 76.",
+                "guidance": "Temperatura en ascenso hacia zona roja: preparar lista de posiciones extendidas a recortar cuando aparezca agotamiento.",
             }
         else:
             phase = {
@@ -684,7 +726,14 @@ def build_tactical_radar(
                 "guidance": "Digestión saludable tras calentamiento; mantener stops dinámicos sin añadir capital nuevo.",
             }
     elif score_now < 40.0:
-        if score_5d is not None and score_5d <= -1.5:
+        if cap_conf_now:
+            phase = {
+                "key": "turning_up",
+                "label": "Giro post-capitulación confirmado",
+                "tone": "green",
+                "guidance": f"Rebote confirmado (+{rebound_from_low:.1f} pts desde el mínimo mensual {min_1m:.1f} en capitulación): ventana de alta convicción para completar tramos 2–3.",
+            }
+        elif score_5d is not None and score_5d <= -1.5:
             phase = {
                 "key": "approaching_capitulation",
                 "label": "Acercándose a Capitulación",
@@ -1024,9 +1073,10 @@ def build_tactical_radar(
             ),
         }
 
-    if score_now < 40.0 or credit_buy:
+    if score_now < 40.0 or credit_buy or v_wash_now:
         step2_met = bool(
-            (vix_term_5d is not None and vix_term_5d <= 0.0 and vix_term_now is not None and vix_term_now <= 1.05)
+            v_wash_now
+            or (vix_term_5d is not None and vix_term_5d <= 0.0 and vix_term_now is not None and vix_term_now <= 1.05)
             or (hy_5d is not None and hy_5d <= 5.0)
         )
         tranche_plan = {
@@ -1035,15 +1085,15 @@ def build_tactical_radar(
             "steps": [
                 {
                     "id": "t1",
-                    "title": "Tramo 1 (25–30%): Entrada en zona de estrés",
-                    "detail": f"Score < {cap_max:.0f}, amplitud < 25% o alerta prioritaria de crédito.",
-                    "met": bool(score_now < cap_max or credit_buy or (pct_sec is not None and pct_sec < 25)),
+                    "title": "Tramo 1 (25–30%): Entrada en zona de estrés o washout en V",
+                    "detail": f"Score < {cap_max:.0f}, amplitud < 25%, alerta de crédito o washout de volatilidad en tendencia.",
+                    "met": bool(score_now < cap_max or credit_buy or v_wash_now or (pct_sec is not None and pct_sec < 25)),
                     "reading": f"Score {score_now:.1f} · Sectores US {pct_sec:.0f}%" if pct_sec is not None else f"Score {score_now:.1f}",
                 },
                 {
                     "id": "t2",
                     "title": "Tramo 2 (30%): Estabilización de pánico y crédito",
-                    "detail": "La curva del VIX deja de empeorar o el crédito HY frena su ensanchamiento semanal.",
+                    "detail": "La curva del VIX vuelve a contango (<0,95) o el crédito HY frena su ensanchamiento semanal.",
                     "met": step2_met,
                     "reading": (
                         f"VIX/VIX3M {vix_term_now:.2f} · HY 1S {hy_5d:+.0f} pb"
@@ -1053,9 +1103,9 @@ def build_tactical_radar(
                 },
                 {
                     "id": "t3",
-                    "title": "Tramo 3 (40%): Confirmación de giro",
-                    "detail": "El score rebota ≥ +3 pts desde su mínimo mensual (evita atrapar el cuchillo).",
-                    "met": bool(rebound_from_low >= 3.0 and (score_5d is not None and score_5d > 0)),
+                    "title": "Tramo 3 (40%): Confirmación causal de giro",
+                    "detail": "Giro confirmado (+2,5/+3,5 pts desde mínimo y QQQ > SMA15) para no atrapar el cuchillo.",
+                    "met": bool(cap_conf_now or v_wash_now or (rebound_from_low >= 3.0 and (score_5d is not None and score_5d > 0))),
                     "reading": f"Rebote desde mín. 1M: +{rebound_from_low:.1f} pts (5D: {score_5d:+.1f})" if score_5d is not None else f"+{rebound_from_low:.1f} pts",
                 },
                 {
@@ -1072,6 +1122,15 @@ def build_tactical_radar(
             ],
         }
     elif score_now >= 65.0 or early_warning.get("active") or trap_active:
+        step2_sell_met = bool(
+            early_warning.get("active")
+            or (trap_active and canaries_active >= 2)
+            or (score_now >= euph_min and cycle_mature_now and (top_met >= 2 or euph_conf_now))
+        )
+        step3_sell_met = bool(
+            (cycle_mature_now and euph_conf_now)
+            or (cycle_mature_now and top_met >= 3 and (score_now >= 68.0 or early_warning.get("active") or trap_active))
+        )
         tranche_plan = {
             "mode": "sell",
             "title": "Plan táctico de gestión de beneficios y riesgo",
@@ -1080,21 +1139,21 @@ def build_tactical_radar(
                     "id": "s1",
                     "title": "Paso 1: Frenar compras por FOMO y subir stops",
                     "detail": "Score en Calentamiento (≥65) o Trampa Goldilocks (Mercado ≥ 76): no añadir capital nuevo en beta alta.",
-                    "met": bool(score_now >= 65.0 or trap_active),
+                    "met": bool(score_now >= 65.0 or trap_active or early_warning.get("active")),
                     "reading": f"Score {score_now:.1f} · Mercado {market_sub:.0f}/100" if market_sub is not None else f"Score {score_now:.1f} / 100",
                 },
                 {
                     "id": "s2",
-                    "title": "Paso 2: Recorte táctico 10–15% en tech extendido",
-                    "detail": "Disparado por Alerta Tech, Score ≥ 76 o Trampa Goldilocks con ≥ 2 canarios activos.",
-                    "met": bool(early_warning.get("active") or score_now >= euph_min or (trap_active and canaries_active >= 2)),
+                    "title": "Paso 2: Recorte táctico 10–15% en posiciones muy extendidas",
+                    "detail": "Disparado por Alerta Temprana Tech (valoración/extensión exigente), Trampa Goldilocks (≥2 canarios) o Euforia con primeras grietas.",
+                    "met": step2_sell_met,
                     "reading": f"Alerta Tech {early_warning['conditions_met']}/4 · Canarios {canaries_active}/5",
                 },
                 {
                     "id": "s3",
                     "title": "Paso 3: Tramo táctico final / liquidez (+20%, núcleo 55%)",
-                    "detail": "Cuando se confirma giro de techo (≥ 3/4 señales) o Score ≥ 80 cediendo impulso.",
-                    "met": bool(top_met >= 3 or score_now >= 80.0 or (score_now >= euph_min and pullback_from_high >= 2.0)),
+                    "detail": "Solo cuando se confirma el giro de techo (≥ 3/4 señales o ruptura <SMA20/50 tras euforia en ciclo maduro).",
+                    "met": step3_sell_met,
                     "reading": f"Confirmación techo {top_met}/4 · ^VXN {vxn_now:.1f}" if vxn_now is not None else f"Confirmación techo {top_met}/4",
                 },
             ],
@@ -1120,8 +1179,8 @@ def build_tactical_radar(
                 },
                 {
                     "id": "h3",
-                    "title": "Preparar recortes si supera ≥ 76",
-                    "detail": "Identificar posiciones más extendidas para consolidar beneficios en euforia.",
+                    "title": "Preparar recortes con Alerta Tech o ≥ 76",
+                    "detail": "Identificar posiciones más extendidas para deshacer tramos cuando aparezca agotamiento.",
                     "met": False,
                     "reading": f"A {to_euph:.1f} pts de Euforia",
                 },
@@ -1199,7 +1258,7 @@ def build_tactical_radar(
         b_text = f"Solo {bottom_met}/4 señales activas: el ajuste sigue en marcha. Limitarse a preparar niveles o a un tramo 1 pequeño y esperar confirmación antes de cargar tramos 2–3."
 
     bottom_confirmation = {
-        "relevant": bool(score_now < 40.0 or credit_buy),
+        "relevant": bool(score_now < 40.0 or credit_buy or v_wash_now),
         "met_count": bottom_met,
         "total": len(bottom_checks),
         "status": b_status,
@@ -1236,23 +1295,26 @@ def build_tactical_radar(
 
     # --- Banda orientativa de exposición a bolsa sobre el peso estratégico del inversor ---
     p_key = phase["key"]
-    if score_now >= euph_min or early_warning.get("active") or (trap_active and canaries_active >= 3):
+    if (cycle_mature_now and euph_conf_now) or (score_now >= euph_min and p_key == "rolling_over") or (trap_active and canaries_active >= 3):
         exp_band = "60–75% de tu peso objetivo"
-        exp_note = "Recortar 15–30% de forma escalonada (ver Sección 3 para Mag7/Semis) y aparcar en caja/monetario remunerado."
+        exp_note = "Giro de techo confirmado: recortar 15–30% de forma escalonada (ver Sección 3 para Mag7/Semis) y aparcar en monetario remunerado."
+    elif early_warning.get("active") or (score_now >= euph_min and p_key == "accelerating"):
+        exp_band = "75–85% de tu peso objetivo"
+        exp_note = "Valoración/extensión tech exigente con tendencia aún viva: deshacer 10–15% solo en las posiciones más extendidas y ceñir stops chandelier sin vender el resto antes de tiempo."
     elif score_now >= 65.0 or trap_active:
-        exp_band = "80–90% de tu peso objetivo"
+        exp_band = "85–95% de tu peso objetivo"
         exp_note = (
             "Trampa Goldilocks activa: no añadir capital nuevo en tech; subir stops chandelier y vigilar canarios de techo."
             if trap_active
             else "No añadir capital nuevo; subir stops dinámicos y dejar definida la escalera de recorte."
         )
-    elif score_now < cap_max:
+    elif score_now < cap_max or v_wash_now:
         if p_key == "falling_knife" or monetary_headwind_active:
             exp_band = "85–95% (desplegando Tramo 1)"
             exp_note = "Aún sin confirmación de giro o con freno monetario: desplegar solo tramo 1 y reservar 10–20% de pólvora seca para tramos 2–3."
         else:
             exp_band = "100–110% (zona contrarian)"
-            exp_note = "Señal estabilizada en capitulación: desplegar progresivamente la caja reservada hacia líderes tech y bolsa amplia."
+            exp_note = "Suelo estabilizado o giro confirmado: desplegar progresivamente la caja reservada hacia líderes tech y bolsa amplia."
     elif score_now < 40.0:
         exp_band = "90–100% (preparando liquidez)"
         exp_note = "Mantener núcleo invertido sin vender por pánico; reservar caja táctica por si perfora <25."
@@ -1265,12 +1327,26 @@ def build_tactical_radar(
         "note": exp_note,
     }
 
+    v_washout_info = {
+        "active": v_wash_now,
+        "label": "Suelo táctico en V confirmado" if v_wash_now else "Sin washout táctico en V activo",
+        "summary": (
+            "Corrección rápida con pico de volatilidad (^VXN / backwardation VIX) ya estabilizada sobre SMA10 dentro de una tendencia primaria alcista."
+            if v_wash_now
+            else "Sin señal de lavado rápido de volatilidad en tendencia alcista."
+        ),
+    }
+
     return {
         "consecutive_days_in_regime": consec_days,
         "score_5d_delta": score_5d,
         "score_1m_delta": score_1m,
         "min_1m_score": min_1m,
         "max_1m_score": max_1m,
+        "cycle_mature": cycle_mature_now,
+        "euphoria_confirmed": euph_conf_now,
+        "capitulation_confirmed": cap_conf_now,
+        "v_washout": v_washout_info,
         "signal_phase": phase,
         "monetary_headwind": monetary_headwind,
         "goldilocks_trap": goldilocks_trap,

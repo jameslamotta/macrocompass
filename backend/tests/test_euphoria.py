@@ -380,3 +380,54 @@ def test_goldilocks_trap_canaries_and_top_confirmation():
     assert radar["tranche_plan"]["mode"] == "sell"
 
 
+def test_recovery_immunity_sma20_rocket_and_dual_rebuy():
+    from app.euphoria import _simulate_ladder_curve, classify_levels
+
+    idx = pd.bdate_range("2026-01-02", periods=10)
+    e = pd.Series([80.0, 95.0, 95.0, 95.0, 88.0, 15.0, 15.0, 50.0, 50.0, 50.0], index=idx)
+    dist = pd.Series([30.0, 40.0, 40.0, 35.0, 28.0, -15.0, -15.0, 5.0, 5.0, 5.0], index=idx)
+    ext = pd.Series([92.0, 96.0, 96.0, 94.0, 90.0, 5.0, 5.0, 50.0, 50.0, 50.0], index=idx)
+    confirm = pd.Series(False, index=idx)
+    gate = pd.Series(False, index=idx)
+    sigs = pd.Series(0.0, index=idx)
+    trend_intact = pd.Series([True, True, True, False, False, False, False, True, True, True], index=idx)
+    rec_wave = pd.Series([False, False, True, False, False, False, False, False, False, False], index=idx)
+    rebuy_r = pd.Series([False, False, False, False, False, False, True, False, False, False], index=idx)
+
+    lvl, _, hold_r = classify_levels(
+        e,
+        dist,
+        ext,
+        confirm,
+        gate,
+        top_signals=sigs,
+        trend_intact_above_sma20=trend_intact,
+        in_recovery_wave=rec_wave,
+        rebuy_ready=rebuy_r,
+    )
+    # En t=1 con e=95 >= th_sell pero precio limpio sobre SMA20>SMA50 (trend_intact=True) -> sigue protegido en watch
+    assert lvl.iloc[1] == "watch" and bool(hold_r.iloc[1]) is True
+    # En t=2 en primera onda post-suelo (rec_wave=True) -> protegido en watch
+    assert lvl.iloc[2] == "watch" and bool(hold_r.iloc[2]) is True
+    # En t=4 pierde SMA20 y cae 7 pts desde pico 95 -> ejecuta trim2
+    assert lvl.iloc[4] == "trim2"
+    # En t=5 e=15 bajo SMA200 pero aún cayendo (rebuy_ready=False) -> hold; en t=6 estabiliza -> rebuy
+    assert lvl.iloc[5] == "hold"
+    assert lvl.iloc[6] == "rebuy"
+
+    # Simulación de escalera: NO recompra en el primer cruce bajista de SMA200 (t=2) mientras sigue bajo SMA20,
+    # y SÍ recompra cuando el lavado profundo gira sobre SMA20 (t=5)
+    p = np.array([100.0, 100.0, 78.0, 65.0, 55.0, 60.0, 72.0])
+    s200 = np.array([80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0])
+    s50 = np.array([90.0, 90.0, 85.0, 75.0, 65.0, 62.0, 65.0])
+    s20 = np.array([95.0, 95.0, 84.0, 72.0, 60.0, 58.0, 63.0])
+    ev = np.array([92.0, 80.0, 35.0, 20.0, 14.0, 18.0, 45.0])
+    lv = np.array(["sell", "hold", "hold", "hold", "hold", "hold", "hold"], dtype=object)
+    mv = np.full(len(p), 40.0)
+    rf = np.zeros(len(p))
+    eq, trades = _simulate_ladder_curve(p, s200, s50, ev, lv, mv, rf, s20=s20)
+    # 3 tramos vendidos en t=1 (a 100.0) + 1 recompra en t=6 (a 72.0, tras cerrar 60 > s20=58 con e=18<=24) = 4 trades, equity final > Buy&Hold (72.0)
+    assert trades == 4
+    assert eq[-1] > p[-1]
+
+

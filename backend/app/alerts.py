@@ -140,7 +140,7 @@ def _parse_top_risk_signature(sig: str | None) -> tuple[str | None, int | None]:
 
 
 def _radar_top_tokens(radar: dict[str, Any] | None) -> list[str]:
-    """Tokens deduplicables de Trampa Goldilocks ('GT:1') y Canarios de Techo ('CN:<n>')."""
+    """Tokens deduplicables de Trampa Goldilocks, Canarios, Giro Euforia, Giro Capitulación y Washout en V."""
     if not isinstance(radar, dict):
         return []
     tokens: list[str] = []
@@ -149,6 +149,12 @@ def _radar_top_tokens(radar: dict[str, Any] | None) -> list[str]:
     canaries = radar.get("top_canaries") or {}
     if canaries.get("relevant") and canaries.get("active_count") is not None:
         tokens.append(f"CN:{int(canaries['active_count'])}")
+    if radar.get("euphoria_confirmed"):
+        tokens.append("EC:1")
+    if radar.get("capitulation_confirmed"):
+        tokens.append("CC:1")
+    if (radar.get("v_washout") or {}).get("active"):
+        tokens.append("VW:1")
     return tokens
 
 
@@ -168,6 +174,22 @@ def _parse_radar_top_tokens(sig: str | None) -> tuple[bool, int | None]:
             except ValueError:
                 pass
     return gt_prev, cn_prev
+
+
+def _parse_radar_confirmation_tokens(sig: str | None) -> tuple[bool, bool, bool]:
+    """Extrae (euphoria_confirmed_prev, capitulation_confirmed_prev, v_washout_prev) de una firma previa."""
+    ec = cc = vw = False
+    if not sig:
+        return ec, cc, vw
+    for part in str(sig).split(","):
+        p = part.strip()
+        if p == "EC:1":
+            ec = True
+        elif p == "CC:1":
+            cc = True
+        elif p == "VW:1":
+            vw = True
+    return ec, cc, vw
 
 
 def _extract_euphoria_alert_state(euphoria_payload: dict[str, Any] | None) -> dict[str, Any]:
@@ -270,19 +292,42 @@ def _tactical_action(
     """Devuelve una instrucción operativa coherente con el Radar Táctico y el plan por tramos."""
     phase_key = ((radar or {}).get("signal_phase") or {}).get("key")
     headwind = bool(((radar or {}).get("monetary_headwind") or {}).get("active"))
+    euph_conf = bool((radar or {}).get("euphoria_confirmed"))
+    v_wash = bool(((radar or {}).get("v_washout") or {}).get("active"))
+    top_met = int(((radar or {}).get("top_confirmation") or {}).get("met_count") or 0)
     bottom = (radar or {}).get("bottom_confirmation") or {}
     b_met = bottom.get("met_count")
     b_tot = bottom.get("total", 4)
 
-    if score >= euph_min:
+    if phase_key == "post_cap_impulse":
         return (
-            "VENTA ESCALONADA · Recorta 10/15/20% en Mag7 y Semis extendidos (conservando núcleo 55%) "
-            "y aparca en monetario/caja remunerada. Prohibido comprar por FOMO."
+            "IMPULSO POST-SUELO (NO VENDER PRONTO) · Primer tramo alcista tras capitulación reciente: "
+            "mantén posiciones con stop chandelier ceñido sin precipitar recortes estructurales."
+        )
+    if euph_conf or (score >= euph_min and (phase_key == "rolling_over" or top_met >= 2)):
+        return (
+            "VENTA ESCALONADA CONFIRMADA · Giro de techo activo: recorta 10/15/20% en Mag7 y Semis extendidos "
+            "(conservando núcleo 55%) y aparca en monetario/caja remunerada. Prohibido comprar por FOMO."
+        )
+    if score >= euph_min:
+        if ew_active:
+            return (
+                "TOMA PARCIAL EN EXTENDIDAS · Euforia + Alerta Tech activa: deshaz un primer tramo (10–15%) "
+                "solo en las posiciones más estiradas y sube stops chandelier en el resto."
+            )
+        return (
+            "EUFORIA CON INERCIA INTACTA · Prohibido comprar por FOMO y sube stops chandelier; "
+            "espera primera grieta (<SMA20 + giro del score o Alerta Tech) antes de recortar para no vender pronto."
         )
     if ew_active:
         return (
-            "TOMA PARCIAL TÁCTICA · Alerta Tech activa: ejecuta Recorte 1–2 en tech/semis extendidos "
-            "(ver Sección 3) y ajusta stops al nivel chandelier."
+            "VALORACIÓN / EXTENSIÓN TECH EXIGENTE · Alerta Temprana Tech activa: buen momento para deshacer "
+            "un tramo (10–15%) en posiciones muy extendidas (ver Sección 3) y ajustar stops chandelier."
+        )
+    if v_wash or phase_key == "v_washout_buy":
+        return (
+            "SUELO TÁCTICO EN V CONFIRMADO · Pánico rápido de volatilidad ya calmado con tendencia primaria alcista: "
+            "ventana táctica para añadir en líderes tech/semis."
         )
     if score >= euph_min - prox_pts:
         return (
@@ -292,7 +337,7 @@ def _tactical_action(
     if score >= 65.0:
         return (
             f"CAUTELA ALCISTA · No persigas rallies; identifica qué Mag7/Semis "
-            f"recortarás si cruza {euph_min:.0f}."
+            f"recortarás si salta Alerta Tech o gira tras ≥{euph_min:.0f}."
         )
     if score < cap_max:
         if phase_key == "falling_knife" or headwind:
@@ -309,13 +354,18 @@ def _tactical_action(
             "para un primer tramo escalonado en QQQ/SPY; prohibido vender por pánico."
         )
     if score < 40.0:
+        if phase_key == "turning_up":
+            return (
+                "GIRO POST-CAPITULACIÓN CONFIRMADO · Rebote validado desde zona de suelo: "
+                "ventana favorable para completar tramos 2–3 en QQQ/SMH y líderes."
+            )
         return (
             f"NO VENDER POR PÁNICO · Empieza el estrés; prepara lista y tramos "
             f"escalonados por si perfora {cap_max:.0f}."
         )
     return (
-        f"MANTENER · Sin señal extrema. Sigue invertido y espera ≥{euph_min:.0f} "
-        f"(o señal Mag7/Semis) para recortar tech, o <{cap_max:.0f} para aportar extra."
+        f"MANTENER · Sin señal extrema. Sigue invertido y espera Alerta Tech o giro tras ≥{euph_min:.0f} "
+        f"para recortar extendidas, o <{cap_max:.0f} para aportar extra."
     )
 
 
@@ -440,7 +490,7 @@ def evaluate_alert_trigger(
         reasons.append(f"Cambio de régimen: {prev_regime_label} → {regime_label}")
 
     if ew_active and not prev_ew:
-        reasons.append("Activación de Alerta Temprana Tech (Riesgo de Techo Tech)")
+        reasons.append("Activación de Alerta Temprana Tech (Valoración / Extensión Tech Exigente)")
 
     # Aviso anticipado único al entrar en los últimos `prox_pts` antes de Euforia o Capitulación
     near_euph_th = euph_min - prox_pts
@@ -481,9 +531,11 @@ def evaluate_alert_trigger(
         elif cur_rank >= 1 and n_now >= 3 and (prev_n is None or prev_n < 3):
             reasons.append(f"Pre-aviso de techo tech: {n_now} de {total} señales de techo activas (Top Risk {tr.get('score'):.0f}/100)")
 
-    # Trampa Goldilocks y Canarios de Techo (Sección 1 · deduplicados por token GT:1 / CN:n)
+    # Trampa Goldilocks, Canarios y Confirmaciones de Giro (Sección 1 · deduplicados por firma)
     radar = summary.get("tactical_radar") or {}
-    prev_gt, prev_cn = _parse_radar_top_tokens(last_alert.get("euphoria_signature"))
+    prev_sig = last_alert.get("euphoria_signature")
+    prev_gt, prev_cn = _parse_radar_top_tokens(prev_sig)
+    prev_ec, prev_cc, prev_vw = _parse_radar_confirmation_tokens(prev_sig)
     gtrap = radar.get("goldilocks_trap") or {}
     if gtrap.get("active") and not prev_gt:
         ms = gtrap.get("market_subscore")
@@ -493,6 +545,12 @@ def evaluate_alert_trigger(
     canaries = radar.get("top_canaries") or {}
     if canaries.get("relevant") and int(canaries.get("active_count") or 0) >= 3 and (prev_cn is None or prev_cn < 3):
         reasons.append(f"Canarios de techo: {int(canaries['active_count'])}/{int(canaries.get('total') or 5)} activos")
+    if radar.get("euphoria_confirmed") and not prev_ec:
+        reasons.append("Giro de Euforia Global confirmado (ventana óptima de recorte)")
+    if radar.get("capitulation_confirmed") and not prev_cc:
+        reasons.append("Giro de Capitulación confirmado (ventana para tramos 2–3)")
+    if (radar.get("v_washout") or {}).get("active") and not prev_vw:
+        reasons.append("Suelo táctico en V confirmado (washout de volatilidad estabilizado)")
 
     # Resumen semanal único al cierre de viernes (o sábado si el viernes fue festivo en EE. UU.)
     as_of_str = str(payload.get("as_of_date") or "")

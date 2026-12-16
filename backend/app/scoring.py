@@ -387,7 +387,9 @@ def compute_module_scores_and_composite(
     ).clip(0.0, 100.0)
 
     # ------------------------------------------------------------------
-    # M7: Amplitud US (60%) + Amplitud Global BofA (40%) + prima divergencia bajista
+    # M7: Amplitud US (60%) + Amplitud Global (40%) + prima por divergencia / estrechamiento
+    # Una participación amplia (>85% sobre SMA200) sin divergencia es salud alcista (tope 74),
+    # no euforia; el riesgo real de techo surge cuando el índice marca máximos con deterioro interno.
     # ------------------------------------------------------------------
     us_breadth = _col_or_nan(ind, "pct_sectors_above_sma200").clip(0.0, 100.0)
     global_breadth = _col_or_nan(ind, "pct_global_above_sma200").clip(0.0, 100.0)
@@ -395,15 +397,23 @@ def compute_module_scores_and_composite(
     breadth_scaled = piecewise_score(
         breadth_base,
         xp=[0.0, 15.0, 35.0, 55.0, 75.0, 90.0, 100.0],
-        fp=[0.0, 10.0, 28.0, 46.0, 66.0, 86.0, 98.0],
+        fp=[0.0, 10.0, 28.0, 46.0, 66.0, 72.0, 74.0],
     )
     div_flag = (
         ind["breadth_bearish_divergence"].fillna(False)
         if "breadth_bearish_divergence" in ind.columns
         else pd.Series(False, index=ind.index, dtype=bool)
     )
+    qqq_near_hi = (
+        ind["qqq_near_3m_high"].fillna(False).astype(bool)
+        if "qqq_near_3m_high" in ind.columns
+        else pd.Series(False, index=ind.index, dtype=bool)
+    )
+    pct_sec20_s = _col_or_nan(ind, "pct_sectors_above_sma20")
+    internal_narrowing = qqq_near_hi & pct_sec20_s.notna() & (pct_sec20_s < 50.0)
+    breadth_top_penalty = np.where(div_flag, 18.0, np.where(internal_narrowing, 12.0, 0.0))
     scored["score_market_breadth"] = pd.Series(
-        np.where(breadth_scaled.notna(), np.clip(breadth_scaled + np.where(div_flag, 12.0, 0.0), 0.0, 100.0), np.nan),
+        np.where(breadth_scaled.notna(), np.clip(breadth_scaled + breadth_top_penalty, 0.0, 100.0), np.nan),
         index=ind.index,
         dtype=float,
     )
@@ -424,7 +434,7 @@ def compute_module_scores_and_composite(
     scored["score_volatility"] = _weighted_blend([(vxn_score, 0.55), (term_score, 0.45)])
 
     # ------------------------------------------------------------------
-    # M9: Posicionamiento Cross-Asset y Cíclicos/Defensivos (Metodología BofA)
+    # M9: Posicionamiento Cross-Asset y Cíclicos/Defensivos
     # 60% Cíclicos/Defensivos + 20% SPY/TLT + 10% EEM/SPY + 10% XLK/XLP
     # ------------------------------------------------------------------
     scored["score_cyclicals_defensives"] = _weighted_blend(
@@ -437,7 +447,7 @@ def compute_module_scores_and_composite(
     )
 
     # ==================================================================
-    # SUB-SCORES (MACRO PURO 70% vs MERCADO & BOFA 30%) + SCORE COMPUESTO
+    # SUB-SCORES (MACRO PURO 70% vs MERCADO 30%) + SCORE COMPUESTO
     # ==================================================================
     module_score_cols = {
         "liquidity": "score_liquidity",
@@ -483,41 +493,213 @@ def compute_module_scores_and_composite(
     )
 
     # ------------------------------------------------------------------
-    # Alerta Temprana Tech (Override táctico): >= 3 de 4 condiciones simultáneas
+    # Madurez causal de ciclo post-capitulación (evita cortar el primer impulso tras un suelo <25)
+    # ------------------------------------------------------------------
+    zone_cfg = cfg.get("zone_thresholds", {})
+    cap_max = float(zone_cfg.get("capitulation_max", 25.0))
+    euph_min = float(zone_cfg.get("euphoria_min", 76.0))
+    post_cap_days = int(ew_cfg.get("post_cap_cooldown_days", 185))
+
+    sc_series = scored["growth_macro_score"]
+    mac_series = scored["macro_subscore"]
+    mkt_series = scored["market_subscore"]
+    recent_cap = (sc_series.rolling(post_cap_days, min_periods=1).min() < cap_max).fillna(False)
+    scored["cycle_mature_post_cap"] = ~recent_cap
+
+    # ------------------------------------------------------------------
+    # Alerta Temprana Tech (Valoración/Extensión exigente + Complacencia + Prima de Riesgo + Fragilidad)
+    # Permite avisar tanto en techos de ciclo como en excesos Tech "Goldilocks" (Mercado muy caliente con Macro templado)
     # ------------------------------------------------------------------
     vxn_s = _col_or_nan(ind, "vxn")
+    vix_term_s = _col_or_nan(ind, "vix_term_ratio")
     iwf_s = _col_or_nan(ind, "iwf_iwd_2y_minmax")
+    dfii10_s = _col_or_nan(ind, "dfii10")
+    qqqe_ratio_s = _col_or_nan(ind, "qqqe_qqq_ratio")
+    qqqe_sma200_s = _col_or_nan(ind, "qqqe_qqq_sma200")
+    qqqe_1m_s = _col_or_nan(ind, "qqqe_qqq_roc_1m_pct")
+    smh_qqq_r = _col_or_nan(ind, "smh_qqq_ratio")
+    smh_qqq_s50 = _col_or_nan(ind, "smh_qqq_sma50")
+    smh_qqq_1m = _col_or_nan(ind, "smh_qqq_roc_1m_pct")
 
-    cond_1 = (
-        (qqq_dist_s.notna() & (qqq_dist_s > float(ew_cfg["qqq_sma200_pct"])))
-        | (smh_dist_s.notna() & (smh_dist_s > float(ew_cfg["smh_sma200_pct"])))
+    qqq_min_ext = float(ew_cfg.get("qqq_min_sma200_pct", 11.5))
+    qqq_ext_th = float(ew_cfg["qqq_sma200_pct"])
+    smh_ext_th = float(ew_cfg["smh_sma200_pct"])
+    vxn_th = float(ew_cfg["vxn_below"])
+    vix_term_th = float(ew_cfg.get("vix_term_below", 0.85))
+    liq_th = float(ew_cfg["net_liq_3m_below_pct"])
+    dfii_rise_th = float(ew_cfg["dfii10_rise_bp"])
+    dfii_erp_th = float(ew_cfg.get("dfii10_erp_real_yield_pct", 1.95))
+    iwf_th = float(ew_cfg["iwf_iwd_above"])
+    blowoff_qqq = float(ew_cfg.get("blowoff_qqq_sma200_pct", 20.0))
+    blowoff_smh = float(ew_cfg.get("blowoff_smh_sma200_pct", 42.0))
+
+    qqq_ok_floor = qqq_dist_s.isna() | (qqq_dist_s >= qqq_min_ext)
+    ext_primary = qqq_ok_floor & (
+        (qqq_dist_s.notna() & (qqq_dist_s > qqq_ext_th))
+        | (smh_dist_s.notna() & (smh_dist_s > smh_ext_th))
     )
-    cond_2 = vxn_s.notna() & (vxn_s < float(ew_cfg["vxn_below"]))
+    ext_late_double_top = (
+        qqq_dist_s.notna()
+        & (qqq_dist_s >= 11.0)
+        & qqq_near_hi
+        & dfii10_max_shock.notna()
+        & (dfii10_max_shock >= 35.0)
+    )
+    cond_1 = ext_primary | ext_late_double_top
+
+    cond_2 = (vxn_s.notna() & (vxn_s < vxn_th)) | (vix_term_s.notna() & (vix_term_s <= vix_term_th))
+
+    erp_compressed = (
+        dfii10_s.notna()
+        & (dfii10_s >= dfii_erp_th)
+        & (
+            (qqq_dist_s.notna() & (qqq_dist_s > qqq_ext_th + 1.5))
+            | (smh_dist_s.notna() & (smh_dist_s > smh_ext_th + 8.0))
+        )
+    )
     cond_3 = (
-        (net_liq_roc.notna() & (net_liq_roc < float(ew_cfg["net_liq_3m_below_pct"])))
-        | (dfii10_max_shock.notna() & (dfii10_max_shock > float(ew_cfg["dfii10_rise_bp"])))
+        (net_liq_roc.notna() & (net_liq_roc < liq_th))
+        | (dfii10_max_shock.notna() & (dfii10_max_shock > dfii_rise_th))
+        | erp_compressed
     )
-    cond_4 = div_flag | (iwf_s.notna() & (iwf_s > float(ew_cfg["iwf_iwd_above"])))
 
-    scored["ew_cond_1_extension"] = cond_1
-    scored["ew_cond_2_vxn"] = cond_2
-    scored["ew_cond_3_liq_rates"] = cond_3
-    scored["ew_cond_4_breadth_growth"] = cond_4
+    smh_leadership_loss = (
+        qqq_near_hi
+        & smh_qqq_r.notna()
+        & smh_qqq_s50.notna()
+        & (smh_qqq_r < smh_qqq_s50)
+        & smh_qqq_1m.notna()
+        & (smh_qqq_1m <= -2.0)
+    )
+    narrow_growth_conc = (
+        iwf_s.notna()
+        & (iwf_s > iwf_th)
+        & (
+            (qqqe_ratio_s.notna() & qqqe_sma200_s.notna() & (qqqe_ratio_s < qqqe_sma200_s) & (qqqe_1m_s.isna() | (qqqe_1m_s <= -0.8)))
+            | internal_narrowing
+        )
+    )
+    cond_4 = div_flag | smh_leadership_loss | narrow_growth_conc
+
+    scored["ew_cond_1_extension"] = cond_1.fillna(False)
+    scored["ew_cond_2_vxn"] = cond_2.fillna(False)
+    scored["ew_cond_3_liq_rates"] = cond_3.fillna(False)
+    scored["ew_cond_4_breadth_growth"] = cond_4.fillna(False)
     scored["ew_conditions_met"] = (
-        cond_1.astype(int) + cond_2.astype(int) + cond_3.astype(int) + cond_4.astype(int)
+        scored["ew_cond_1_extension"].astype(int)
+        + scored["ew_cond_2_vxn"].astype(int)
+        + scored["ew_cond_3_liq_rates"].astype(int)
+        + scored["ew_cond_4_breadth_growth"].astype(int)
     )
-    ew_min_score = float(ew_cfg.get("min_score", 0.0))
-    ew_min_macro = float(ew_cfg.get("min_macro_score", 0.0))
+
+    ew_min_score = float(ew_cfg.get("min_score", 67.5))
+    ew_min_macro = float(ew_cfg.get("min_macro_score", 72.0))
+    ew_min_market = float(ew_cfg.get("min_market_score", 77.0))
+    extreme_blowoff = (
+        (qqq_dist_s.notna() & (qqq_dist_s >= blowoff_qqq))
+        | (smh_dist_s.notna() & (smh_dist_s >= blowoff_smh))
+    )
+    ew_maturity_ok = scored["cycle_mature_post_cap"] | extreme_blowoff
     ew_regime_gate = (
-        scored["growth_macro_score"].notna()
-        & (scored["growth_macro_score"] >= ew_min_score)
-        & scored["macro_subscore"].notna()
-        & (scored["macro_subscore"] >= ew_min_macro)
+        ew_maturity_ok
+        & sc_series.notna()
+        & (
+            (
+                (sc_series >= ew_min_score)
+                & (
+                    (mkt_series.notna() & (mkt_series >= ew_min_market))
+                    | (mac_series.notna() & (mac_series >= ew_min_macro))
+                )
+            )
+            | ((sc_series >= 62.0) & mkt_series.notna() & (mkt_series >= 80.0))
+        )
     )
-    scored["ew_regime_gate_met"] = ew_regime_gate
+    scored["ew_regime_gate_met"] = ew_regime_gate.fillna(False)
     scored["tech_early_warning"] = (
         scored["ew_conditions_met"] >= int(ew_cfg.get("min_conditions", 3))
-    ) & ew_regime_gate
+    ) & scored["ew_regime_gate_met"]
+
+    # ------------------------------------------------------------------
+    # Señales tácticas causales de 2 etapas para maximizar rentabilidad en Ventas y Compras:
+    # 1) euphoria_confirmed: Ciclo maduro + Sobrecalentamiento armado + Giro técnico real (<SMA20+caída score o <SMA50)
+    # 2) capitulation_confirmed: Capitulación armada (<25) + Giro confirmado al alza (evita atrapar cuchillos)
+    # 3) bull_v_washout: Pánico de volatilidad y estabilización rápida en tendencia alcista sana (suelos en V no recesivos)
+    # ------------------------------------------------------------------
+    qqq_px = _col_or_nan(ind, "price_qqq")
+    qqq_sma20 = _col_or_nan(ind, "qqq_sma20")
+    if qqq_sma20.isna().all() and len(qqq_px) >= 20:
+        qqq_sma20 = qqq_px.rolling(20, min_periods=15).mean()
+    qqq_sma50 = _col_or_nan(ind, "qqq_sma50")
+    if qqq_sma50.isna().all() and len(qqq_px) >= 50:
+        qqq_sma50 = qqq_px.rolling(50, min_periods=30).mean()
+    qqq_sma200 = _col_or_nan(ind, "qqq_sma200")
+    if qqq_sma200.isna().all() and len(qqq_px) >= 120:
+        qqq_sma200 = qqq_px.rolling(200, min_periods=120).mean()
+    qqq_sma15 = qqq_px.rolling(15, min_periods=10).mean()
+    qqq_sma10 = qqq_px.rolling(10, min_periods=5).mean()
+
+    euph_armed = scored["cycle_mature_post_cap"] & (
+        (
+            (sc_series.rolling(35, min_periods=1).max() >= euph_min)
+            & (mac_series.rolling(35, min_periods=1).max() >= 74.5)
+        )
+        | (
+            (sc_series.rolling(25, min_periods=1).max() >= 74.5)
+            & (mkt_series.rolling(25, min_periods=1).max() >= 88.5)
+        )
+    )
+    sc_drop_from_peak = sc_series.rolling(25, min_periods=1).max() - sc_series
+    euph_rollover = (
+        (sc_series >= 65.0)
+        & (sc_series.diff(5).fillna(0.0) <= -0.8)
+        & (
+            ((qqq_px < qqq_sma20) & (sc_drop_from_peak >= 2.5))
+            | (qqq_px < qqq_sma50)
+        )
+        & (qqq_sma200.isna() | (qqq_px >= 0.96 * qqq_sma200))
+    )
+    scored["euphoria_armed"] = euph_armed.fillna(False)
+    scored["euphoria_confirmed"] = (euph_armed & euph_rollover).fillna(False)
+
+    cap_armed = (sc_series.rolling(25, min_periods=1).min() < cap_max).fillna(False)
+    cap_turn = (
+        (sc_series < 38.0)
+        & (sc_series >= sc_series.rolling(15, min_periods=1).min() + 2.5)
+        & (mkt_series >= mkt_series.rolling(15, min_periods=1).min() + 3.5)
+        & (qqq_sma15.isna() | (qqq_px > qqq_sma15))
+    )
+    scored["capitulation_armed"] = cap_armed
+    scored["capitulation_confirmed"] = (cap_armed & cap_turn).fillna(False)
+
+    pce_yoy_s = _col_or_nan(ind, "core_pce_yoy_pct")
+    pol_bp_s = _col_or_nan(ind, "policy_spread_bp")
+    hawkish_stagflation = (
+        pce_yoy_s.notna() & (pce_yoy_s >= 3.2) & pol_bp_s.notna() & (pol_bp_s >= 40.0)
+    )
+    sma200_rising = qqq_sma200.notna() & (qqq_sma200 > qqq_sma200.shift(30))
+    recent_macro_top = (sc_series.rolling(90, min_periods=1).max() >= euph_min).fillna(False)
+    qqq_dd63 = (qqq_px / qqq_px.rolling(63, min_periods=15).max().replace(0.0, np.nan) - 1.0) * 100.0
+    vol_panic_15d = (
+        (vxn_s.rolling(15, min_periods=1).max() >= 25.0)
+        | (vix_term_s.rolling(15, min_periods=1).max() >= 0.98)
+    ).fillna(False)
+    vol_calming_now = (
+        vix_term_s.notna()
+        & (vix_term_s <= 0.94)
+        & qqq_sma10.notna()
+        & (qqq_px > qqq_sma10)
+        & qqq_sma200.notna()
+        & (qqq_px >= 0.97 * qqq_sma200)
+    ).fillna(False)
+    scored["bull_v_washout"] = (
+        sma200_rising
+        & (~recent_macro_top)
+        & (~hawkish_stagflation)
+        & (qqq_dd63.rolling(15, min_periods=1).min() <= -8.5)
+        & vol_panic_15d
+        & vol_calming_now
+        & (~cap_armed)
+    ).fillna(False)
 
     return scored
 
@@ -771,48 +953,82 @@ def build_dashboard_payload(
     sahm_now = _clean_float(latest.get("sahm"), 2)
     regime = classify_regime(score_now, sahm_value=sahm_now, config=cfg)
 
-    # Checklist de Alerta Temprana Tech (4 condiciones + filtro de régimen)
+    # Checklist de Alerta Temprana Tech (4 pilares: extensión, complacencia vol/curva, ERP/liquidez/tipos reales, fragilidad interna)
     qqq_dist = _clean_float(latest.get("qqq_dist_sma200_pct"), 1)
     smh_dist = _clean_float(latest.get("smh_dist_sma200_pct"), 1)
     vxn_now = _clean_float(latest.get("vxn"), 1)
+    vix_term_now = _clean_float(latest.get("vix_term_ratio"), 2)
     liq_3m_pct = _clean_float(latest.get("net_liq_roc_3m_pct"), 1)
+    dfii10_now = _clean_float(latest.get("dfii10"), 2)
     dfii10_shock = _clean_float(latest.get("dfii10_max_shock_bp"), 0)
     iwf_iwd_now = _clean_float(latest.get("iwf_iwd_2y_minmax"), 0)
+    smh_qqq_1m_now = _clean_float(latest.get("smh_qqq_roc_1m_pct"), 1)
     div_now = bool(latest["breadth_bearish_divergence"]) if pd.notna(latest.get("breadth_bearish_divergence")) else False
     gate_met_now = bool(latest["ew_regime_gate_met"]) if pd.notna(latest.get("ew_regime_gate_met")) else True
+    cycle_mature_now = bool(latest["cycle_mature_post_cap"]) if pd.notna(latest.get("cycle_mature_post_cap")) else True
 
+    vol_reading_parts = []
+    if vxn_now is not None:
+        vol_reading_parts.append(f"^VXN {vxn_now:.1f}")
+    if vix_term_now is not None:
+        vol_reading_parts.append(f"VIX/VIX3M {vix_term_now:.2f}")
+
+    rates_reading_parts = [f"Liq 3M {_fmt_signed(liq_3m_pct, '%')}"]
+    if dfii10_shock is not None:
+        rates_reading_parts.append(f"DFII10 {_fmt_signed(dfii10_shock, ' pb', 0)}")
+    if dfii10_now is not None:
+        rates_reading_parts.append(f"real {dfii10_now:.2f}%")
+
+    frag_reading_parts = [f"Div. QQQE: {'Sí' if div_now else 'No'}"]
+    if smh_qqq_1m_now is not None:
+        frag_reading_parts.append(f"SMH/QQQ {_fmt_signed(smh_qqq_1m_now, '%')} 1M")
+    if iwf_iwd_now is not None:
+        frag_reading_parts.append(f"IWF/IWD {iwf_iwd_now:.0f}/100")
+
+    vix_term_cfg = float(ew_cfg.get("vix_term_below", 0.85))
+    erp_yield_cfg = float(ew_cfg.get("dfii10_erp_real_yield_pct", 1.95))
     early_warning = {
         "active": bool(latest["tech_early_warning"]),
         "conditions_met": int(latest["ew_conditions_met"]),
         "required": int(ew_cfg.get("min_conditions", 3)),
-        "min_score": float(ew_cfg.get("min_score", 0.0)),
-        "min_macro_score": float(ew_cfg.get("min_macro_score", 0.0)),
+        "min_score": float(ew_cfg.get("min_score", 67.5)),
+        "min_macro_score": float(ew_cfg.get("min_macro_score", 72.0)),
+        "min_market_score": float(ew_cfg.get("min_market_score", 77.0)),
+        "cycle_mature": cycle_mature_now,
         "regime_gate_met": gate_met_now,
-        "badge_label": "Riesgo de Techo Tech",
+        "badge_label": "Valoración / Extensión Tech Exigente",
         "conditions": [
             {
                 "id": "extension",
-                "label": f"Nasdaq (QQQ) > +{ew_cfg['qqq_sma200_pct']:.0f}% o Semis (SMH) > +{ew_cfg['smh_sma200_pct']:.0f}% sobre media 200 días",
+                "label": (
+                    f"Sobreextensión Tech: QQQ > +{ew_cfg['qqq_sma200_pct']:.1f}% o SMH > +{ew_cfg['smh_sma200_pct']:.0f}% sobre SMA200"
+                ),
                 "met": bool(latest["ew_cond_1_extension"]),
                 "reading": f"QQQ {_fmt_signed(qqq_dist, '%')} · SMH {_fmt_signed(smh_dist, '%')}",
             },
             {
                 "id": "vxn",
-                "label": f"Volatilidad Nasdaq (^VXN) < {ew_cfg['vxn_below']:.1f} (complacencia extrema)",
+                "label": (
+                    f"Complacencia de volatilidad: ^VXN < {ew_cfg['vxn_below']:.1f} o contango VIX/VIX3M ≤ {vix_term_cfg:.2f}"
+                ),
                 "met": bool(latest["ew_cond_2_vxn"]),
-                "reading": f"^VXN {vxn_now:.1f}" if vxn_now is not None else "N/D",
+                "reading": " · ".join(vol_reading_parts) if vol_reading_parts else "N/D",
             },
             {
                 "id": "liq_rates",
-                "label": f"Liquidez Fed 3M < {ew_cfg['net_liq_3m_below_pct']:.1f}% o tipo real 10A (DFII10) > +{ew_cfg['dfii10_rise_bp']:.0f} pb",
+                "label": (
+                    f"Prima de riesgo / liquidez: Liq 3M < {ew_cfg['net_liq_3m_below_pct']:.1f}%, DFII10 > +{ew_cfg['dfii10_rise_bp']:.0f} pb o tipo real ≥ {erp_yield_cfg:.2f}% con tech estirado"
+                ),
                 "met": bool(latest["ew_cond_3_liq_rates"]),
-                "reading": f"Liq 3M {_fmt_signed(liq_3m_pct, '%')} · DFII10 {_fmt_signed(dfii10_shock, ' pb', 0)}",
+                "reading": " · ".join(rates_reading_parts),
             },
             {
                 "id": "breadth_growth",
-                "label": f"Divergencia bajista en amplitud (QQQE/QQQ) o Growth/Value > {ew_cfg['iwf_iwd_above']:.0f}",
+                "label": (
+                    f"Fragilidad interna: divergencia QQQE/QQQ, SMH perdiendo liderazgo o concentración IWF/IWD > {ew_cfg['iwf_iwd_above']:.0f} estrechándose"
+                ),
                 "met": bool(latest["ew_cond_4_breadth_growth"]),
-                "reading": f"Divergencia: {'Sí' if div_now else 'No'} · IWF/IWD {iwf_iwd_now:.0f}/100" if iwf_iwd_now is not None else "N/D",
+                "reading": " · ".join(frag_reading_parts),
             },
         ],
     }
@@ -2374,10 +2590,26 @@ def build_backtest_payload(
     window = df[df.index >= cutoff].copy()
 
     is_red_score = window["growth_macro_score"] >= euph_min
-    is_tech_alert = window["tech_early_warning"].fillna(False)
-    is_red = is_red_score
+    is_green_score = window["growth_macro_score"] < cap_max
+    is_tech_alert = window["tech_early_warning"].fillna(False).astype(bool)
+
+    use_confirmed = (
+        "euphoria_confirmed" in window.columns
+        and "capitulation_confirmed" in window.columns
+        and len(window) >= 60
+    )
+    if use_confirmed:
+        is_red = window["euphoria_confirmed"].fillna(False).astype(bool)
+        v_wash = (
+            window["bull_v_washout"].fillna(False).astype(bool)
+            if "bull_v_washout" in window.columns
+            else pd.Series(False, index=window.index, dtype=bool)
+        )
+        is_green = window["capitulation_confirmed"].fillna(False).astype(bool) | v_wash
+    else:
+        is_red = is_red_score
+        is_green = is_green_score
     is_amber = is_tech_alert & ~is_red
-    is_green = window["growth_macro_score"] < cap_max
 
     signal_code = np.where(is_red, 3, np.where(is_amber, 2, np.where(is_green, 1, 0)))
     sig_changed = pd.Series(signal_code, index=window.index).diff().fillna(0) != 0
@@ -2462,6 +2694,7 @@ def build_backtest_payload(
             "euphoria_score_only": _zone_stats(is_red_score),
             "tech_early_warning": _zone_stats(is_tech_alert),
             "green_zone": _zone_stats(is_green),
+            "capitulation_score_only": _zone_stats(is_green_score),
             "baseline": _zone_stats(pd.Series(True, index=window.index)),
         },
         "episodes": episodes_list,
