@@ -178,13 +178,13 @@ regimes:
     min_score: 76
     max_score: 100
     color: "red"
-    playbook: "No comprar tras subidas verticales. Mientras estemos en fase de euforia, proteger beneficios subiendo el nivel de salida e ir vendiendo entre un 15% y un 30% de las posiciones más disparadas cuando pierdan fuerza."
+    playbook: "Prohibido comprar por FOMO tras subidas verticales. Mientras estemos en fase de euforia, proteger beneficios subiendo el nivel de salida e ir vendiendo entre un 15% y un 30% de las posiciones más disparadas cuando pierdan fuerza."
   - key: calentamiento
     label: "Calentamiento"
     min_score: 65
     max_score: 75.9999
     color: "amber"
-    playbook: "Mercado exigente y con poco margen de subida fácil. Mientras estemos en fase de calentamiento, pausar compras nuevas, mantener lo que sigue subiendo bien y vigilar las posiciones más estiradas por si toca recoger ganancias."
+    playbook: "Mercado exigente y con poco margen de subida fácil. Mientras estemos en fase de calentamiento, evitar compras por FOMO, mantener lo que sigue subiendo bien y vigilar las posiciones más estiradas por si toca recoger ganancias."
   - key: neutral
     label: "Neutral"
     min_score: 40

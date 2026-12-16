@@ -100,20 +100,31 @@ export function HeaderBar({
             Cierre {formatDateES(asOfDate)}
           </span>
 
-          {!IS_STATIC_MODE && (
-            <button
-              id="btn-refresh-data"
-              type="button"
-              onClick={onRefresh}
-              disabled={refreshing}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-800 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
-            >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
-              />
-              {refreshing ? "Actualizando..." : "Actualizar"}
-            </button>
-          )}
+          <button
+            id="btn-refresh-data"
+            type="button"
+            onClick={() => {
+              if (IS_STATIC_MODE) {
+                const url = new URL(window.location.href);
+                url.searchParams.set("v", String(Date.now()));
+                window.location.replace(url.toString());
+              } else {
+                onRefresh();
+              }
+            }}
+            disabled={refreshing}
+            title={
+              IS_STATIC_MODE
+                ? "Recargar versión más reciente evitando la caché del navegador"
+                : "Actualizar datos desde FRED y Yahoo Finance"
+            }
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-800 transition hover:border-blue-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-blue-500/50 dark:hover:bg-slate-800"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
+            />
+            {refreshing ? "Actualizando..." : "Actualizar"}
+          </button>
 
           <button
             id="btn-theme-toggle"

@@ -701,7 +701,7 @@ def build_tactical_radar(
                 "key": "accelerating",
                 "label": "Euforia con tendencia aún fuerte",
                 "tone": "amber",
-                "guidance": "Mercado recalentado pero subiendo sin grietas aún: pausar compras nuevas, subir niveles de protección y esperar la primera señal de agotamiento antes de vender.",
+                "guidance": "Mercado recalentado pero subiendo sin grietas aún: no comprar por FOMO, subir niveles de protección y esperar la primera señal de agotamiento antes de vender.",
             }
     elif score_now >= 65.0:
         if euph_conf_now:
@@ -755,26 +755,26 @@ def build_tactical_radar(
             "guidance": "Sin señales extremas activas: mantener cartera núcleo y dejar trabajar las tesis de largo plazo.",
         }
 
-    # Aviso de Freno Monetario / Estanflación (hermano de Sahm)
+    # Aviso de Freno Monetario / Estanflación
     pce_yoy = _clean_float(latest.get("core_pce_yoy_pct"), 2)
     pol_bp = _clean_float(latest.get("policy_spread_bp"), 0)
     dfii_shock = _clean_float(latest.get("dfii10_max_shock_bp"), 0)
     hawkish_reasons: list[str] = []
     if pce_yoy is not None and pce_yoy >= float(th.get("core_pce_hot_pct", 2.8)):
-        hawkish_reasons.append(f"Core PCE {pce_yoy:.2f}% (≥2,8%)")
+        hawkish_reasons.append(f"inflación subyacente alta ({pce_yoy:.2f}%)")
     if pol_bp is not None and pol_bp >= float(th.get("policy_hawkish_bp", 40.0)):
-        hawkish_reasons.append(f"Fed restrictiva (DGS2−EFFR {pol_bp:+.0f} pb)")
+        hawkish_reasons.append(f"tipos de interés aún restrictivos ({pol_bp:+.0f} pb)")
     if dfii_shock is not None and dfii_shock >= float(th.get("real_rates_shock_bp", 35.0)):
-        hawkish_reasons.append(f"repunte tipos reales ({dfii_shock:+.0f} pb)")
+        hawkish_reasons.append(f"subida rápida de tipos reales ({dfii_shock:+.0f} pb)")
 
     monetary_headwind_active = bool(score_now < 40.0 and len(hawkish_reasons) > 0)
     monetary_headwind = {
         "active": monetary_headwind_active,
-        "label": "Freno monetario activo: riesgo de rebote falso",
+        "label": "Freno de tipos e inflación activo",
         "reason": (
-            f"Con {', '.join(hawkish_reasons)}, la Fed tiene poco margen para rescatar rápido: espaciar las compras como en mercados bajistas estanflacionarios."
+            f"Con {', '.join(hawkish_reasons)}, los bancos centrales tienen poco margen para bajar tipos rápido: conviene espaciar las compras varias semanas."
             if monetary_headwind_active
-            else "Sin freno monetario agudo en contra de las compras tácticas."
+            else "Sin freno de tipos ni inflación en contra de las compras."
         ),
     }
 
@@ -1085,15 +1085,15 @@ def build_tactical_radar(
             "steps": [
                 {
                     "id": "t1",
-                    "title": "Tramo 1 (25–30%): Entrada en zona de estrés o washout en V",
-                    "detail": f"Score < {cap_max:.0f}, amplitud < 25%, alerta de crédito o washout de volatilidad en tendencia.",
+                    "title": "Tramo 1 (25–30%): Primera entrada en zona de miedo",
+                    "detail": f"Termómetro en zona de compra (<{cap_max:.0f}), pocos sectores aguantando arriba o sacudida rápida de miedo.",
                     "met": bool(score_now < cap_max or credit_buy or v_wash_now or (pct_sec is not None and pct_sec < 25)),
                     "reading": f"Score {score_now:.1f} · Sectores US {pct_sec:.0f}%" if pct_sec is not None else f"Score {score_now:.1f}",
                 },
                 {
                     "id": "t2",
-                    "title": "Tramo 2 (30%): Estabilización de pánico y crédito",
-                    "detail": "La curva del VIX vuelve a contango (<0,95) o el crédito HY frena su ensanchamiento semanal.",
+                    "title": "Tramo 2 (30%): El pánico empieza a calmarse",
+                    "detail": "La volatilidad de corto plazo empieza a ceder o la tensión en deuda corporativa deja de empeorar.",
                     "met": step2_met,
                     "reading": (
                         f"VIX/VIX3M {vix_term_now:.2f} · HY 1S {hy_5d:+.0f} pb"
@@ -1103,8 +1103,8 @@ def build_tactical_radar(
                 },
                 {
                     "id": "t3",
-                    "title": "Tramo 3 (40%): Confirmación causal de giro",
-                    "detail": "Giro confirmado (+2,5/+3,5 pts desde mínimo y QQQ > SMA15) para no atrapar el cuchillo.",
+                    "title": "Tramo 3 (40%): Giro al alza confirmado",
+                    "detail": "El mercado rebota desde mínimos y recupera tendencia de corto plazo para no comprar en plena caída.",
                     "met": bool(cap_conf_now or v_wash_now or (rebound_from_low >= 3.0 and (score_5d is not None and score_5d > 0))),
                     "reading": f"Rebote desde mín. 1M: +{rebound_from_low:.1f} pts (5D: {score_5d:+.1f})" if score_5d is not None else f"+{rebound_from_low:.1f} pts",
                 },

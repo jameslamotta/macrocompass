@@ -123,13 +123,13 @@ function simpleTacticalGuide(summary: DashboardSummary): {
   if (trapActive && score < 65) {
     return {
       phaseLabel: "Bolsa caliente con economía normal",
-      text: "Aunque la economía general está tranquila, la bolsa tecnológica está muy recalentada. Mientras sigamos en esta fase, evitar compras nuevas e ir recogiendo parte de las ganancias en las posiciones más estiradas.",
+      text: "Aunque la economía general está tranquila, la bolsa tecnológica está muy recalentada. Mientras sigamos en esta fase, evitar compras por FOMO e ir recogiendo parte de las ganancias en las posiciones más estiradas.",
     };
   }
   if (ewActive && score < 76) {
     return {
       phaseLabel,
-      text: "Aviso temprano de exceso en tecnología. Mientras sigamos en esta fase de precios exigentes, pausar compras nuevas y asegurar beneficios parciales en las posiciones que más han subido.",
+      text: "Aviso temprano de exceso en tecnología. Mientras sigamos en esta fase de precios exigentes, evitar compras por FOMO y asegurar beneficios parciales en las posiciones que más han subido.",
     };
   }
   if (phaseKey === "falling_knife") {
@@ -147,22 +147,22 @@ function simpleTacticalGuide(summary: DashboardSummary): {
   if (phaseKey === "rolling_over") {
     return {
       phaseLabel,
-      text: "El mercado empieza a perder impulso tras marcar niveles de euforia. Mientras estemos en esta fase de desgaste, dar prioridad a recoger beneficios parciales en las posiciones más disparadas.",
+      text: "El mercado empieza a perder impulso tras marcar niveles de euforia. Mientras estemos en esta fase de desgaste, prohibido comprar por FOMO y prioridad a recoger beneficios parciales en las posiciones más disparadas.",
     };
   }
   if (phaseKey === "accelerating") {
     return {
       phaseLabel,
-      text: "Mercado en fase de euforia pero subiendo aún con mucha fuerza. No comprar más arriba; mantener lo que sube subiendo el nivel de salida y esperar señales de agotamiento antes de vender.",
+      text: "Mercado en fase de euforia pero subiendo aún con mucha fuerza. No comprar por FOMO; mantener lo que sube subiendo el nivel de salida y esperar señales de agotamiento antes de vender.",
     };
   }
 
   // Fallback limpio por régimen (también libre de jerga técnica incluso con JSON estático previo)
   const cleanByRegime: Record<string, string> = {
     euforia_extrema:
-      "No comprar tras subidas verticales. Mientras estemos en fase de euforia, proteger beneficios subiendo el nivel de salida e ir vendiendo entre un 15% y un 30% de las posiciones más disparadas cuando pierdan fuerza.",
+      "Prohibido comprar por FOMO tras subidas verticales. Mientras estemos en fase de euforia, proteger beneficios subiendo el nivel de salida e ir vendiendo entre un 15% y un 30% de las posiciones más disparadas cuando pierdan fuerza.",
     calentamiento:
-      "Mercado exigente y con poco margen de subida fácil. Mientras estemos en fase de calentamiento, pausar compras nuevas, mantener lo que sigue subiendo bien y vigilar las posiciones más estiradas por si toca recoger ganancias.",
+      "Mercado exigente y con poco margen de subida fácil. Mientras estemos en fase de calentamiento, evitar compras por FOMO, mantener lo que sigue subiendo bien y vigilar las posiciones más estiradas por si toca recoger ganancias.",
     neutral:
       "Mercado en fase de equilibrio. Mantener la cartera principal invertida con normalidad y hacer solo compras puntuales en empresas de convicción sin prisa.",
     miedo_estres:
