@@ -96,15 +96,31 @@ export interface RecentShiftPill {
 export interface RecentShifts {
   score_1d_delta?: number | null;
   score_5d_delta?: number | null;
+  score_20d_delta?: number | null;
+  spy_1d_pct?: number | null;
+  spy_5d_pct?: number | null;
+  spy_20d_pct?: number | null;
   qqq_1d_pct?: number | null;
   qqq_5d_pct?: number | null;
+  qqq_20d_pct?: number | null;
   smh_1d_pct?: number | null;
   smh_5d_pct?: number | null;
+  smh_20d_pct?: number | null;
+  stoxx_1d_pct?: number | null;
+  stoxx_5d_pct?: number | null;
+  stoxx_20d_pct?: number | null;
   vxn_5d_delta?: number | null;
+  vxn_20d_delta?: number | null;
   dfii10_5d_bp?: number | null;
+  dfii10_20d_bp?: number | null;
   hy_oas_5d_bp?: number | null;
+  hy_oas_20d_bp?: number | null;
   ccc_oas_5d_bp?: number | null;
   eurusd_5d_pct?: number | null;
+  tone_5d?: "green" | "red" | "amber" | "teal" | "slate" | string;
+  tone_20d?: "green" | "red" | "amber" | "teal" | "slate" | string;
+  highlights_5d?: RecentShiftPill[];
+  highlights_20d?: RecentShiftPill[];
   highlights: RecentShiftPill[];
 }
 

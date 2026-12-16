@@ -92,6 +92,91 @@ function topRiskBadgeClasses(score?: number | null): string {
   return "bg-emerald-600 text-white";
 }
 
+function simpleTacticalGuide(summary: DashboardSummary): {
+  phaseLabel: string;
+  text: string;
+} {
+  const score = summary.growth_macro_score;
+  const phaseKey = summary.tactical_radar?.signal_phase?.key;
+  const trapActive = Boolean(summary.tactical_radar?.goldilocks_trap?.active);
+  const ewActive = Boolean(summary.early_warning_tech?.active);
+
+  const phaseNames: Record<string, string> = {
+    turning_up: "Giro al alza confirmado",
+    falling_knife: "Caída aún sin suelo",
+    stabilizing: "Frenando la caída",
+    v_washout_buy: "Rebote tras corrección rápida",
+    post_cap_impulse: "Arranque de nuevo ciclo",
+    rolling_over: "Perdiendo fuerza en zona alta",
+    accelerating: "Euforia con subida fuerte",
+    approaching_euphoria: "Entrando en calentamiento",
+    cooling_from_warm: "Tomando respiro en altura",
+    approaching_capitulation: "Acercándose a zona de compra",
+    recovering_from_fear: "Calmando el nerviosismo",
+    goldilocks_trap: "Bolsa caliente con economía normal",
+    neutral_drift: "Equilibrio",
+  };
+
+  const phaseLabel =
+    (phaseKey && phaseNames[phaseKey]) || summary.regime.label || "Equilibrio";
+
+  if (trapActive && score < 65) {
+    return {
+      phaseLabel: "Bolsa caliente con economía normal",
+      text: "Aunque la economía general está tranquila, la bolsa tecnológica está muy recalentada. Mientras sigamos en esta fase, evitar compras nuevas e ir recogiendo parte de las ganancias en las posiciones más estiradas.",
+    };
+  }
+  if (ewActive && score < 76) {
+    return {
+      phaseLabel,
+      text: "Aviso temprano de exceso en tecnología. Mientras sigamos en esta fase de precios exigentes, pausar compras nuevas y asegurar beneficios parciales en las posiciones que más han subido.",
+    };
+  }
+  if (phaseKey === "falling_knife") {
+    return {
+      phaseLabel,
+      text: "Estamos en zona de buenos precios, pero el mercado sigue cayendo con fuerza. Empezar solo con una primera compra pequeña y espaciar las siguientes hasta que la caída pierda velocidad.",
+    };
+  }
+  if (phaseKey === "post_cap_impulse") {
+    return {
+      phaseLabel,
+      text: "Aunque el termómetro está alto, venimos de un suelo reciente y es normal al arrancar un ciclo alcista. Mantener posiciones protegiendo ganancias sin vender demasiado pronto.",
+    };
+  }
+  if (phaseKey === "rolling_over") {
+    return {
+      phaseLabel,
+      text: "El mercado empieza a perder impulso tras marcar niveles de euforia. Mientras estemos en esta fase de desgaste, dar prioridad a recoger beneficios parciales en las posiciones más disparadas.",
+    };
+  }
+  if (phaseKey === "accelerating") {
+    return {
+      phaseLabel,
+      text: "Mercado en fase de euforia pero subiendo aún con mucha fuerza. No comprar más arriba; mantener lo que sube subiendo el nivel de salida y esperar señales de agotamiento antes de vender.",
+    };
+  }
+
+  // Fallback limpio por régimen (también libre de jerga técnica incluso con JSON estático previo)
+  const cleanByRegime: Record<string, string> = {
+    euforia_extrema:
+      "No comprar tras subidas verticales. Mientras estemos en fase de euforia, proteger beneficios subiendo el nivel de salida e ir vendiendo entre un 15% y un 30% de las posiciones más disparadas cuando pierdan fuerza.",
+    calentamiento:
+      "Mercado exigente y con poco margen de subida fácil. Mientras estemos en fase de calentamiento, pausar compras nuevas, mantener lo que sigue subiendo bien y vigilar las posiciones más estiradas por si toca recoger ganancias.",
+    neutral:
+      "Mercado en fase de equilibrio. Mantener la cartera principal invertida con normalidad y hacer solo compras puntuales en empresas de convicción sin prisa.",
+    miedo_estres:
+      "No vender por miedo en las caídas. Mientras estemos en fase de corrección y nerviosismo, ir preparando liquidez para comprar buenos negocios de forma escalonada si el mercado sigue abaratándose.",
+    capitulacion:
+      "Oportunidad histórica de compra a buenos precios. Invertir la liquidez poco a poco en 3 o 4 compras; mientras estemos en fase de enfriamiento económico o de inflación alta, espaciar las compras varias semanas.",
+  };
+
+  return {
+    phaseLabel,
+    text: cleanByRegime[summary.regime.key] || summary.regime.playbook,
+  };
+}
+
 export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
   const {
     growth_macro_score,
@@ -108,7 +193,6 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
     regime,
     early_warning_tech,
     credit_priority_buy,
-    credit_priority_triggers = [],
     zone_thresholds,
   } = summary;
 
@@ -123,6 +207,11 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
     macro_market_divergence !== null &&
     macro_market_divergence !== undefined &&
     Math.abs(macro_market_divergence) >= 12;
+
+  const guide = simpleTacticalGuide(summary);
+  const monetaryHeadwindActive = Boolean(
+    summary.tactical_radar?.monetary_headwind?.active
+  );
 
   const trimTotal =
     euphoria?.summary.trim_count ??
@@ -280,32 +369,40 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
             )}
         </div>
 
-        {/* Columna derecha: Playbook táctico accionable */}
+        {/* Columna derecha: Guía táctica sencilla basada en la fase actual */}
         <div className="lg:col-span-4">
           <div className={`rounded-xl border p-4 sm:p-5 ${style.barBg}`}>
-            <span className="text-[11px] font-bold tracking-[0.08em] text-slate-600 uppercase dark:text-slate-300">
-              Guía táctica activa
-            </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-bold tracking-[0.08em] text-slate-600 uppercase dark:text-slate-300">
+                Guía táctica activa
+              </span>
+              <span className="rounded-full border border-slate-200/90 bg-white/85 px-2.5 py-0.5 text-[10.5px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-200">
+                Fase: {guide.phaseLabel}
+              </span>
+            </div>
             <p
               id="playbook-text"
-              className="mt-2 text-[14.5px] leading-relaxed font-semibold text-slate-900 dark:text-slate-50"
+              className="mt-2.5 text-[14px] leading-relaxed font-semibold text-slate-900 dark:text-slate-50"
             >
-              {regime.playbook}
+              {guide.text}
             </p>
-            {(regime.sahm_caution || credit_priority_buy) && (
+            {(regime.sahm_caution || monetaryHeadwindActive || credit_priority_buy) && (
               <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-900/10 pt-2.5 dark:border-white/10">
                 {regime.sahm_caution && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-[11px] font-semibold text-red-700 dark:border-red-800/70 dark:bg-red-950/70 dark:text-red-300">
                     <ShieldAlert className="h-3.5 w-3.5" />
-                    Regla de Sahm ≥ 0.50: espaciar compras
+                    Fase de enfriamiento económico: espaciar compras
+                  </span>
+                )}
+                {monetaryHeadwindActive && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/70 dark:text-amber-300">
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                    Inflación o tipos en contra: espaciar compras
                   </span>
                 )}
                 {credit_priority_buy && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/70 dark:text-emerald-300">
-                    Estrés Crédito:{" "}
-                    {credit_priority_triggers.length > 0
-                      ? credit_priority_triggers.join(" · ")
-                      : "HY / BBB / CCC / STLFSI4"}
+                    Tensión financiera alta: oportunidad de compra gradual
                   </span>
                 )}
               </div>

@@ -178,28 +178,29 @@ regimes:
     min_score: 76
     max_score: 100
     color: "red"
-    playbook: "Prohibido comprar por FOMO. Recortar 15–30% de posiciones de beta alta/semis, subir liquidez o rotar parcialmente a defensivos/renta fija corta."
+    playbook: "No comprar tras subidas verticales. Mientras estemos en fase de euforia, proteger beneficios subiendo el nivel de salida e ir vendiendo entre un 15% y un 30% de las posiciones más disparadas cuando pierdan fuerza."
   - key: calentamiento
     label: "Calentamiento"
     min_score: 65
     max_score: 75.9999
     color: "amber"
-    playbook: "Riesgo asimétrico a la baja en growth. No añadir capital nuevo; subir stops dinámicos en ganadoras extendidas."
+    playbook: "Mercado exigente y con poco margen de subida fácil. Mientras estemos en fase de calentamiento, pausar compras nuevas, mantener lo que sigue subiendo bien y vigilar las posiciones más estiradas por si toca recoger ganancias."
   - key: neutral
     label: "Neutral"
     min_score: 40
     max_score: 64.9999
     color: "slate"
-    playbook: "Régimen normal. Mantener posiciones y aportar solo en tesis individuales claras."
+    playbook: "Mercado en fase de equilibrio. Mantener la cartera principal invertida con normalidad y hacer solo compras puntuales en empresas de convicción sin prisa."
   - key: miedo_estres
     label: "Miedo / Estrés"
     min_score: 25
     max_score: 39.9999
     color: "teal"
-    playbook: "Prohibido vender por pánico. Preparar órdenes escalonadas en líderes de calidad."
+    playbook: "No vender por miedo en las caídas. Mientras estemos en fase de corrección y nerviosismo, ir preparando liquidez para comprar buenos negocios de forma escalonada si el mercado sigue abaratándose."
   - key: capitulacion
     label: "Capitulación"
     min_score: 0
     max_score: 24.9999
     color: "green"
-    playbook: "Ventana histórica de compra en tech/growth. Desplegar caja en 3–4 tramos (si Sahm >= 0.50, espaciar los tramos varias semanas)."
+    playbook: "Oportunidad histórica de compra a buenos precios. Invertir la liquidez poco a poco en 3 o 4 compras; mientras estemos en fase de enfriamiento económico o de inflación alta, espaciar las compras varias semanas."
+

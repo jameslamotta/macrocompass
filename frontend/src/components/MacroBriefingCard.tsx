@@ -7,10 +7,9 @@ import {
   ChevronUp,
   Compass,
   ExternalLink,
-  History,
   Sparkles,
 } from "lucide-react";
-import { formatDateES, formatSigned } from "@/lib/api";
+import { formatDateES } from "@/lib/api";
 import type { DailyBriefing } from "@/lib/types";
 
 interface MacroBriefingCardProps {
@@ -33,6 +32,19 @@ function shiftPillClass(tone: string): string {
   }
 }
 
+function pulseCircleClass(tone?: string): string {
+  switch (tone) {
+    case "green":
+      return "border-emerald-300 bg-emerald-50 text-emerald-700 ring-2 ring-emerald-100/80 dark:border-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300 dark:ring-emerald-900/40";
+    case "red":
+      return "border-red-300 bg-red-50 text-red-700 ring-2 ring-red-100/80 dark:border-red-700 dark:bg-red-950/70 dark:text-red-300 dark:ring-red-900/40";
+    case "amber":
+      return "border-amber-300 bg-amber-50 text-amber-800 ring-2 ring-amber-100/80 dark:border-amber-700 dark:bg-amber-950/70 dark:text-amber-300 dark:ring-amber-900/40";
+    default:
+      return "border-blue-200 bg-blue-50/70 text-blue-700 ring-2 ring-slate-100 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300 dark:ring-slate-800/60";
+  }
+}
+
 export function MacroBriefingCard({
   asOfDate,
   briefing,
@@ -41,8 +53,14 @@ export function MacroBriefingCard({
   const [fullTextOpen, setFullTextOpen] = useState(false);
 
   const isGemini = briefing.source === "gemini";
-  const analog = briefing.historical_analog;
-  const shifts = briefing.recent_shifts?.highlights ?? [];
+  const shifts5d =
+    briefing.recent_shifts?.highlights_5d ??
+    briefing.recent_shifts?.highlights ??
+    [];
+  const shifts20d = briefing.recent_shifts?.highlights_20d ?? [];
+  const tone5d = briefing.recent_shifts?.tone_5d ?? "slate";
+  const tone20d = briefing.recent_shifts?.tone_20d ?? "slate";
+  const hasShifts = shifts5d.length > 0 || shifts20d.length > 0;
   const hasCatalyst = Boolean(briefing.market_catalyst || briefing.watch_next);
   const sources = briefing.sources ?? [];
   const tacticalBrief = briefing.tactical_brief ?? [];
@@ -166,74 +184,100 @@ export function MacroBriefingCard({
         </div>
       )}
 
-      {/* Franja compacta: Análogo histórico 10A + Pulso 5 sesiones */}
-      {(analog || shifts.length > 0) && (
+      {/* Pulso reciente separado: Últimas 5 sesiones vs Últimas 20 sesiones (con círculos independientes) */}
+      {hasShifts && (
         <div
-          id="briefing-analog-shifts"
-          className="mt-4 grid grid-cols-1 gap-3 border-t border-slate-100 pt-3.5 lg:grid-cols-12 dark:border-slate-800"
+          id="briefing-recent-pulse"
+          className="mt-4 border-t border-slate-100 pt-3.5 dark:border-slate-800"
         >
-          {analog && (
-            <div className="flex flex-col justify-center rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 lg:col-span-7 dark:border-slate-800 dark:bg-slate-950/50">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold tracking-[0.06em] text-slate-700 uppercase dark:text-slate-300">
-                  <History className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-                  Análogo histórico (10A)
-                </span>
-                <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10.5px] font-semibold text-slate-700 tabular-nums dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
-                  {analog.date_es} · Similitud {analog.similarity_pct}% · Score{" "}
-                  {analog.analog_score?.toFixed(1) ?? "N/D"}
-                </span>
-              </div>
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-slate-600 tabular-nums dark:text-slate-300">
-                {(analog.qqq_fwd_3m_pct !== null ||
-                  analog.qqq_fwd_6m_pct !== null ||
-                  analog.qqq_fwd_1y_pct !== null) && (
-                  <span>
-                    <strong className="text-slate-900 dark:text-slate-100">QQQ después:</strong>{" "}
-                    +3M <strong>{formatSigned(analog.qqq_fwd_3m_pct, "%")}</strong> · +6M{" "}
-                    <strong>{formatSigned(analog.qqq_fwd_6m_pct, "%")}</strong> · +1A{" "}
-                    <strong>{formatSigned(analog.qqq_fwd_1y_pct, "%")}</strong>
-                  </span>
-                )}
-                {(analog.smh_fwd_3m_pct !== null ||
-                  analog.smh_fwd_6m_pct !== null ||
-                  analog.smh_fwd_1y_pct !== null) && (
-                  <span>
-                    <strong className="text-slate-900 dark:text-slate-100">SMH:</strong>{" "}
-                    +3M <strong>{formatSigned(analog.smh_fwd_3m_pct, "%")}</strong> · +6M{" "}
-                    <strong>{formatSigned(analog.smh_fwd_6m_pct, "%")}</strong> · +1A{" "}
-                    <strong>{formatSigned(analog.smh_fwd_1y_pct, "%")}</strong>
-                  </span>
-                )}
-              </div>
-            </div>
-          )}
+          <div className="mb-2.5 flex items-center gap-1.5 text-[10.5px] font-bold tracking-[0.07em] text-slate-500 uppercase dark:text-slate-400">
+            <Activity className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+            Pulso reciente del mercado (5 vs 20 sesiones)
+          </div>
 
-          {shifts.length > 0 && (
-            <div
-              className={`flex flex-col justify-center rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-950/50 ${
-                analog ? "lg:col-span-5" : "lg:col-span-12"
-              }`}
-            >
-              <div className="flex items-center gap-1.5 text-[10.5px] font-bold tracking-[0.06em] text-slate-600 uppercase dark:text-slate-400">
-                <Activity className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-                Pulso reciente (5 sesiones)
+          <div
+            className={`grid grid-cols-1 gap-3 ${
+              shifts5d.length > 0 && shifts20d.length > 0 ? "md:grid-cols-2" : ""
+            }`}
+          >
+            {shifts5d.length > 0 && (
+              <div
+                id="pulse-5-sessions"
+                className="flex items-start gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-3 dark:border-slate-800 dark:bg-slate-950/50"
+              >
+                <div
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-[11px] font-extrabold tracking-tight tabular-nums ${pulseCircleClass(
+                    tone5d
+                  )}`}
+                  title="Variación acumulada en las últimas 5 sesiones bursátiles (~1 semana)"
+                >
+                  5S
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-[11px] font-bold tracking-[0.04em] text-slate-800 uppercase dark:text-slate-200">
+                      Últimas 5 sesiones
+                    </span>
+                    <span className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                      Corto plazo (~1 sem.)
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5 tabular-nums">
+                    {shifts5d.map((sh) => (
+                      <span
+                        key={`5d-${sh.label}`}
+                        className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${shiftPillClass(
+                          sh.tone
+                        )}`}
+                      >
+                        <span className="opacity-80">{sh.label}:</span>
+                        <span>{sh.value}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
               </div>
-              <div className="mt-1.5 flex flex-wrap gap-1.5 tabular-nums">
-                {shifts.map((sh) => (
-                  <span
-                    key={sh.label}
-                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${shiftPillClass(
-                      sh.tone
-                    )}`}
-                  >
-                    <span className="opacity-80">{sh.label}:</span>
-                    <span>{sh.value}</span>
-                  </span>
-                ))}
+            )}
+
+            {shifts20d.length > 0 && (
+              <div
+                id="pulse-20-sessions"
+                className="flex items-start gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-3 dark:border-slate-800 dark:bg-slate-950/50"
+              >
+                <div
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-[11px] font-extrabold tracking-tight tabular-nums ${pulseCircleClass(
+                    tone20d
+                  )}`}
+                  title="Variación acumulada en las últimas 20 sesiones bursátiles (~1 mes)"
+                >
+                  20S
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-[11px] font-bold tracking-[0.04em] text-slate-800 uppercase dark:text-slate-200">
+                      Últimas 20 sesiones
+                    </span>
+                    <span className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                      Pulso mensual (~1 mes)
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5 tabular-nums">
+                    {shifts20d.map((sh) => (
+                      <span
+                        key={`20d-${sh.label}`}
+                        className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${shiftPillClass(
+                          sh.tone
+                        )}`}
+                      >
+                        <span className="opacity-80">{sh.label}:</span>
+                        <span>{sh.value}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )}
 

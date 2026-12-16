@@ -128,9 +128,12 @@ def compute_all_indicators(
     th = thresholds or {}
     res = pd.DataFrame(index=df.index.copy())
 
-    # Precios de referencia para backtest y triggers
+    # Precios de referencia para backtest, triggers y pulso reciente (incl. STOXX 600)
     for ticker in ("QQQ", "SMH", "SPY"):
         res[f"price_{ticker.lower()}"] = _safe_col(df, ticker)
+    stoxx_raw = _safe_col(df, "^STOXX").ffill(limit=5)
+    vgk_raw = _safe_col(df, "VGK")
+    res["price_stoxx600"] = stoxx_raw if int(stoxx_raw.notna().sum()) >= 30 else vgk_raw
 
     # ==================================================================
     # BLOQUE A — MACROECONOMÍA PURA & POLÍTICA MONETARIA (70%)

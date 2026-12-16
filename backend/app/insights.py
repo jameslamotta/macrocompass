@@ -679,29 +679,29 @@ def build_tactical_radar(
             "key": "v_washout_buy",
             "label": "Suelo táctico en V confirmado",
             "tone": "green",
-            "guidance": "Lavado rápido de volatilidad (^VXN / backwardation VIX) ya calmado sobre SMA10 con tendencia primaria alcista intacta: ventana táctica de compra en corrección no recesiva.",
+            "guidance": "Sacudida rápida de miedo ya calmada con tendencia alcista de fondo intacta: buena ventana para comprar en una corrección puntual sin recesión.",
         }
     elif score_now >= euph_min:
         if not cycle_mature_now:
             phase = {
                 "key": "post_cap_impulse",
-                "label": "Impulso temprano post-suelo (no vender pronto)",
+                "label": "Impulso temprano tras suelo (no vender pronto)",
                 "tone": "teal",
-                "guidance": "El mercado salió de Capitulación (<25) hace menos de ~9 meses: la fuerte inercia es propia de un nuevo ciclo alcista. Mantener con stop chandelier sin precipitar recortes.",
+                "guidance": "El mercado salió de zona de suelo hace menos de 9 meses: la fuerte subida es propia del arranque de un nuevo ciclo alcista. Mantener posiciones protegiendo ganancias sin precipitar ventas.",
             }
         elif euph_conf_now or (pullback_from_high >= 2.5 and (score_5d is not None and score_5d < -0.5)):
             phase = {
                 "key": "rolling_over",
                 "label": "Perdiendo impulso en techo",
                 "tone": "red",
-                "guidance": f"El score cede -{pullback_from_high:.1f} pts desde su pico reciente ({max_1m:.1f}): prioridad alta a consolidar beneficios y ajustar stops.",
+                "guidance": f"El termómetro cede -{pullback_from_high:.1f} pts desde su pico reciente ({max_1m:.1f}): momento prioritario para recoger beneficios parciales y asegurar ganancias.",
             }
         else:
             phase = {
                 "key": "accelerating",
-                "label": "Euforia con inercia alcista intacta",
+                "label": "Euforia con tendencia aún fuerte",
                 "tone": "amber",
-                "guidance": "Sobrecalentamiento sin grieta técnica aún: congelar compras por FOMO y subir stops chandelier; esperar primera grieta (<SMA20 + giro del score o Alerta Tech) antes de recortar.",
+                "guidance": "Mercado recalentado pero subiendo sin grietas aún: pausar compras nuevas, subir niveles de protección y esperar la primera señal de agotamiento antes de vender.",
             }
     elif score_now >= 65.0:
         if euph_conf_now:
@@ -1110,13 +1110,13 @@ def build_tactical_radar(
                 },
                 {
                     "id": "t4",
-                    "title": "Regla de espaciado (control recesión / Fed)",
-                    "detail": "Si Regla de Sahm ≥ 0,50 o Freno Monetario activo, separar cada tramo 3–4 semanas.",
+                    "title": "Regla de espaciado (ritmo de compras)",
+                    "detail": "Mientras estemos en fase de enfriamiento económico o con freno de tipos e inflación, separar cada compra 3–4 semanas.",
                     "met": bool((sahm_now is not None and sahm_now >= 0.50) or monetary_headwind_active),
                     "reading": (
                         "ACTIVA: espaciar compras"
                         if ((sahm_now is not None and sahm_now >= 0.50) or monetary_headwind_active)
-                        else "Normal (sin freno recesivo ni monetario)"
+                        else "Normal (sin freno económico ni de tipos)"
                     ),
                 },
             ],
@@ -1951,9 +1951,15 @@ def compute_historical_analog(
 
 
 def compute_recent_shifts(scored: pd.DataFrame) -> dict[str, Any]:
-    """Calcula variaciones recientes 1D y 5D para enriquecer el briefing diario."""
+    """Calcula variaciones recientes en 5 y 20 sesiones (Score, S&P 500, QQQ, SMH, STOXX 600, ^VXN, tipos y crédito)."""
     if scored is None or len(scored) < 6:
-        return {"highlights": []}
+        return {
+            "highlights": [],
+            "highlights_5d": [],
+            "highlights_20d": [],
+            "tone_5d": "slate",
+            "tone_20d": "slate",
+        }
 
     def _diff(col: str, lag: int, decimals: int = 1) -> float | None:
         if col not in scored.columns or len(scored) <= lag:
@@ -1977,53 +1983,159 @@ def compute_recent_shifts(scored: pd.DataFrame) -> dict[str, Any]:
 
     score_1d = _diff("growth_macro_score", 1, 1)
     score_5d = _diff("growth_macro_score", 5, 1)
+    score_20d = _diff("growth_macro_score", 20, 1)
+
+    spy_1d = _pct("price_spy", 1, 1)
+    spy_5d = _pct("price_spy", 5, 1)
+    spy_20d = _pct("price_spy", 20, 1)
+
     qqq_1d = _pct("price_qqq", 1, 1)
     qqq_5d = _pct("price_qqq", 5, 1)
+    qqq_20d = _pct("price_qqq", 20, 1)
+
     smh_1d = _pct("price_smh", 1, 1)
     smh_5d = _pct("price_smh", 5, 1)
+    smh_20d = _pct("price_smh", 20, 1)
+
+    stoxx_1d = _pct("price_stoxx600", 1, 1)
+    stoxx_5d = _pct("price_stoxx600", 5, 1)
+    stoxx_20d = _pct("price_stoxx600", 20, 1)
+
     vxn_5d = _diff("vxn", 5, 1)
+    vxn_20d = _diff("vxn", 20, 1)
+
     dfii10_5d_raw = _diff("dfii10", 5, 3)
     dfii10_5d_bp = round(dfii10_5d_raw * 100.0, 0) if dfii10_5d_raw is not None else None
+    dfii10_20d_raw = _diff("dfii10", 20, 3)
+    dfii10_20d_bp = round(dfii10_20d_raw * 100.0, 0) if dfii10_20d_raw is not None else None
+
     hy_5d_bp = _diff("hy_oas_bp", 5, 0)
+    hy_20d_bp = _diff("hy_oas_bp", 20, 0)
     ccc_5d_bp = _diff("ccc_oas_bp", 5, 0)
     cg_5d = _pct("copper_gold_ratio", 5, 1)
+    cg_20d = _pct("copper_gold_ratio", 20, 1)
 
-    highlights: list[dict[str, str]] = []
-    if score_5d is not None:
-        tone = "amber" if score_5d >= 3.0 else ("teal" if score_5d <= -3.0 else "slate")
-        d1_txt = f" (1D: {score_1d:+.1f})" if score_1d is not None else ""
-        highlights.append({"label": "Score 5D", "value": f"{score_5d:+.1f} pts{d1_txt}", "tone": tone})
-    if qqq_5d is not None:
-        tone = "green" if qqq_5d >= 2.0 else ("red" if qqq_5d <= -2.0 else "slate")
-        highlights.append({"label": "QQQ 5D", "value": f"{qqq_5d:+.1f}%", "tone": tone})
-    if smh_5d is not None:
-        tone = "green" if smh_5d >= 3.0 else ("red" if smh_5d <= -3.0 else "slate")
-        highlights.append({"label": "SMH 5D", "value": f"{smh_5d:+.1f}%", "tone": tone})
-    if vxn_5d is not None and abs(vxn_5d) >= 1.0:
-        tone = "red" if vxn_5d >= 2.5 else ("green" if vxn_5d <= -2.5 else "slate")
-        highlights.append({"label": "^VXN 5D", "value": f"{vxn_5d:+.1f} pts", "tone": tone})
-    if dfii10_5d_bp is not None and abs(dfii10_5d_bp) >= 5.0:
-        tone = "red" if dfii10_5d_bp >= 10.0 else ("green" if dfii10_5d_bp <= -10.0 else "slate")
-        highlights.append({"label": "Real 10A 5D", "value": f"{dfii10_5d_bp:+.0f} pb", "tone": tone})
-    if hy_5d_bp is not None and abs(hy_5d_bp) >= 10.0:
-        tone = "red" if hy_5d_bp >= 20.0 else ("green" if hy_5d_bp <= -20.0 else "slate")
-        highlights.append({"label": "HY OAS 5D", "value": f"{hy_5d_bp:+.0f} pb", "tone": tone})
-    if cg_5d is not None and abs(cg_5d) >= 1.5:
-        tone = "green" if cg_5d >= 2.5 else ("amber" if cg_5d <= -2.5 else "slate")
-        highlights.append({"label": "Cobre/Oro 5D", "value": f"{cg_5d:+.1f}%", "tone": tone})
+    def _eq_tone(val: float | None, pos_th: float, neg_th: float) -> str:
+        if val is None:
+            return "slate"
+        if val >= pos_th:
+            return "green"
+        if val <= neg_th:
+            return "red"
+        return "slate"
+
+    def _build_window_pills(
+        *,
+        is_20d: bool,
+        sc_delta: float | None,
+        spy_pct: float | None,
+        qqq_pct: float | None,
+        smh_pct: float | None,
+        stoxx_pct: float | None,
+        vxn_delta: float | None,
+        dfii_bp: float | None,
+        hy_bp: float | None,
+    ) -> list[dict[str, str]]:
+        sc_th = 4.5 if is_20d else 3.0
+        eq_th = 2.5 if is_20d else 1.5
+        semi_th = 4.5 if is_20d else 2.5
+        vxn_min = 2.0 if is_20d else 1.2
+        vxn_hi = 3.8 if is_20d else 2.5
+        rate_min = 10.0 if is_20d else 6.0
+        rate_hi = 20.0 if is_20d else 12.0
+        hy_min = 18.0 if is_20d else 12.0
+        hy_hi = 35.0 if is_20d else 20.0
+
+        pills: list[dict[str, str]] = []
+        if sc_delta is not None:
+            tone = "amber" if sc_delta >= sc_th else ("teal" if sc_delta <= -sc_th else "slate")
+            pills.append({"label": "Score", "value": f"{sc_delta:+.1f} pts", "tone": tone})
+        if spy_pct is not None:
+            pills.append({"label": "S&P 500", "value": f"{spy_pct:+.1f}%", "tone": _eq_tone(spy_pct, eq_th, -eq_th)})
+        if qqq_pct is not None:
+            pills.append({"label": "Nasdaq", "value": f"{qqq_pct:+.1f}%", "tone": _eq_tone(qqq_pct, eq_th + 0.5, -(eq_th + 0.5))})
+        if smh_pct is not None:
+            pills.append({"label": "Semis", "value": f"{smh_pct:+.1f}%", "tone": _eq_tone(smh_pct, semi_th, -semi_th)})
+        if stoxx_pct is not None:
+            pills.append({"label": "STOXX 600", "value": f"{stoxx_pct:+.1f}%", "tone": _eq_tone(stoxx_pct, eq_th, -eq_th)})
+        if vxn_delta is not None and abs(vxn_delta) >= vxn_min:
+            tone = "red" if vxn_delta >= vxn_hi else ("green" if vxn_delta <= -vxn_hi else "slate")
+            pills.append({"label": "^VXN", "value": f"{vxn_delta:+.1f} pts", "tone": tone})
+        if dfii_bp is not None and abs(dfii_bp) >= rate_min:
+            tone = "red" if dfii_bp >= rate_hi else ("green" if dfii_bp <= -rate_hi else "slate")
+            pills.append({"label": "Tipos reales", "value": f"{dfii_bp:+.0f} pb", "tone": tone})
+        if hy_bp is not None and abs(hy_bp) >= hy_min:
+            tone = "red" if hy_bp >= hy_hi else ("green" if hy_bp <= -hy_hi else "slate")
+            pills.append({"label": "Crédito HY", "value": f"{hy_bp:+.0f} pb", "tone": tone})
+        return pills[:7]
+
+    highlights_5d = _build_window_pills(
+        is_20d=False,
+        sc_delta=score_5d,
+        spy_pct=spy_5d,
+        qqq_pct=qqq_5d,
+        smh_pct=smh_5d,
+        stoxx_pct=stoxx_5d,
+        vxn_delta=vxn_5d,
+        dfii_bp=dfii10_5d_bp,
+        hy_bp=hy_5d_bp,
+    )
+    highlights_20d = _build_window_pills(
+        is_20d=True,
+        sc_delta=score_20d,
+        spy_pct=spy_20d,
+        qqq_pct=qqq_20d,
+        smh_pct=smh_20d,
+        stoxx_pct=stoxx_20d,
+        vxn_delta=vxn_20d,
+        dfii_bp=dfii10_20d_bp,
+        hy_bp=hy_20d_bp,
+    )
+
+    def _window_tone(vals: list[float | None], th: float) -> str:
+        valid = [v for v in vals if v is not None]
+        if not valid:
+            return "slate"
+        avg = sum(valid) / len(valid)
+        if avg >= th:
+            return "green"
+        if avg <= -th:
+            return "red"
+        return "slate"
+
+    tone_5d = _window_tone([spy_5d, qqq_5d, stoxx_5d], 1.2)
+    tone_20d = _window_tone([spy_20d, qqq_20d, stoxx_20d], 2.2)
 
     return {
         "score_1d_delta": score_1d,
         "score_5d_delta": score_5d,
+        "score_20d_delta": score_20d,
+        "spy_1d_pct": spy_1d,
+        "spy_5d_pct": spy_5d,
+        "spy_20d_pct": spy_20d,
         "qqq_1d_pct": qqq_1d,
         "qqq_5d_pct": qqq_5d,
+        "qqq_20d_pct": qqq_20d,
         "smh_1d_pct": smh_1d,
         "smh_5d_pct": smh_5d,
+        "smh_20d_pct": smh_20d,
+        "stoxx_1d_pct": stoxx_1d,
+        "stoxx_5d_pct": stoxx_5d,
+        "stoxx_20d_pct": stoxx_20d,
         "vxn_5d_delta": vxn_5d,
+        "vxn_20d_delta": vxn_20d,
         "dfii10_5d_bp": dfii10_5d_bp,
+        "dfii10_20d_bp": dfii10_20d_bp,
         "hy_oas_5d_bp": hy_5d_bp,
+        "hy_oas_20d_bp": hy_20d_bp,
         "ccc_oas_5d_bp": ccc_5d_bp,
         "copper_gold_5d_pct": cg_5d,
-        "highlights": highlights[:5],
+        "copper_gold_20d_pct": cg_20d,
+        "tone_5d": tone_5d,
+        "tone_20d": tone_20d,
+        "highlights_5d": highlights_5d,
+        "highlights_20d": highlights_20d,
+        "highlights": highlights_5d,
     }
+
 

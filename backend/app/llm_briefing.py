@@ -75,7 +75,7 @@ SYSTEM_INSTRUCTION = (
     "   - headline: titular ejecutivo potente y concreto (máx. 120 caracteres, sin emojis).\n"
     "   - paragraphs: entre 2 y 4 párrafos bien hilados (60–115 palabras cada uno; usa 2 en días tranquilos/neutrales "
     "     y 3–4 cuando haya extremos de capitulación/euforia, divergencias fuertes o varias claves operativas que merezcan espacio propio, sin relleno):\n"
-    "     * Bloque 1: diagnóstico del ciclo, contraste Macro vs Mercado & Posicionamiento, cambios recientes 1D/5D y lectura del análogo histórico 10A (con sus retornos reales).\n"
+    "     * Bloque 1: diagnóstico del ciclo, contraste Macro vs Mercado & Posicionamiento, y pulso reciente de 5 y 20 sesiones (S&P 500, Nasdaq, Semis, STOXX 600 y volatilidad).\n"
     "     * Bloque 2: motores clave (tipos reales, postura Fed, inflación, crédito HY/CCC, amplitud, ^VXN) y estado de confirmación de suelo o techo (en big_tech_and_semis.top_risk tienes el Top Risk Score de techo tecnológico: si phase es 'correction' NO hables de techo sino de corrección/suelo).\n"
     "     * Bloque 3 (si aporta valor): pulso industrial adelantado Cobre/Oro (CPER/GLD, distinguiendo si se mueve por cobre industrial o por oro refugio, y cruzándolo con M3 crecimiento, dólar UUP y ciclo de semiconductores/IA) junto con la lectura de Big Tech y Semis.\n"
     "     * Bloque 4 (opcional si hay acción táctica clara): hoja de ruta escalonada concreta (tramos de compra o venta parcial 10/15/20% preservando núcleo 55% y niveles clave QQQ/SMH).\n"
@@ -256,8 +256,7 @@ def _compact_facts_for_llm(
                 "signal": gc.get("dollar_signal"),
             },
         },
-        "historical_analog_10y": briefing.get("historical_analog"),
-        "recent_shifts_1d_5d": briefing.get("recent_shifts"),
+        "recent_shifts_5d_20d": briefing.get("recent_shifts"),
         "modules": modules_compact,
         "big_tech_and_semis": euphoria_compact,
     }

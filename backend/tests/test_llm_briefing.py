@@ -49,7 +49,14 @@ def test_historical_analog_is_causal_and_excludes_recent_window():
     shifts = compute_recent_shifts(scored)
     assert isinstance(shifts["highlights"], list)
     assert len(shifts["highlights"]) >= 1
-    assert dash["summary"]["daily_briefing"]["recent_shifts"]["highlights"]
+    assert isinstance(shifts["highlights_5d"], list)
+    assert isinstance(shifts["highlights_20d"], list)
+    labels_5d = {p["label"] for p in shifts["highlights_5d"]}
+    labels_20d = {p["label"] for p in shifts["highlights_20d"]}
+    assert {"Score", "S&P 500", "Nasdaq", "Semis", "STOXX 600"}.issubset(labels_5d)
+    assert {"Score", "S&P 500", "Nasdaq", "Semis", "STOXX 600"}.issubset(labels_20d)
+    assert dash["summary"]["daily_briefing"]["recent_shifts"]["highlights_5d"]
+    assert dash["summary"]["daily_briefing"]["recent_shifts"]["highlights_20d"]
 
 
 def test_gemini_enrichment_falls_back_cleanly_without_api_key(monkeypatch):

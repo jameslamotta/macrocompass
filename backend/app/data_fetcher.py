@@ -13,6 +13,7 @@ import yfinance as yf
 
 from app.config import (
     ALL_MARKET_TICKERS,
+    BENCHMARK_INDICES,
     EQUITY_ETFS,
     EUPHORIA_EXTRA_TICKERS,
     EUPHORIA_FRED_SERIES,
@@ -306,7 +307,7 @@ class DataRepository:
             t for t in (*EQUITY_ETFS, *EUPHORIA_EXTRA_TICKERS) if force or not self._is_fresh("yfinance", t, ttl)
         )
         stale_vols = tuple(
-            t for t in (*VOL_INDICES, *FX_TICKERS) if force or not self._is_fresh("yfinance", t, ttl)
+            t for t in (*VOL_INDICES, *FX_TICKERS, *BENCHMARK_INDICES) if force or not self._is_fresh("yfinance", t, ttl)
         )
         refreshed_yf: list[str] = []
 
@@ -344,7 +345,7 @@ class DataRepository:
         market_data: dict[str, pd.Series] = {}
         for t in ALL_MARKET_TICKERS:
             market_data[t] = self.db.load_series("yfinance", t)
-        for t in (*EUPHORIA_EXTRA_TICKERS, *FX_TICKERS):
+        for t in (*EUPHORIA_EXTRA_TICKERS, *FX_TICKERS, *BENCHMARK_INDICES):
             s = self.db.load_series("yfinance", t)
             if not s.empty:
                 market_data[t] = s

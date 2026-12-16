@@ -410,7 +410,7 @@ def test_backtest_decouples_euphoria_red_from_amber_tech_alert():
 def test_regime_classification_and_playbook():
     assert classify_regime(76.0)["label"] == "Euforia extrema"
     assert classify_regime(85.0)["label"] == "Euforia extrema"
-    assert "FOMO" in classify_regime(77.0)["playbook"]
+    assert "fase de euforia" in classify_regime(77.0)["playbook"]
     assert classify_regime(75.5)["label"] == "Calentamiento"
     assert classify_regime(65.0)["label"] == "Calentamiento"
     assert classify_regime(64.0)["label"] == "Neutral"
@@ -420,4 +420,5 @@ def test_regime_classification_and_playbook():
     cap_edge = classify_regime(24.5, sahm_value=0.60)
     assert cap_edge["label"] == "Capitulación"
     assert cap_edge["sahm_caution"] is True
-    assert "Sahm >= 0.50" in cap_edge["playbook"]
+    assert "espaciar las compras" in cap_edge["playbook"]
+
