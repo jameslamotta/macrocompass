@@ -443,6 +443,14 @@ def compute_all_indicators(
     smh_eur = smh / eurusd.replace(0.0, np.nan)
     _, sec_above20, pct_sec20 = _pct_above_sma200(df, SECTOR_ETFS, window=20)
 
+    smh_qqq_ratio = smh / qqq.replace(0.0, np.nan)
+    smh_qqq_sma50 = smh_qqq_ratio.rolling(window=50, min_periods=30).mean()
+    hyg_lqd_ratio = hyg / lqd.replace(0.0, np.nan)
+    ccc_vs_20d_min_bp = ccc_bp - ccc_bp.rolling(window=20, min_periods=5).min()
+    hy_vs_20d_min_bp = hy_bp - hy_bp.rolling(window=20, min_periods=5).min()
+    vxn_jump_20d_pct = (vxn / vxn.rolling(window=20, min_periods=10).min().replace(0.0, np.nan) - 1.0) * 100.0
+    vix_term_5d_chg = vix_term_ratio - vix_term_ratio.shift(5)
+
     global_ctx = pd.DataFrame(
         {
             "uup_price": uup,
@@ -464,6 +472,15 @@ def compute_all_indicators(
             "smh_sma20": smh.rolling(window=20, min_periods=20).mean(),
             "smh_sma50": smh.rolling(window=50, min_periods=50).mean(),
             "smh_52w_high": smh.rolling(window=252, min_periods=60).max(),
+            "smh_qqq_ratio": smh_qqq_ratio,
+            "smh_qqq_sma50": smh_qqq_sma50,
+            "smh_qqq_roc_1m_pct": (smh_qqq_ratio / smh_qqq_ratio.shift(21).replace(0.0, np.nan) - 1.0) * 100.0,
+            "hyg_lqd_ratio": hyg_lqd_ratio,
+            "hyg_lqd_roc_1m_pct": (hyg_lqd_ratio / hyg_lqd_ratio.shift(21).replace(0.0, np.nan) - 1.0) * 100.0,
+            "ccc_vs_20d_min_bp": ccc_vs_20d_min_bp,
+            "hy_vs_20d_min_bp": hy_vs_20d_min_bp,
+            "vxn_jump_20d_pct": vxn_jump_20d_pct,
+            "vix_term_5d_chg": vix_term_5d_chg,
             "sectors_above_sma20_count": sec_above20,
             "pct_sectors_above_sma20": pct_sec20,
             "gld_price": gld,

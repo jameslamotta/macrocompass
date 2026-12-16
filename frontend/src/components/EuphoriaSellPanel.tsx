@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Flame, Info, Landmark, Minus, Plus } from "lucide-react";
+import { Flame, Info, Minus, Plus } from "lucide-react";
 import { CollapsibleLegend } from "@/components/CollapsibleLegend";
 import { EuphoriaAssetDetail, LEVEL_STYLES } from "@/components/EuphoriaAssetDetail";
 import { TopRiskPanel } from "@/components/TopRiskPanel";
@@ -57,6 +57,16 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
   const counts = data.summary.counts;
   const sellCount = (counts.trim1 ?? 0) + (counts.trim2 ?? 0) + (counts.sell ?? 0);
   const rebuyCount = counts.rebuy ?? 0;
+  const armedCount = data.summary.armed_count ?? 0;
+  const tr = data.top_risk;
+  const trBadgeTone =
+    tr?.level_tone === "red"
+      ? "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]"
+      : tr?.level_tone === "amber"
+      ? "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]"
+      : tr?.level_tone === "teal"
+      ? "border-[#99F6E4] bg-[#F0FDFA] text-[#115E59]"
+      : "border-[#DDD6FE] bg-white text-[#4C1D95]";
 
   return (
     <section
@@ -85,11 +95,16 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
               Venta en Euforia y Zona de Recompra · Big Tech y Semiconductores
             </h2>
             <p className="text-[12px] text-[#6D28D9]">
-              Escalera sistemática para recoger beneficios en excesos sin tocar el núcleo ({data.core_pct}%) y detectar zonas de recompra en correcciones
+              Escalera sistemática con umbrales por perfil de activo para recoger beneficios sin tocar el núcleo ({data.core_pct}%) y detectar zonas de recompra
             </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {tr && tr.score !== null && (
+            <span className={`rounded-lg border px-2.5 py-1 text-xs font-bold tabular-nums ${trBadgeTone}`}>
+              Top Risk {tr.score.toFixed(0)}/100 · {tr.level_label}
+            </span>
+          )}
           {sellCount > 0 ? (
             <span className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1 text-xs font-bold text-[#991B1B] tabular-nums">
               {sellCount} en recorte/venta
@@ -99,6 +114,11 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
               {rebuyCount} en recompra
             </span>
           ) : null}
+          {armedCount > 0 && (
+            <span className="rounded-lg border border-[#FED7AA] bg-[#FFF7ED] px-2.5 py-1 text-xs font-bold text-[#9A3412] tabular-nums">
+              🎯 {armedCount} venta armada
+            </span>
+          )}
           <span className="rounded-lg bg-white px-2.5 py-1 text-xs font-extrabold text-[#4C1D95] ring-1 ring-[#DDD6FE]">
             {data.profile_label}
           </span>
@@ -122,8 +142,9 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
           subida es vertical. Combina cinco piezas calibradas sobre 10 años de historia propia (100% causal):{" "}
           <strong>Extensión</strong> sobre SMA200 y SMA50 (34%), <strong>Momento maduro</strong> con RSI semanal 14S y ROC 6M (22%),{" "}
           <strong>Parabolicidad</strong> condicionada a tendencia alcista (15%), <strong>Fuerza relativa</strong> frente a QQQ/SMH (14%) y{" "}
-          <strong>Contexto</strong> macro-tech (15%). La regla es recortar por tramos en euforia —exigiendo confirmación de giro en el
-          tercer tramo— y señalar <strong>Zona de Recompra</strong> cuando un líder cotiza muy lavado (Score ≤ 22 y ≥ 5% bajo su SMA200).
+          <strong>Contexto</strong> macro-tech (15%). Los umbrales de la escalera se calibran por perfil de activo (Cesta/ETF, Megacap y
+          Alto beta), la <strong>Venta táctica (+20%)</strong> queda armada durante 30 sesiones hasta confirmar ≥ 3 de 6 señales de giro,
+          y la <strong>Zona de Recompra</strong> detecta líderes lavados (Score ≤ 22 y ≥ 5% bajo su SMA200).
         </p>
 
         {/* Escalera */}
@@ -263,6 +284,7 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
                 const isSel = current?.ticker === a.ticker;
                 const st = LEVEL_STYLES[a.level ?? "hold"] ?? LEVEL_STYLES.hold;
                 const lv = data.ladder.find((l) => l.key === a.level);
+                const pth = a.asset_profile?.thresholds;
                 return (
                   <tr
                     key={a.ticker}
@@ -271,7 +293,14 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
                     className={`cursor-pointer transition hover:bg-[#F8FAFC] ${isSel ? "bg-[#F5F3FF] ring-1 ring-inset ring-[#C4B5FD]" : ""}`}
                   >
                     <td className="py-1.5 pr-2">
-                      <div className="font-bold text-[#111827]">{a.ticker}</div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-bold text-[#111827]">{a.ticker}</span>
+                        {a.asset_profile && pth && (
+                          <span className="rounded bg-[#F5F3FF] px-1.5 py-0.2 text-[9.5px] font-semibold text-[#6D28D9]">
+                            {a.asset_profile.label} {pth.trim1.toFixed(0)}/{pth.trim2.toFixed(0)}/{pth.sell.toFixed(0)}
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[10.5px] text-[#64748B]">{a.name}</div>
                     </td>
                     <td className="py-1.5 pr-2 text-right">{a.price !== null ? `$${a.price.toFixed(2)}` : "N/D"}</td>
@@ -292,7 +321,15 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
                       <span className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${st.badge}`}>
                         {a.level_label}
                       </span>
-                      {a.missing_confirmation && <div className="mt-0.5 text-[10px] text-[#B91C1C]">falta confirmación</div>}
+                      {a.armed ? (
+                        <div className="mt-0.5 text-[10px] font-semibold text-[#B91C1C]">
+                          🎯 armada ({a.confirmation.count ?? 0}/{a.confirmation.needed ?? 3} señ.)
+                        </div>
+                      ) : a.holding_rocket ? (
+                        <div className="mt-0.5 text-[10px] font-semibold text-[#4338CA]">🚀 inercia sin grietas</div>
+                      ) : a.missing_confirmation ? (
+                        <div className="mt-0.5 text-[10px] text-[#B91C1C]">falta confirmación</div>
+                      ) : null}
                     </td>
                     <td className="py-1.5 text-[11px] text-[#475569]">
                       {a.level === "rebuy" ? (
@@ -300,7 +337,7 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
                       ) : lv && lv.sell_pct > 0 ? (
                         `Vender ${lv.sell_pct}% (acum. ${lv.cum_pct}%)`
                       ) : a.level === "watch" ? (
-                        "Preparar órdenes"
+                        a.holding_rocket ? "Dejar correr (stop ceñido)" : "Preparar órdenes"
                       ) : (
                         "Mantener"
                       )}
@@ -314,9 +351,9 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
 
         {current && <EuphoriaAssetDetail key={current.ticker} asset={current} corePct={data.core_pct} />}
 
-        {/* Glosario (minimizado por defecto) y nota fiscal */}
-        <div className="mt-4 grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
-          <CollapsibleLegend id="legend-euphoria" title="Leyenda y glosario de siglas y términos" count={19} className="">
+        {/* Glosario (minimizado por defecto) */}
+        <div className="mt-4 space-y-2.5">
+          <CollapsibleLegend id="legend-euphoria" title="Leyenda y glosario de siglas y términos" count={22} className="">
             <dl className="space-y-1 text-[11.5px] leading-snug text-[#334155]">
               <div><dt className="inline font-bold">Ext. (Extensión · 34%):</dt> <dd className="inline">cuánto se ha separado el precio de su tendencia — 75% distancia a la SMA200 y 25% a la SMA50 — comparado con los últimos 10 años del propio activo.</dd></div>
               <div><dt className="inline font-bold">Mom. (Momento · 22%):</dt> <dd className="inline">fuerza y madurez del impulso alcista combinando RSI semanal causal de 14 semanas (55%) y rentabilidad de 6 meses / ROC 126 (45%).</dd></div>
@@ -325,43 +362,27 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
               <div><dt className="inline font-bold">Ctx. (Contexto · 15%):</dt> <dd className="inline">temperatura macro-tech compartida por toda la tabla: Score MacroCompass, complacencia (^VXN), concentración (QQQE/QQQ) y ciclo industrial de semis (IPG3344S).</dd></div>
               <div><dt className="inline font-bold">Big Tech (MAG7):</dt> <dd className="inline">cesta tecnológica seguida: NVIDIA (NVDA), Alphabet (GOOGL), Amazon (AMZN), Meta (META) y Tesla (TSLA).</dd></div>
               <div><dt className="inline font-bold">Semiconductores:</dt> <dd className="inline">ETFs SMH y SOXX junto a NVDA, TSMC (TSM), AMD, ASML, Micron (MU) y Marvell (MRVL).</dd></div>
+              <div><dt className="inline font-bold">Perfiles de activo:</dt> <dd className="inline">umbrales R1/R2/Venta calibrados con percentiles propios (10A causales): Cesta/ETF (MAG7, SMH, SOXX) exige cuantiles más altos para no sobreoperar; Alto beta (NVDA, MU, MRVL, AMD, TSLA) y Megacap se adaptan a su distribución histórica.</dd></div>
+              <div><dt className="inline font-bold">Venta táctica armada (30 ses.):</dt> <dd className="inline">cuando un activo toca su umbral de Venta táctica queda armado durante 30 sesiones; si dentro de esa ventana se activan ≥ 3 de 6 señales de giro, dispara el tramo del +20% aunque el Score ya haya empezado a enfriarse.</dd></div>
+              <div><dt className="inline font-bold">Inercia vertical sin grietas:</dt> <dd className="inline">si el Score sube en línea recta con 0/6 señales de techo y sin puerta macro activa, difiere el recorte hasta la primera pérdida de impulso (≥ 2,5 pts desde el pico de 20 sesiones) para no cortar cohetes prematuramente.</dd></div>
               <div><dt className="inline font-bold">SMA200 / SMA50 / SMA20:</dt> <dd className="inline">medias simples de 200, 50 y 20 sesiones. La SMA200 marca la tendencia de fondo y la SMA50 el primer soporte táctico.</dd></div>
               <div><dt className="inline font-bold">RSI 14S / RSI 14D:</dt> <dd className="inline">fuerza relativa semanal causal (14 semanas, evita ruido de rebotes cortos) y diaria (14 sesiones); sobre 70 señala sobrecompra.</dd></div>
               <div><dt className="inline font-bold">ROC 6M:</dt> <dd className="inline">rentabilidad de las últimas 126 sesiones (≈ 6 meses).</dd></div>
               <div><dt className="inline font-bold">Stop chandelier:</dt> <dd className="inline">nivel de salida que «cuelga» del máximo reciente (máx. 22 sesiones − 3 × movimiento medio diario).</dd></div>
               <div><dt className="inline font-bold">Zona recompra:</dt> <dd className="inline">Euphoria Score ≤ 22 y precio ≥ 5% bajo la SMA200: activo muy lavado donde preparar recompras graduales cuando gire la volatilidad.</dd></div>
               <div><dt className="inline font-bold">Núcleo:</dt> <dd className="inline">parte de la posición que no se vende por euforia ({data.core_pct}%).</dd></div>
-              <div><dt className="inline font-bold">Puerta macro:</dt> <dd className="inline">Score MacroCompass ≥ 76, Alerta Tech activa o Top Risk de mercado ≥ 50: adelanta el Recorte 2 a Euphoria Score ≥ 75 (con Extensión ≥ P82).</dd></div>
-              <div><dt className="inline font-bold">Top Risk Score:</dt> <dd className="inline">riesgo de techo del mercado tecnológico (0–100): 70% amplitud y participación, 15% ruptura de VXN y 15% agotamiento generalizado; se atenúa si QQQ ya corrigió más de un 12%.</dd></div>
+              <div><dt className="inline font-bold">Puerta macro:</dt> <dd className="inline">Score MacroCompass ≥ 76, Alerta Tech activa o Top Risk de mercado ≥ 50: adelanta el Recorte 2 al cruzar el primer umbral del perfil.</dd></div>
+              <div><dt className="inline font-bold">Top Risk Score:</dt> <dd className="inline">riesgo de techo del mercado tecnológico (0–100): 70% amplitud y participación, 15% ruptura de VXN y 15% agotamiento generalizado, condicionado a cercanía a máximos y a calor previo en la cesta.</dd></div>
+              <div><dt className="inline font-bold">Frenos macro/crédito (peso 0%):</dt> <dd className="inline">4 señales informativas que suelen deteriorarse antes de un techo mayor: HYG/LQD o HY OAS, shock de tipos reales DFII10, drenaje de liquidez neta Fed y caída del ratio Cobre/Oro.</dd></div>
               <div><dt className="inline font-bold">Amplitud:</dt> <dd className="inline">porcentaje de los 10 valores individuales (Big Tech y semis) que cotizan sobre su SMA50 y su SMA200. Un índice en máximos con poca amplitud es la señal clásica de techo.</dd></div>
               <div><dt className="inline font-bold">VXN:</dt> <dd className="inline">índice de volatilidad implícita del Nasdaq-100. Su ruptura al alza desde mínimos de 20 sesiones actúa como disparador; la complacencia y la curva VIX/VIX3M se muestran solo como información.</dd></div>
-              <div><dt className="inline font-bold">Señales de techo (por activo):</dt> <dd className="inline">6 señales causales —SMA20 sostenida, SMA50, stop chandelier, divergencia RSI, reversión ≥ 6% desde máximo extendido y ruptura de fuerza relativa—; la venta táctica requiere ≥ 3 y Score ≥ 90.</dd></div>
               <div><dt className="inline font-bold">Sharpe (escalera vs mantener):</dt> <dd className="inline">rentabilidad anual ajustada por volatilidad, remunerando la caja de recortes al tipo EFFR diario.</dd></div>
             </dl>
           </CollapsibleLegend>
-          <div className="rounded-xl border border-[#EDF0F3] p-3.5">
-            <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-[0.06em] text-[#1E293B] uppercase">
-              <Landmark className="h-3.5 w-3.5" /> Nota fiscal (inversor residente en España)
-            </div>
-            <ul className="mt-2 list-disc space-y-1 pl-4 text-[11.5px] leading-snug text-[#334155]">
-              <li>
-                <strong>Fondos indexados:</strong> el traspaso entre fondos no tributa (difiere la plusvalía). Recortar exposición tech
-                traspasando a un fondo monetario o de renta fija permite ejecutar la escalera sin pagar impuestos hasta el reembolso final.
-              </li>
-              <li>
-                <strong>ETFs y acciones:</strong> cada venta con ganancia tributa en la base del ahorro (19%–30% según tramos). Recortar por
-                tramos también reparte la carga fiscal entre ejercicios.
-              </li>
-              <li>
-                <strong>Regla antiaplicación (2 meses):</strong> si vendes con pérdidas y recompras el mismo valor en los dos meses
-                siguientes, la pérdida no se puede compensar hasta que vendas lo recomprado.
-              </li>
-            </ul>
-            <p className="mt-2 flex items-start gap-1.5 text-[11px] leading-snug text-[#64748B]">
-              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              {data.disclaimer} Consulta con un asesor fiscal tu caso concreto.
-            </p>
-          </div>
+          <p className="flex items-start gap-1.5 px-1 text-[11px] leading-snug text-[#64748B]">
+            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            {data.disclaimer}
+          </p>
         </div>
         </div>
       )}

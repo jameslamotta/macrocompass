@@ -120,8 +120,10 @@ def _compact_facts_for_llm(
         )
 
     euphoria_compact: dict[str, Any] | None = None
+    euphoria_mode_active = False
     if euphoria and euphoria.get("assets"):
-        counts = (euphoria.get("summary") or {}).get("counts") or {}
+        eu_summary = euphoria.get("summary") or {}
+        counts = eu_summary.get("counts") or {}
         top_hot = sorted(
             [a for a in euphoria["assets"] if a.get("euphoria_score") is not None],
             key=lambda x: x["euphoria_score"],
@@ -136,32 +138,78 @@ def _compact_facts_for_llm(
             for a in euphoria["assets"]
             if a.get("level") == "rebuy"
         ][:6]
+        armed_assets = [
+            {
+                "ticker": a["ticker"],
+                "profile": (a.get("asset_profile") or {}).get("label"),
+                "score": a.get("euphoria_score"),
+                "sell_threshold": ((a.get("asset_profile") or {}).get("thresholds") or {}).get("sell"),
+                "top_signals": f"{(a.get('confirmation') or {}).get('count', 0)}/{(a.get('confirmation') or {}).get('total', 6)}",
+            }
+            for a in euphoria["assets"]
+            if a.get("armed")
+        ][:5]
         euphoria_compact = {
             "counts": counts,
-            "headline": (euphoria.get("summary") or {}).get("headline"),
+            "armed_count": eu_summary.get("armed_count", len(armed_assets)),
+            "headline": eu_summary.get("headline"),
             "hottest": [
                 {
                     "ticker": a["ticker"],
+                    "profile": (a.get("asset_profile") or {}).get("label"),
                     "score": a.get("euphoria_score"),
                     "level": a.get("level_label"),
+                    "armed": bool(a.get("armed")),
                     "dist_sma200_pct": (a.get("kpis") or {}).get("dist_sma200_pct"),
                 }
                 for a in top_hot
             ],
+            "armed_for_tactical_sell": armed_assets,
             "rebuy_candidates": top_rebuy,
         }
         tr = euphoria.get("top_risk") or None
         if tr:
+            active_brakes = [
+                c.get("label")
+                for c in (tr.get("checklist") or [])
+                if c.get("triggered") and c.get("group") == "macro_brake"
+            ]
+            rt_bt = tr.get("real_tops_backtest") or {}
+            rt_peaks = (rt_bt.get("peaks") or [])[:4]
+            tr_score = float(tr.get("score") or 0.0)
+            trim_n = int(counts.get("trim1", 0)) + int(counts.get("trim2", 0)) + int(counts.get("sell", 0))
+            watch_n = int(counts.get("watch", 0))
+            g_score = float(summary.get("growth_macro_score") or 0.0)
+            trap_on = bool((radar.get("goldilocks_trap") or {}).get("active"))
+            euphoria_mode_active = (tr.get("phase") != "correction") and (
+                tr_score >= 35.0 or trim_n > 0 or len(armed_assets) > 0 or watch_n >= 3 or g_score >= 68.0 or trap_on
+            )
+            euphoria_compact["euphoria_mode_active"] = euphoria_mode_active
             euphoria_compact["top_risk"] = {
                 "score": tr.get("score"),
                 "level": tr.get("level_label"),
                 "phase": tr.get("phase"),
                 "signals_active": f"{tr.get('triggered')} de {tr.get('total')}",
                 "active_signals": [c.get("label") for c in (tr.get("checklist") or []) if c.get("triggered") and not c.get("informative")],
+                "macro_credit_brakes_active": active_brakes,
                 "qqq_dd_from_high_pct": tr.get("qqq_dd_pct"),
                 "macro_gate_active": tr.get("gate_active"),
                 "reading": tr.get("text"),
             }
+            if euphoria_mode_active and rt_peaks:
+                euphoria_compact["real_tops_reference"] = {
+                    "summary": rt_bt.get("summary"),
+                    "recent_peaks": [
+                        {
+                            "peak_date": pk.get("peak_date"),
+                            "max_dd_pct": pk.get("max_dd_pct"),
+                            "max_top_risk": pk.get("max_top_risk_window"),
+                            "lead_sessions": pk.get("lead_sessions"),
+                            "assets_in_trim_pct": pk.get("assets_in_trim_pct"),
+                        }
+                        for pk in rt_peaks
+                    ],
+                }
 
     gc_kpis = gc.get("kpis") or {}
     return {
@@ -184,6 +232,9 @@ def _compact_facts_for_llm(
         "tactical_radar": {
             "signal_phase": radar.get("signal_phase"),
             "monetary_headwind": radar.get("monetary_headwind"),
+            "goldilocks_trap": radar.get("goldilocks_trap"),
+            "top_canaries": radar.get("top_canaries"),
+            "top_confirmation": radar.get("top_confirmation"),
             "bottom_confirmation": radar.get("bottom_confirmation"),
             "equity_exposure_guide": radar.get("equity_exposure_guide"),
             "key_levels": radar.get("key_levels"),
@@ -304,6 +355,18 @@ def _validate_briefing_json(parsed: Any) -> dict[str, Any] | None:
     return out
 
 
+EUPHORIA_MODE_ADDENDUM = (
+    "\n\nMODO EUFORIA / VIGILANCIA DE TECHO ACTIVO:\n"
+    "- Contrasta el Top Risk actual, la amplitud interna de Mag7/Semis, los activos ARMADOS para venta táctica, "
+    "una eventual Trampa Goldilocks (`tactical_radar.goldilocks_trap`), los Canarios de Techo (`tactical_radar.top_canaries`) "
+    "y los frenos de crédito/tipos/liquidez/Cobre-Oro frente a los techos reales de referencia en "
+    "`big_tech_and_semis.real_tops_reference` (usando solo sus cifras exactas).\n"
+    "- Si tienes búsqueda web activa, verifica específicamente en `market_catalyst` (y en el análisis cualitativo) qué dicen "
+    "las últimas revisiones de beneficios tech, guías de semiconductores/NVDA, planes de capex IA de hyperscalers y si la "
+    "narrativa de mercado muestra complacencia o dudas sobre el retorno de la inversión en IA.\n"
+)
+
+
 def _call_gemini_generate_content(
     *,
     api_key: str,
@@ -312,6 +375,7 @@ def _call_gemini_generate_content(
     facts_json: str,
     use_grounding: bool,
     use_json_mode: bool,
+    euphoria_mode: bool = False,
     timeout_sec: float = 90.0,
 ) -> requests.Response:
     url = f"{GEMINI_API_BASE}/{model}:generateContent"
@@ -325,6 +389,7 @@ def _call_gemini_generate_content(
         # la estructura exacta (2-4 párrafos, 3 tarjetas tácticas, 0 menciones a BofA) se valida en Python.
         gen_config["responseMimeType"] = "application/json"
 
+    euphoria_note = EUPHORIA_MODE_ADDENDUM if euphoria_mode else ""
     body: dict[str, Any] = {
         "systemInstruction": {"parts": [{"text": SYSTEM_INSTRUCTION}]},
         "contents": [
@@ -335,7 +400,8 @@ def _call_gemini_generate_content(
                         "text": (
                             "Genera la «Lectura del Escenario · Contexto y Tendencias» para el cierre indicado "
                             "usando exclusivamente estos hechos cuantitativos (y, si tienes búsqueda web activa, "
-                            "identifica el catalizador macro/tech más relevante de los últimos días):\n\n"
+                            "identifica el catalizador macro/tech más relevante de los últimos días):"
+                            f"{euphoria_note}\n\n"
                             f"{facts_json}"
                         )
                     }
@@ -405,6 +471,10 @@ def enrich_daily_briefing_with_gemini(
         return base_briefing
 
     facts = _compact_facts_for_llm(dashboard, euphoria=euphoria)
+    euphoria_mode = bool(
+        (facts.get("big_tech_and_semis") or {}).get("euphoria_mode_active")
+        or (((facts.get("tactical_radar") or {}).get("goldilocks_trap") or {}).get("active"))
+    )
     facts_json = json.dumps(facts, ensure_ascii=False, separators=(",", ":"))
 
     attempts: list[tuple[bool, bool, str]] = [(grounding, True, think_lvl)]
@@ -426,6 +496,7 @@ def enrich_daily_briefing_with_gemini(
                     facts_json=facts_json,
                     use_grounding=use_g,
                     use_json_mode=use_jm,
+                    euphoria_mode=euphoria_mode,
                     timeout_sec=timeout_sec,
                 )
             except (requests.Timeout, requests.ConnectionError) as exc:

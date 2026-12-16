@@ -44,6 +44,8 @@ export function TacticalRadarPanel({
     score_1m_delta,
     signal_phase,
     monetary_headwind,
+    top_canaries,
+    top_confirmation,
     proximity,
     tranche_plan,
     bottom_confirmation,
@@ -237,6 +239,112 @@ export function TacticalRadarPanel({
           })}
         </div>
       </div>
+
+      {/* Panel de Canarios de Techo (qué se agrieta primero antes de caer QQQ) */}
+      {top_canaries && top_canaries.relevant && (
+        <div
+          id="top-canaries-panel"
+          className="mt-4 rounded-xl border border-[#FDE68A] bg-[#FFFBEB]/55 p-3.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11.5px] font-bold tracking-wide text-[#78350F] uppercase">
+                Canarios de Techo ({top_canaries.active_count}/{top_canaries.total})
+              </span>
+              <span
+                className={`rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${phaseBadgeClass(
+                  top_canaries.tone
+                )}`}
+              >
+                {top_canaries.status}
+              </span>
+            </div>
+            <span className="text-[11px] text-[#78350F]/80">
+              Grietas tempranas bajo la superficie (semis, crédito basura, volatilidad, amplitud y tipos/liquidez)
+            </span>
+          </div>
+          <p className="mt-1.5 text-[12px] leading-snug text-[#451A03]">
+            {top_canaries.summary}
+          </p>
+          <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+            {top_canaries.items.map((item) => (
+              <div
+                key={item.id}
+                className={`flex items-start gap-2 rounded-lg border px-2.5 py-2 text-[11.5px] ${
+                  item.active
+                    ? "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]"
+                    : "border-[#E2E8F0] bg-white text-[#475569]"
+                }`}
+              >
+                {item.active ? (
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#DC2626]" />
+                ) : (
+                  <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#CBD5E1]" />
+                )}
+                <div className="min-w-0">
+                  <div className="font-semibold leading-snug">{item.label}</div>
+                  <div className="mt-0.5 font-mono text-[10px] opacity-85 tabular-nums">
+                    {item.reading}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Checklist espejo de Confirmación de Giro de Techo (evitar vender demasiado pronto en inercia) */}
+      {top_confirmation && top_confirmation.relevant && (
+        <div
+          id="top-confirmation-panel"
+          className="mt-4 rounded-xl border border-[#FECACA] bg-[#FEF2F2]/45 p-3.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11.5px] font-bold tracking-wide text-[#991B1B] uppercase">
+                Confirmación de Giro de Techo ({top_confirmation.met_count}/{top_confirmation.total})
+              </span>
+              <span
+                className={`rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${phaseBadgeClass(
+                  top_confirmation.tone
+                )}`}
+              >
+                {top_confirmation.status}
+              </span>
+            </div>
+            <span className="text-[11px] text-[#7F1D1D]/80">
+              Espejo del checklist de suelo: distingue euforia con inercia de un techo rompiéndose
+            </span>
+          </div>
+          <p className="mt-1.5 text-[12px] leading-snug text-[#450A0A]">
+            {top_confirmation.summary}
+          </p>
+          <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {top_confirmation.checks.map((chk) => (
+              <div
+                key={chk.id}
+                className={`flex items-start gap-2 rounded-lg border px-2.5 py-2 text-[11.5px] ${
+                  chk.met
+                    ? "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]"
+                    : "border-[#E2E8F0] bg-white text-[#475569]"
+                }`}
+              >
+                {chk.met ? (
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#DC2626]" />
+                ) : (
+                  <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#CBD5E1]" />
+                )}
+                <div className="min-w-0">
+                  <div className="font-semibold leading-snug">{chk.label}</div>
+                  <div className="mt-0.5 font-mono text-[10.5px] opacity-85 tabular-nums">
+                    {chk.reading}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Checklist de Confirmación de Suelo (visible en Miedo / Capitulación / Crédito) */}
       {bottom_confirmation && bottom_confirmation.relevant && (

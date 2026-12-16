@@ -15,7 +15,7 @@ import {
 } from "recharts";
 import { ChartZoomToolbar, useChartZoom } from "@/components/useChartZoom";
 import { formatDateES, formatSigned } from "@/lib/api";
-import type { EuphoriaAsset } from "@/lib/types";
+import type { EuphoriaAsset, EuphoriaSeriesPoint } from "@/lib/types";
 
 export const LEVEL_STYLES: Record<string, { badge: string; cell: string; dot: string }> = {
   rebuy: { badge: "border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D]", cell: "bg-[#ECFDF5]", dot: "#16A34A" },
@@ -24,6 +24,13 @@ export const LEVEL_STYLES: Record<string, { badge: string; cell: string; dot: st
   trim1: { badge: "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]", cell: "bg-[#FFFBEB]", dot: "#D97706" },
   trim2: { badge: "border-[#FED7AA] bg-[#FFF7ED] text-[#9A3412]", cell: "bg-[#FFF7ED]", dot: "#EA580C" },
   sell: { badge: "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]", cell: "bg-[#FEF2F2]", dot: "#DC2626" },
+};
+
+const SIGNAL_DOT_COLOR: Record<string, string> = {
+  trim1: "#D97706",
+  trim2: "#EA580C",
+  sell: "#DC2626",
+  rebuy: "#16A34A",
 };
 
 function fmtPrice(v: number | null | undefined): string {
@@ -46,11 +53,16 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
   const pl = asset.price_levels;
   const cmp = asset.strategy_comparison;
   const bt = asset.backtest;
+  const prof = asset.asset_profile;
+  const thWatch = prof?.thresholds.watch ?? 65;
+  const thTrim1 = prof?.thresholds.trim1 ?? 75;
+  const thTrim2 = prof?.thresholds.trim2 ?? 85;
+  const thSell = prof?.thresholds.sell ?? 90;
 
   const levelRows: Array<{ key: string; label: string; price: number | null | undefined; dist?: number | null; note: string }> = [
-    { key: "sell", label: "Venta táctica (+20%)", price: pl.sell, dist: pl.sell_dist_pct, note: "P97 histórico de extensión" },
-    { key: "trim2", label: "Recorte 2 (+15%)", price: pl.trim2, dist: pl.trim2_dist_pct, note: "P92 histórico de extensión" },
-    { key: "trim1", label: "Recorte 1 (10%)", price: pl.trim1, dist: pl.trim1_dist_pct, note: "P85 histórico de extensión" },
+    { key: "sell", label: "Venta táctica (+20%)", price: pl.sell, dist: pl.sell_dist_pct, note: `P97 hist. extensión · Score ≥ ${thSell.toFixed(0)}` },
+    { key: "trim2", label: "Recorte 2 (+15%)", price: pl.trim2, dist: pl.trim2_dist_pct, note: `P92 hist. extensión · Score ≥ ${thTrim2.toFixed(0)}` },
+    { key: "trim1", label: "Recorte 1 (10%)", price: pl.trim1, dist: pl.trim1_dist_pct, note: `P85 hist. extensión · Score ≥ ${thTrim1.toFixed(0)}` },
     { key: "stop", label: "Stop dinámico (chandelier)", price: asset.kpis.chandelier_stop, note: "Máx. 22 sesiones − 3 × rango medio" },
     ...(pl.sma50 ? [{ key: "sma50", label: "Recompra táctica (SMA50)", price: pl.sma50, note: "Si Euphoria < 48 tras recorte" }] : []),
     { key: "rebuy", label: "Zona de recompra (SMA200)", price: pl.rebuy, note: "Tendencia de fondo / recompra principal" },
@@ -67,6 +79,24 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
             <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${style.badge}`}>
               {asset.level_label}
             </span>
+            {prof && (
+              <span
+                id="asset-profile-badge"
+                className="rounded-full border border-[#DDD6FE] bg-[#FAF5FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#5B21B6] tabular-nums"
+              >
+                {prof.label} · R1 ≥ {thTrim1.toFixed(0)} · R2 ≥ {thTrim2.toFixed(0)} · Venta ≥ {thSell.toFixed(0)}
+              </span>
+            )}
+            {asset.armed && (
+              <span className="rounded-full border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-0.5 text-[11px] font-bold text-[#991B1B]">
+                🎯 Venta táctica ARMADA
+              </span>
+            )}
+            {asset.holding_rocket && (
+              <span className="rounded-full border border-[#C7D2FE] bg-[#EEF2FF] px-2.5 py-0.5 text-[11px] font-bold text-[#3730A3]">
+                🚀 Inercia vertical sin grietas
+              </span>
+            )}
           </div>
           <p className="mt-1 max-w-3xl text-[12.5px] leading-relaxed text-[#334155]">
             <strong>Acción sugerida:</strong> {asset.action}
@@ -123,8 +153,27 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
             onReset={zoom.resetZoom}
           />
           <div className="space-y-2 select-none">
-            <div className="text-[12px] text-[#6B7280]">
-              Precio de <strong className="text-[#111827]">{asset.ticker}</strong> y su media de 200 sesiones (SMA200)
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6B7280]">
+              <span>
+                Precio de <strong className="text-[#111827]">{asset.ticker}</strong>, SMA200, stop chandelier y señales activadas
+              </span>
+              <span className="flex flex-wrap items-center gap-3 text-[11px]">
+                <span className="inline-flex items-center gap-1 text-[#7C3AED]">
+                  <span className="inline-block h-0.5 w-3 border-t border-dashed border-[#A855F7]" /> Stop chandelier
+                </span>
+                <span className="inline-flex items-center gap-1 text-[#92400E]">
+                  <span className="inline-block h-2 w-2 rounded-full bg-[#D97706]" /> R1
+                </span>
+                <span className="inline-flex items-center gap-1 text-[#9A3412]">
+                  <span className="inline-block h-2 w-2 rounded-full bg-[#EA580C]" /> R2
+                </span>
+                <span className="inline-flex items-center gap-1 text-[#991B1B]">
+                  <span className="inline-block h-2 w-2 rounded-full bg-[#DC2626]" /> Venta
+                </span>
+                <span className="inline-flex items-center gap-1 text-[#15803D]">
+                  <span className="inline-block h-2 w-2 rounded-full bg-[#16A34A]" /> Recompra
+                </span>
+              </span>
             </div>
             <div className="h-[230px] w-full cursor-crosshair">
               <ResponsiveContainer width="100%" height="100%">
@@ -141,25 +190,51 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
                     labelFormatter={(l) => formatDateES(String(l))}
                     formatter={(value, name) => [
                       `$${Number(value).toFixed(2)}`,
-                      name === "price" ? asset.ticker : "SMA200",
+                      name === "price" ? asset.ticker : name === "chandelier_stop" ? "Stop chandelier" : "SMA200",
                     ]}
                   />
                   <Line type="monotone" dataKey="sma200" stroke="#94A3B8" strokeWidth={1.2} strokeDasharray="4 3" dot={false} isAnimationActive={false} connectNulls />
-                  <Line type="monotone" dataKey="price" stroke="#1F2937" strokeWidth={1.6} dot={false} isAnimationActive={false} />
+                  <Line type="monotone" dataKey="chandelier_stop" stroke="#A855F7" strokeWidth={1.15} strokeDasharray="3 3" strokeOpacity={0.75} dot={false} isAnimationActive={false} connectNulls />
+                  <Line
+                    type="monotone"
+                    dataKey="price"
+                    stroke="#1F2937"
+                    strokeWidth={1.6}
+                    dot={(dotProps: { cx?: number; cy?: number; index?: number; payload?: EuphoriaSeriesPoint }) => {
+                      const { cx, cy, index, payload } = dotProps;
+                      const lvl = payload?.level ?? "";
+                      const fill = SIGNAL_DOT_COLOR[lvl];
+                      if (!fill || cx === undefined || cy === undefined) {
+                        return <g key={`empty-${index ?? 0}`} />;
+                      }
+                      return (
+                        <circle
+                          key={`sig-${payload?.date ?? index ?? 0}`}
+                          cx={cx}
+                          cy={cy}
+                          r={lvl === "sell" ? 4.2 : 3.1}
+                          fill={fill}
+                          stroke="#FFFFFF"
+                          strokeWidth={1.1}
+                        />
+                      );
+                    }}
+                    isAnimationActive={false}
+                  />
                   {zoom.refAreaLeft && zoom.refAreaRight && (
                     <ReferenceArea x1={zoom.refAreaLeft} x2={zoom.refAreaRight} fill="#2573C2" fillOpacity={0.14} />
                   )}
                 </ComposedChart>
               </ResponsiveContainer>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6B7280]">
-              <span>Euphoria Score (0–100) con bandas de recompra y escalera de venta</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6B7280] tabular-nums">
+              <span>Euphoria Score (0–100) con bandas calibradas para {prof?.label.toLowerCase() ?? "el activo"}</span>
               <span className="flex flex-wrap gap-3 text-[11px]">
                 <span className="text-[#15803D]">≤22 Recompra</span>
-                <span className="text-[#0D9488]">65 Vigilar</span>
-                <span className="text-[#D97706]">75 Recorte 1</span>
-                <span className="text-[#EA580C]">85 Recorte 2</span>
-                <span className="text-[#DC2626]">90 Venta táctica</span>
+                <span className="text-[#0D9488]">{thWatch.toFixed(0)} Vigilar</span>
+                <span className="text-[#D97706]">{thTrim1.toFixed(0)} Recorte 1</span>
+                <span className="text-[#EA580C]">{thTrim2.toFixed(0)} Recorte 2</span>
+                <span className="text-[#DC2626]">{thSell.toFixed(0)} Venta táctica</span>
               </span>
             </div>
             <div className="h-[160px] w-full cursor-crosshair">
@@ -172,13 +247,13 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
                 >
                   <CartesianGrid stroke="#EFEFEF" vertical={false} />
                   <ReferenceArea y1={0} y2={22} fill="#16A34A" fillOpacity={0.07} />
-                  <ReferenceArea y1={65} y2={75} fill="#0D9488" fillOpacity={0.06} />
-                  <ReferenceArea y1={75} y2={85} fill="#D97706" fillOpacity={0.08} />
-                  <ReferenceArea y1={85} y2={90} fill="#EA580C" fillOpacity={0.09} />
-                  <ReferenceArea y1={90} y2={100} fill="#DC2626" fillOpacity={0.1} />
-                  <ReferenceLine y={75} stroke="#D97706" strokeDasharray="3 3" />
+                  <ReferenceArea y1={thWatch} y2={thTrim1} fill="#0D9488" fillOpacity={0.06} />
+                  <ReferenceArea y1={thTrim1} y2={thTrim2} fill="#D97706" fillOpacity={0.08} />
+                  <ReferenceArea y1={thTrim2} y2={thSell} fill="#EA580C" fillOpacity={0.09} />
+                  <ReferenceArea y1={thSell} y2={100} fill="#DC2626" fillOpacity={0.1} />
+                  <ReferenceLine y={thTrim1} stroke="#D97706" strokeDasharray="3 3" />
                   <XAxis dataKey="date" ticks={zoom.ticks} tickFormatter={zoom.tickFormatter} tick={{ fill: "#8B929E", fontSize: 11 }} axisLine={false} tickLine={false} />
-                  <YAxis width={56} domain={[0, 100]} ticks={[0, 22, 65, 75, 85, 90, 100]} tick={{ fill: "#8B929E", fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <YAxis width={56} domain={[0, 100]} ticks={[0, 22, Math.round(thWatch), Math.round(thTrim1), Math.round(thTrim2), Math.round(thSell), 100]} tick={{ fill: "#8B929E", fontSize: 11 }} axisLine={false} tickLine={false} />
                   <Tooltip
                     labelFormatter={(l) => formatDateES(String(l))}
                     formatter={(value) => [`${Number(value).toFixed(1)} / 100`, "Euphoria Score"]}
@@ -213,8 +288,8 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
             </tbody>
           </table>
           <p className="mt-2 text-[11px] leading-snug text-[#64748B]">
-            Los precios de recorte se recalculan cada día: equivalen a la SMA200 actual más la extensión que históricamente
-            solo se supera el 15%, 8% y 3% del tiempo. El núcleo del {corePct}% no se vende por euforia.
+            Los precios de recorte se recalculan cada día sobre la SMA200 actual y los cuantiles causales de 10 años del activo.
+            El núcleo del {corePct}% no se vende por euforia.
           </p>
         </div>
 
@@ -235,8 +310,18 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
           </div>
           <ul className="mt-2 space-y-1.5 text-[12px]">
             <li className="flex items-start gap-2">
-              {(asset.euphoria_score ?? 0) >= 90 ? <CheckCircle2 className="mt-0.5 h-4 w-4 text-[#DC2626]" /> : <Circle className="mt-0.5 h-4 w-4 text-[#CBD5E1]" />}
-              <span>Euphoria Score ≥ 90 <span className="text-[#64748B]">(actual {asset.euphoria_score?.toFixed(1) ?? "N/D"})</span></span>
+              {(asset.euphoria_score ?? 0) >= thSell || Boolean(asset.armed) || asset.level === "sell" ? (
+                <CheckCircle2 className="mt-0.5 h-4 w-4 text-[#DC2626]" />
+              ) : (
+                <Circle className="mt-0.5 h-4 w-4 text-[#CBD5E1]" />
+              )}
+              <span>
+                Euphoria Score ≥ {thSell.toFixed(0)} o ventana armada (30 ses.){" "}
+                <span className="text-[#64748B]">
+                  (actual {asset.euphoria_score?.toFixed(1) ?? "N/D"}
+                  {asset.armed ? " · ARMADA" : ""})
+                </span>
+              </span>
             </li>
             {(asset.confirmation.signals ?? []).map((sg) => (
               <li key={sg.key} className="flex items-start gap-2">
@@ -251,7 +336,7 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
           </ul>
           <p className="mt-2 flex items-start gap-1.5 text-[11.5px] leading-snug text-[#475569]">
             <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#7C3AED]" />
-            {asset.confirmation.text} La venta táctica exige Score ≥ 90 y al menos {asset.confirmation.needed ?? 3} de las {asset.confirmation.total ?? 6} señales.
+            {asset.confirmation.text} La venta táctica exige haber alcanzado Score ≥ {thSell.toFixed(0)} en las últimas 30 sesiones y confirmar al menos {asset.confirmation.needed ?? 3} de las {asset.confirmation.total ?? 6} señales.
           </p>
           <div className="mt-3 border-t border-[#F1F5F9] pt-2">
             <div className="text-[11px] font-bold text-[#1E293B] uppercase">Componentes del Score</div>
@@ -310,7 +395,7 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
             </thead>
             <tbody className="divide-y divide-[#F1F5F9]">
               {bt.by_threshold.map((r) => (
-                <tr key={r.threshold}>
+                <tr key={`${r.kind ?? "sell"}-${r.level_label}`}>
                   <td className="py-1.5 pr-2 font-semibold text-[#111827]">≥ {r.threshold} · {r.level_label}</td>
                   <td className="py-1.5 pr-2 text-right">{r.episodes}</td>
                   <td className="py-1.5 pr-2 text-right">{fmtPct(r.avg_1m_pct)}</td>
@@ -326,6 +411,25 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
                   <td className="py-1.5 text-right">{r.median_days_to_peak ?? "N/D"}</td>
                 </tr>
               ))}
+              {bt.confirmed_sell_stats && bt.confirmed_sell_stats.episodes > 0 && (
+                <tr className="bg-[#FEF2F2]/60">
+                  <td className="py-1.5 pr-2 font-semibold text-[#991B1B]">{bt.confirmed_sell_stats.level_label}</td>
+                  <td className="py-1.5 pr-2 text-right">{bt.confirmed_sell_stats.episodes}</td>
+                  <td className="py-1.5 pr-2 text-right">{fmtPct(bt.confirmed_sell_stats.avg_1m_pct)}</td>
+                  <td className="py-1.5 pr-2 text-right">{fmtPct(bt.confirmed_sell_stats.avg_3m_pct)}</td>
+                  <td className="py-1.5 pr-2 text-right font-bold text-[#991B1B]">{fmtPct(bt.confirmed_sell_stats.avg_6m_pct)}</td>
+                  <td className="py-1.5 pr-2 text-right font-bold">{fmtPct(bt.confirmed_sell_stats.avg_1y_pct)}</td>
+                  <td className="py-1.5 pr-2 text-right">
+                    {bt.confirmed_sell_stats.pct_positive_6m !== null ? `${bt.confirmed_sell_stats.pct_positive_6m}%` : "N/D"}
+                    {bt.confirmed_sell_stats.pct_positive_1y !== undefined && bt.confirmed_sell_stats.pct_positive_1y !== null
+                      ? ` / ${bt.confirmed_sell_stats.pct_positive_1y}%`
+                      : ""}
+                  </td>
+                  <td className="py-1.5 pr-2 text-right font-semibold text-[#B91C1C]">{fmtPct(bt.confirmed_sell_stats.avg_max_dd_3m_pct)}</td>
+                  <td className="py-1.5 pr-2 text-right text-[#15803D]">{fmtPct(bt.confirmed_sell_stats.avg_extra_upside_6m_pct)}</td>
+                  <td className="py-1.5 text-right">{bt.confirmed_sell_stats.median_days_to_peak ?? "N/D"}</td>
+                </tr>
+              )}
               {bt.rebuy_stats && (
                 <tr className="bg-[#ECFDF5]/60">
                   <td className="py-1.5 pr-2 font-semibold text-[#15803D]">{bt.rebuy_stats.level_label}</td>
@@ -349,9 +453,9 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
           </table>
         </div>
         <p className="mt-2 text-[11px] leading-snug text-[#64748B]">
-          Un episodio empieza el primer día en que el Score cruza el umbral tras 12 sesiones fuera. «Subida extra hasta techo» mide
-          cuánto más subió el activo antes de su máximo de los 6 meses siguientes: es el coste de vender pronto y la razón de recortar
-          por tramos. La fila verde muestra lo ocurrido históricamente cuando el activo cayó a Zona de Recompra (≤ 22).
+          Un episodio empieza el primer día en que el Score cruza el umbral calibrado del activo tras 12 sesiones fuera. «Subida extra hasta techo»
+          mide cuánto más subió antes de su máximo de los 6 meses siguientes (coste de vender pronto). La fila roja evalúa la Venta táctica ya
+          confirmada con ventana armada y ≥ {asset.confirmation.needed ?? 3} señales; la fila verde, la Zona de Recompra (≤ 22).
         </p>
       </div>
 

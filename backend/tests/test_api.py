@@ -84,6 +84,9 @@ def test_fastapi_endpoints_with_synthetic_data(synthetic_aligned_df, monkeypatch
     assert summary["tactical_radar"]["consecutive_days_in_regime"] >= 1
     assert len(summary["tactical_radar"]["tranche_plan"]["steps"]) >= 3
     assert len(summary["tactical_radar"]["bottom_confirmation"]["checks"]) == 4
+    assert len(summary["tactical_radar"]["top_confirmation"]["checks"]) == 4
+    assert len(summary["tactical_radar"]["top_canaries"]["items"]) == 5
+    assert "active" in summary["tactical_radar"]["goldilocks_trap"]
     assert len(summary["tactical_radar"]["key_levels"]) == 2
     assert summary["tactical_radar"]["equity_exposure_guide"]["band"]
     assert len(summary["daily_briefing"]["tactical_brief"]) == 3

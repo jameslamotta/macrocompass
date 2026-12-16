@@ -296,3 +296,113 @@ def test_top_risk_pre_warning_triggers_once_and_respects_correction_phase():
         p, last_alert=prev_nvda, euphoria_payload=_eu("high", "Elevado", 58.0, 4, phase="correction")
     )
     assert not any("Pre-aviso de techo" in r for r in reasons_corr)
+
+
+def test_tactical_alert_includes_profile_armed_sell_and_macro_brakes():
+    p = _sample_payload(74.0, "calentamiento", "Calentamiento", ew_active=False)
+    euph = {
+        "assets": [
+            {
+                "ticker": "NVDA",
+                "euphoria_score": 89.5,
+                "level": "trim2",
+                "level_label": "Recorte 2",
+                "armed": True,
+                "asset_profile": {
+                    "key": "high_beta",
+                    "label": "Alto beta",
+                    "thresholds": {"watch": 68.0, "trim1": 78.0, "trim2": 86.0, "sell": 92.0, "ext_min": 22.0},
+                },
+                "price": 215.0,
+                "kpis": {"dist_sma200_pct": 44.0, "chandelier_stop": 198.0, "stop_dist_pct": -7.9},
+                "price_levels": {"trim1": 185.0, "trim2": 210.0, "sell": 240.0},
+                "confirmation": {"count": 2, "total": 6, "needed": 3},
+            }
+        ],
+        "top_risk": {
+            "score": 61.0,
+            "level": "high",
+            "level_label": "Elevado",
+            "triggered": 4,
+            "total": 6,
+            "phase": "uptrend",
+            "gate_active": True,
+            "qqq_dd_pct": -1.8,
+            "checklist": [
+                {"key": "breadth50", "label": "Amplitud corta (sobre SMA50)", "triggered": True, "informative": False},
+                {
+                    "key": "credit_brake",
+                    "label": "Freno de crédito HYG/LQD · HY OAS (informativo)",
+                    "triggered": True,
+                    "informative": True,
+                    "group": "macro_brake",
+                },
+                {
+                    "key": "rates_brake",
+                    "label": "Presión de tipos reales DFII10 (informativo)",
+                    "triggered": True,
+                    "informative": True,
+                    "group": "macro_brake",
+                },
+            ],
+        },
+    }
+    msg = format_alert_message(p, reasons=["Pre-aviso de techo tecnológico"], euphoria_payload=euph)
+    assert "Alto beta" in msg
+    assert "Venta táctica ARMADA" in msg
+    assert "Frenos macro/crédito: Freno de crédito HYG/LQD · HY OAS; Presión de tipos reales DFII10" in msg
+    assert "bofa" not in msg.lower()
+
+
+def test_goldilocks_trap_and_canaries_alert_trigger_and_dedup():
+    p = _sample_payload(69.2, "calentamiento", "Calentamiento", ew_active=False)
+    p["summary"]["tactical_radar"] = {
+        "goldilocks_trap": {
+            "active": True,
+            "severity": "high",
+            "market_subscore": 91.7,
+            "macro_subscore": 59.5,
+            "divergence_pts": 32.2,
+            "label": "Trampa Goldilocks activa (riesgo elevado)",
+            "summary": "Mercado en euforia bajo macro templado.",
+            "action": "No perseguir rallies.",
+        },
+        "top_canaries": {
+            "relevant": True,
+            "active_count": 3,
+            "total": 5,
+            "status": "Canarios cantando (riesgo alto de giro)",
+            "tone": "red",
+            "summary": "3/5 canarios activos.",
+            "items": [
+                {"id": "c_semis", "label": "Semiconductores liderando a la baja (SMH/QQQ)", "active": True, "reading": "-4%"},
+                {"id": "c_credit", "label": "Crédito basura abriéndose (CCC / HY / HYG-LQD)", "active": True, "reading": "+50 pb"},
+                {"id": "c_vol", "label": "Volatilidad despertando (^VXN / curva VIX)", "active": True, "reading": "+20%"},
+            ],
+        },
+        "top_confirmation": {"relevant": True, "met_count": 3, "total": 4},
+    }
+    prev_clean = {
+        "as_of_date": "2026-12-02",
+        "score": 68.0,
+        "regime_key": "calentamiento",
+        "regime_label": "Calentamiento",
+        "tech_early_warning": 0,
+        "euphoria_signature": "",
+    }
+    should, reasons = evaluate_alert_trigger(p, last_alert=prev_clean)
+    assert should is True
+    assert any("Trampa Goldilocks" in r for r in reasons)
+    assert any("Canarios de techo: 3/5" in r for r in reasons)
+
+    msg = format_alert_message(p, reasons=reasons, last_alert=prev_clean)
+    assert "Trampa Goldilocks" in msg
+    assert "Canarios de techo 3/5" in msg
+    assert "Giro techo 3/4" in msg
+
+    # Deduplicación cuando GT:1 y CN:3 ya se habían notificado
+    prev_sent = dict(prev_clean, euphoria_signature="GT:1,CN:3")
+    should_dup, _ = evaluate_alert_trigger(p, last_alert=prev_sent)
+    assert should_dup is False
+
+

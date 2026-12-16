@@ -1,12 +1,13 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, Circle, Landmark, ShieldAlert, TrendingUp } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Circle, Flame, Landmark, ShieldAlert, TrendingUp } from "lucide-react";
 import { BofAGauge } from "@/components/BofAGauge";
 import { formatSigned } from "@/lib/api";
-import type { DashboardSummary } from "@/lib/types";
+import type { DashboardSummary, EuphoriaPayload } from "@/lib/types";
 
 interface PlaybookBannerProps {
   summary: DashboardSummary;
+  euphoria?: EuphoriaPayload | null;
 }
 
 const REGIME_STYLES: Record<
@@ -60,7 +61,7 @@ function sentimentPillClasses(tone?: string): string {
   }
 }
 
-export function PlaybookBanner({ summary }: PlaybookBannerProps) {
+export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
   const {
     growth_macro_score,
     score_1w_delta,
@@ -332,6 +333,106 @@ export function PlaybookBanner({ summary }: PlaybookBannerProps) {
           ))}
         </div>
       </div>
+
+      {/* Aviso de «Trampa Goldilocks»: Mercado en euforia enmascarado por Macro templado */}
+      {summary.tactical_radar?.goldilocks_trap?.active && (
+        <div
+          id="goldilocks-trap-banner"
+          className={`mt-3 rounded-xl border px-4 py-3 text-xs ${
+            summary.tactical_radar.goldilocks_trap.severity === "high"
+              ? "border-[#FCA5A5] bg-[#FEF2F2]"
+              : "border-[#FDE68A] bg-[#FFFBEB]"
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white ${
+                  summary.tactical_radar.goldilocks_trap.severity === "high"
+                    ? "bg-[#DC2626]"
+                    : "bg-[#D97706]"
+                }`}
+              >
+                <AlertTriangle className="h-3 w-3" />
+                {summary.tactical_radar.goldilocks_trap.label}
+              </span>
+              {summary.tactical_radar.goldilocks_trap.market_subscore !== null &&
+                summary.tactical_radar.goldilocks_trap.macro_subscore !== null && (
+                  <span className="font-semibold text-[#78350F] tabular-nums">
+                    Mercado {summary.tactical_radar.goldilocks_trap.market_subscore.toFixed(1)} vs Macro{" "}
+                    {summary.tactical_radar.goldilocks_trap.macro_subscore.toFixed(1)}
+                    {summary.tactical_radar.goldilocks_trap.divergence_pts !== null
+                      ? ` (${formatSigned(summary.tactical_radar.goldilocks_trap.divergence_pts, " pts", 1)})`
+                      : ""}
+                  </span>
+                )}
+            </div>
+            <a
+              href="#section-3-euphoria"
+              className="font-bold text-[#9A3412] hover:underline"
+            >
+              Revisar escalera en Sección 3 →
+            </a>
+          </div>
+          <p className="mt-1.5 leading-snug text-[#451A03]">
+            {summary.tactical_radar.goldilocks_trap.summary}{" "}
+            <strong>{summary.tactical_radar.goldilocks_trap.action}</strong>
+          </p>
+        </div>
+      )}
+
+      {/* Franja ejecutiva de Riesgo de Techo y Escalera Euforia (Sección 3) */}
+      {euphoria && (
+        <div
+          id="euphoria-overview-strip"
+          className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#DDD6FE] bg-gradient-to-r from-[#FAF5FF] to-white px-4 py-2.5 text-xs"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#6D28D9] px-2.5 py-0.5 text-[11px] font-bold text-white tabular-nums">
+              <Flame className="h-3 w-3" />
+              Top Risk Tech:{" "}
+              {euphoria.top_risk?.score !== null && euphoria.top_risk?.score !== undefined
+                ? `${euphoria.top_risk.score.toFixed(0)}/100 · ${euphoria.top_risk.level_label}`
+                : "N/D"}
+            </span>
+            {((euphoria.summary.trim_count ?? 0) > 0 ||
+              ((euphoria.summary.counts.trim1 ?? 0) +
+                (euphoria.summary.counts.trim2 ?? 0) +
+                (euphoria.summary.counts.sell ?? 0)) >
+                0) && (
+              <span className="rounded-full border border-[#FECACA] bg-[#FEF2F2] px-2 py-0.5 text-[11px] font-bold text-[#991B1B] tabular-nums">
+                {euphoria.summary.trim_count ??
+                  (euphoria.summary.counts.trim1 ?? 0) +
+                    (euphoria.summary.counts.trim2 ?? 0) +
+                    (euphoria.summary.counts.sell ?? 0)}{" "}
+                en recorte/venta
+              </span>
+            )}
+            {(euphoria.summary.armed_count ?? 0) > 0 && (
+              <span className="rounded-full border border-[#FED7AA] bg-[#FFF7ED] px-2 py-0.5 text-[11px] font-bold text-[#9A3412] tabular-nums">
+                🎯 {euphoria.summary.armed_count} venta armada
+              </span>
+            )}
+            {(euphoria.summary.rebuy_count ?? euphoria.summary.counts.rebuy ?? 0) > 0 && (
+              <span className="rounded-full border border-[#BBF7D0] bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-bold text-[#15803D] tabular-nums">
+                {euphoria.summary.rebuy_count ?? euphoria.summary.counts.rebuy} en zona recompra
+              </span>
+            )}
+            {(euphoria.top_risk?.macro_brakes_active ?? 0) > 0 && (
+              <span className="rounded-full border border-[#E5E7EB] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-semibold text-[#475569] tabular-nums">
+                Frenos macro {euphoria.top_risk?.macro_brakes_active}/{euphoria.top_risk?.macro_brakes_total ?? 4}
+              </span>
+            )}
+            <span className="text-[11.5px] text-[#334155]">{euphoria.summary.headline}</span>
+          </div>
+          <a
+            href="#section-3-euphoria"
+            className="shrink-0 font-bold text-[#6D28D9] hover:text-[#4C1D95] hover:underline"
+          >
+            Ver detalle en Sección 3 →
+          </a>
+        </div>
+      )}
     </section>
   );
 }

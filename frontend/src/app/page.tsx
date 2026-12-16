@@ -76,7 +76,7 @@ export default function MacroCompassPage() {
       id === "global-context-panel" ||
       id === "backtest-section" ||
       id.startsWith("module-");
-    const isSec3 = id === "section-3-euphoria";
+    const isSec3 = id === "section-3-euphoria" || id === "top-risk-panel";
     if (!isSec2 && !isSec3) return false;
     if (isSec2) {
       setSection2Open(true);
@@ -296,7 +296,7 @@ export default function MacroCompassPage() {
             />
           )}
 
-          <PlaybookBanner summary={dashboard.summary} />
+          <PlaybookBanner summary={dashboard.summary} euphoria={euphoria} />
 
           {dashboard.summary.tactical_radar && (
             <TacticalRadarPanel

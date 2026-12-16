@@ -345,11 +345,14 @@ def build_asset_allocation_biases(
     euph_min: float = 76.0,
     phase_key: str | None = None,
     monetary_headwind: bool = False,
+    goldilocks_trap: bool = False,
+    top_canaries_count: int = 0,
 ) -> list[dict[str, Any]]:
     """Traduce Score 0-100 + Cuadrante Macro + Señales tácticas en sesgos concretos por activo.
 
     Coherente con el Radar Táctico: en Capitulación con la señal aún cayendo o con freno monetario
-    no se recomienda vaciar caja ni defensivos (se despliega por tramos).
+    no se recomienda vaciar caja ni defensivos; en Trampa Goldilocks (mercado en euforia con macro
+    templado) nunca recomienda sobreponderar Tech.
     """
     q_key = quadrant["key"]
     sahm_alert = sahm_now is not None and sahm_now >= 0.50
@@ -466,6 +469,41 @@ def build_asset_allocation_biases(
         if eq_stance == "sobreponderar" and cautious_cap:
             eq_why = eq_why.rstrip(".") + ". Solo tramo 1 hasta confirmación; espaciar los siguientes 3–4 semanas."
             eq_adj = cash_adj
+
+    # Ajuste por Trampa Goldilocks: el bloque Mercado está en euforia (>=76) aunque Macro (70%) enfríe el Score global
+    trap_detected = bool(
+        goldilocks_trap
+        or (
+            score_now < euph_min
+            and market_sub is not None
+            and macro_sub is not None
+            and market_sub >= 76.0
+            and (market_sub - macro_sub) >= 15.0
+        )
+    )
+    if trap_detected and score_now >= cap_max and not credit_buy:
+        if top_canaries_count >= 3:
+            tech_stance = "infraponderar"
+            tech_why = (
+                f"Trampa Goldilocks con {top_canaries_count}/5 canarios de techo activos: el mercado tech cotiza en euforia "
+                f"({market_sub:.0f}/100) enmascarada por un fondo macro templado ({macro_sub:.0f}/100). Activar recortes escalonados en Sección 3."
+                if (market_sub is not None and macro_sub is not None)
+                else "Trampa Goldilocks con canarios de techo activos: activar recortes escalonados en Sección 3."
+            )
+            tech_adj = "Trampa Goldilocks"
+        elif tech_stance != "infraponderar":
+            tech_stance = "neutral"
+            tech_why = (
+                f"Trampa Goldilocks: Mercado & Posicionamiento está en euforia ({market_sub:.0f}/100) aunque Macro ({macro_sub:.0f}/100) "
+                "frene el Score global. Prohibido añadir capital por FOMO; ceñir stops chandelier y vigilar canarios de techo."
+                if (market_sub is not None and macro_sub is not None)
+                else "Trampa Goldilocks: mercado tech sobrecalentado bajo macro templado; no añadir capital nuevo."
+            )
+            tech_adj = "Trampa Goldilocks"
+        if top_canaries_count >= 2 and cash_stance == "neutral":
+            cash_stance = "sobreponderar"
+            cash_why = "Con Trampa Goldilocks y primeras grietas en los canarios de techo, preservar colchón de liquidez remunerada."
+            cash_adj = "Trampa Goldilocks"
 
     real_yield_high = dfii10_now is not None and dfii10_now >= 2.5
     if real_yield_high:
@@ -708,7 +746,7 @@ def build_tactical_radar(
         hy_txt = f" · HY OAS a {hy_dist:.0f} pb de alerta crédito" if hy_dist is not None else ""
         next_watch = f"A {to_cap:.1f} pts de Capitulación (<{cap_max:.0f}){hy_txt}."
 
-    # Hoja de ruta de ejecución por tramos
+    # Hoja de ruta de ejecución por tramos y métricas de techo / canarios
     vxn_now = _clean_float(latest.get("vxn"), 1)
     vix_term_now = _clean_float(latest.get("vix_term_ratio"), 2)
     vix_term_5d = _delta_days_ago(_col_or_nan(scored, "vix_term_ratio"), 7)
@@ -716,6 +754,275 @@ def build_tactical_radar(
     pct_sec = _clean_float(latest.get("pct_sectors_above_sma200"), 0)
     qqq_dist = _clean_float(latest.get("qqq_dist_sma200_pct"), 1)
     sahm_now = _clean_float(latest.get("sahm"), 2)
+    macro_sub = _clean_float(latest.get("macro_subscore"), 1)
+    market_sub = _clean_float(latest.get("market_subscore"), 1)
+    mm_div = round(market_sub - macro_sub, 1) if (macro_sub is not None and market_sub is not None) else None
+
+    pct_sec20_now = _clean_float(latest.get("pct_sectors_above_sma20"), 0)
+    sec20_cnt = int(latest["sectors_above_sma20_count"]) if pd.notna(latest.get("sectors_above_sma20_count")) else None
+
+    qqq_px = _clean_float(latest.get("price_qqq"), 2)
+    qqq_sma20 = _clean_float(latest.get("qqq_sma20"), 2)
+    qqq_sma50 = _clean_float(latest.get("qqq_sma50"), 2)
+    qqq_sma200 = _clean_float(latest.get("qqq_sma200"), 2)
+    qqq_52w = _clean_float(latest.get("qqq_52w_high"), 2)
+
+    smh_px = _clean_float(latest.get("price_smh"), 2)
+    smh_sma20 = _clean_float(latest.get("smh_sma20"), 2)
+    smh_sma50 = _clean_float(latest.get("smh_sma50"), 2)
+    smh_sma200 = _clean_float(latest.get("smh_sma200"), 2)
+    smh_52w = _clean_float(latest.get("smh_52w_high"), 2)
+
+    # --- Panel de Canarios en la Mina (qué se agrieta primero antes de caer QQQ) ---
+    smh_qqq_1m = _clean_float(latest.get("smh_qqq_roc_1m_pct"), 1)
+    smh_qqq_r = _clean_float(latest.get("smh_qqq_ratio"), 4)
+    smh_qqq_s50 = _clean_float(latest.get("smh_qqq_sma50"), 4)
+    qqq_near_hi = bool(latest.get("qqq_near_3m_high")) if pd.notna(latest.get("qqq_near_3m_high")) else False
+    ccc_jump = _clean_float(latest.get("ccc_vs_20d_min_bp"), 0)
+    hy_jump = _clean_float(latest.get("hy_vs_20d_min_bp"), 0)
+    hyg_lqd_1m = _clean_float(latest.get("hyg_lqd_roc_1m_pct"), 1)
+    vxn_jump = _clean_float(latest.get("vxn_jump_20d_pct"), 0)
+    vterm_5d_chg = _clean_float(latest.get("vix_term_5d_chg"), 2)
+    div_flag = bool(latest.get("breadth_bearish_divergence")) if pd.notna(latest.get("breadth_bearish_divergence")) else False
+    liq_3m = _clean_float(latest.get("net_liq_roc_3m_pct"), 1)
+
+    canary_semis = bool(
+        (smh_qqq_1m is not None and smh_qqq_1m <= -3.0)
+        or (smh_qqq_r is not None and smh_qqq_s50 is not None and smh_qqq_r < smh_qqq_s50 and qqq_near_hi)
+    )
+    canary_credit = bool(
+        (ccc_jump is not None and ccc_jump >= 40.0)
+        or (hy_jump is not None and hy_jump >= 20.0)
+        or (hyg_lqd_1m is not None and hyg_lqd_1m <= -1.5)
+    )
+    canary_vol = bool(
+        (vxn_jump is not None and vxn_jump >= 15.0)
+        or (vix_term_now is not None and vix_term_now >= 0.92 and vterm_5d_chg is not None and vterm_5d_chg >= 0.04)
+    )
+    canary_breadth = bool(
+        div_flag or (pct_sec20_now is not None and pct_sec20_now < 50.0 and qqq_dist is not None and qqq_dist >= 5.0)
+    )
+    canary_rates_liq = bool(
+        (dfii_shock is not None and dfii_shock >= 30.0) or (liq_3m is not None and liq_3m <= -2.0)
+    )
+
+    credit_parts_c = []
+    if ccc_jump is not None:
+        credit_parts_c.append(f"CCC +{ccc_jump:.0f} pb vs mín. 20s")
+    if hy_jump is not None:
+        credit_parts_c.append(f"HY +{hy_jump:.0f} pb")
+    if hyg_lqd_1m is not None:
+        credit_parts_c.append(f"HYG/LQD {hyg_lqd_1m:+.1f}% 1M")
+
+    vol_parts_c = []
+    if vxn_jump is not None:
+        vol_parts_c.append(f"VXN {vxn_jump:+.0f}% vs mín. 20s")
+    if vix_term_now is not None:
+        vol_parts_c.append(f"VIX/VIX3M {vix_term_now:.2f}")
+
+    rates_parts_c = []
+    if dfii_shock is not None:
+        rates_parts_c.append(f"DFII10 {dfii_shock:+.0f} pb")
+    if liq_3m is not None:
+        rates_parts_c.append(f"Liq Fed 3M {liq_3m:+.1f}%")
+
+    canary_items = [
+        {
+            "id": "c_semis",
+            "label": "Semiconductores liderando a la baja (SMH/QQQ)",
+            "active": canary_semis,
+            "reading": (
+                f"SMH/QQQ {smh_qqq_1m:+.1f}% 1M"
+                + (" · bajo SMA50" if (smh_qqq_r is not None and smh_qqq_s50 is not None and smh_qqq_r < smh_qqq_s50) else " · sobre SMA50")
+                if smh_qqq_1m is not None
+                else "N/D"
+            ),
+        },
+        {
+            "id": "c_credit",
+            "label": "Crédito basura abriéndose (CCC / HY / HYG-LQD)",
+            "active": canary_credit,
+            "reading": " · ".join(credit_parts_c) if credit_parts_c else "N/D",
+        },
+        {
+            "id": "c_vol",
+            "label": "Volatilidad despertando (^VXN / curva VIX)",
+            "active": canary_vol,
+            "reading": " · ".join(vol_parts_c) if vol_parts_c else "N/D",
+        },
+        {
+            "id": "c_breadth",
+            "label": "Amplitud interna cediendo (QQQE/QQQ · SMA20)",
+            "active": canary_breadth,
+            "reading": (
+                f"Div. QQQE/QQQ: {'Sí' if div_flag else 'No'} · Sectores >SMA20: {pct_sec20_now:.0f}%"
+                if pct_sec20_now is not None
+                else f"Div. QQQE/QQQ: {'Sí' if div_flag else 'No'}"
+            ),
+        },
+        {
+            "id": "c_rates_liq",
+            "label": "Freno de tipos reales o liquidez (DFII10 / Fed)",
+            "active": canary_rates_liq,
+            "reading": " · ".join(rates_parts_c) if rates_parts_c else "N/D",
+        },
+    ]
+    canaries_active = sum(1 for c in canary_items if c["active"])
+    if canaries_active >= 3:
+        c_status, c_tone = "Canarios cantando (riesgo alto de giro)", "red"
+        c_summary = (
+            f"{canaries_active}/5 canarios activos bajo la superficie: el liderazgo interno, el crédito o la volatilidad "
+            "ya muestran grietas antes de un quiebre mayor del índice."
+        )
+    elif canaries_active == 2:
+        c_status, c_tone = "Primeras grietas bajo la superficie", "amber"
+        c_summary = (
+            "2/5 canarios activos: aparecen las primeras señales tempranas de desgaste; congelar compras nuevas y ceñir stops chandelier."
+        )
+    else:
+        c_status, c_tone = "Sin grietas tempranas relevantes", "teal"
+        c_summary = (
+            f"Solo {canaries_active}/5 canarios activos: semis, crédito y volatilidad todavía no contradicen la tendencia de fondo."
+        )
+
+    # --- Detector de «Trampa Goldilocks» (euforia en Mercado 30% enmascarada por Macro 70% templado) ---
+    trap_active = bool(
+        market_sub is not None
+        and macro_sub is not None
+        and market_sub >= 76.0
+        and score_now < euph_min
+        and (market_sub - macro_sub) >= 15.0
+        and (qqq_dist is None or qqq_dist >= 8.0)
+    )
+    trap_severity = (
+        "high"
+        if (trap_active and (market_sub >= 82.0 or canaries_active >= 2 or int(early_warning.get("conditions_met", 0)) >= 3))
+        else ("watch" if trap_active else "none")
+    )
+    goldilocks_trap = {
+        "active": trap_active,
+        "severity": trap_severity,
+        "market_subscore": market_sub,
+        "macro_subscore": macro_sub,
+        "divergence_pts": mm_div,
+        "label": (
+            "Trampa Goldilocks activa (riesgo elevado)"
+            if trap_severity == "high"
+            else ("Trampa Goldilocks detectada" if trap_active else "Sin Trampa Goldilocks")
+        ),
+        "summary": (
+            f"Mercado & Posicionamiento cotiza en euforia ({market_sub:.1f}/100) mientras Macro ({macro_sub:.1f}/100, peso 70%) "
+            f"mantiene el Score global diluido en {score_now:.1f} y filtra la Alerta Tech (patrón típico de techos desinflacionarios como Jul-2024 o Ene-2018)."
+            if (trap_active and market_sub is not None and macro_sub is not None)
+            else "Sin divergencia crítica de euforia en mercado enmascarada por un bloque macro templado."
+        ),
+        "action": (
+            "No perseguir rallies ni sobreponderar Tech por ver el Score global templado; apoyarse en los Canarios de Techo y en la escalera por activo de la Sección 3."
+            if trap_active
+            else ""
+        ),
+    }
+
+    top_canaries = {
+        "relevant": bool(
+            score_now >= 60.0
+            or early_warning.get("active")
+            or trap_active
+            or (market_sub is not None and market_sub >= 70.0 and (qqq_dist is None or qqq_dist >= 5.0))
+        ),
+        "active_count": canaries_active,
+        "total": len(canary_items),
+        "status": c_status,
+        "tone": c_tone,
+        "summary": c_summary,
+        "items": canary_items,
+    }
+
+    # --- Checklist espejo de Confirmación de Giro de Techo (evitar vender cohetes demasiado pronto) ---
+    top_price_crack = bool(
+        (qqq_px is not None and qqq_sma20 is not None and qqq_px < qqq_sma20)
+        or (smh_px is not None and smh_sma20 is not None and smh_px < smh_sma20)
+        or (smh_qqq_1m is not None and smh_qqq_1m <= -3.0)
+        or (pullback_from_high >= 2.5 and score_5d is not None and score_5d < -0.5)
+    )
+    top_checks = [
+        {
+            "id": "t_vol",
+            "label": "Volatilidad despertando (^VXN ≥ +15% vs mín. 20s o curva VIX subiendo)",
+            "met": canary_vol,
+            "reading": " · ".join(vol_parts_c) if vol_parts_c else "N/D",
+        },
+        {
+            "id": "t_breadth",
+            "label": "Amplitud corto plazo deteriorándose (<50% sectores > SMA20 o div. QQQE/QQQ)",
+            "met": canary_breadth,
+            "reading": (
+                f"{pct_sec20_now:.0f}% ({sec20_cnt}/11 sectores) · Div. {'Sí' if div_flag else 'No'}"
+                if (pct_sec20_now is not None and sec20_cnt is not None)
+                else f"Div. {'Sí' if div_flag else 'No'}"
+            ),
+        },
+        {
+            "id": "t_credit",
+            "label": "Crédito empezando a tensionarse (CCC +40 pb, HY +20 pb o HYG/LQD ≤ −1,5%)",
+            "met": canary_credit,
+            "reading": " · ".join(credit_parts_c) if credit_parts_c else "N/D",
+        },
+        {
+            "id": "t_price",
+            "label": "Tracción tech cediendo (QQQ/SMH < SMA20, SMH/QQQ ≤ −3% o giro del score)",
+            "met": top_price_crack,
+            "reading": (
+                f"QQQ ${qqq_px:.0f} vs SMA20 ${qqq_sma20:.0f} · SMH/QQQ {smh_qqq_1m:+.1f}% 1M"
+                if (qqq_px is not None and qqq_sma20 is not None and smh_qqq_1m is not None)
+                else f"Desde pico 1M: -{pullback_from_high:.1f} pts"
+            ),
+        },
+    ]
+    top_met = sum(1 for c in top_checks if c["met"])
+    if top_met >= 3:
+        t_status, t_tone = "Giro de techo confirmado", "red"
+        t_text = (
+            f"{top_met}/4 señales activas: la euforia empieza a romperse en precio, amplitud, crédito o volatilidad. "
+            "Ventana óptima para ejecutar Recorte 2 y Venta táctica (+20%) en los activos armados de la Sección 3."
+        )
+    elif top_met == 2:
+        t_status, t_tone = "Primeras señales de giro", "amber"
+        t_text = (
+            "2/4 señales activas: aparecen las primeras grietas. Ejecutar Recorte 1 (10%), no añadir capital nuevo y subir stops chandelier."
+        )
+    else:
+        t_status, t_tone = "Inercia alcista aún intacta", "teal"
+        t_text = (
+            f"Solo {top_met}/4 señales activas: el rally sigue con inercia limpia. Dejar correr con stop chandelier ceñido y no cortar el tramo final antes de tiempo."
+        )
+
+    top_confirmation = {
+        "relevant": bool(
+            score_now >= 65.0
+            or early_warning.get("active")
+            or trap_active
+            or (market_sub is not None and market_sub >= 74.0 and (qqq_dist is None or qqq_dist >= 5.0))
+        ),
+        "met_count": top_met,
+        "total": len(top_checks),
+        "status": t_status,
+        "tone": t_tone,
+        "summary": t_text,
+        "checks": top_checks,
+    }
+
+    # Si hay Trampa Goldilocks estando el score global por debajo de 65, reflejarlo en la fase táctica
+    if trap_active and score_now < 65.0:
+        phase = {
+            "key": "goldilocks_trap",
+            "label": "Trampa Goldilocks (euforia en Mercado)",
+            "tone": "amber" if canaries_active < 3 else "red",
+            "guidance": (
+                f"Mercado & Posicionamiento en {market_sub:.1f}/100 con Macro en {macro_sub:.1f}/100 ({canaries_active}/5 canarios activos): "
+                "no perseguir rallies; gestionar recortes escalonados desde la Sección 3."
+            ),
+        }
 
     if score_now < 40.0 or credit_buy:
         step2_met = bool(
@@ -764,7 +1071,7 @@ def build_tactical_radar(
                 },
             ],
         }
-    elif score_now >= 65.0 or early_warning.get("active"):
+    elif score_now >= 65.0 or early_warning.get("active") or trap_active:
         tranche_plan = {
             "mode": "sell",
             "title": "Plan táctico de gestión de beneficios y riesgo",
@@ -772,23 +1079,23 @@ def build_tactical_radar(
                 {
                     "id": "s1",
                     "title": "Paso 1: Frenar compras por FOMO y subir stops",
-                    "detail": "Score en Calentamiento (≥65): no añadir capital nuevo en beta alta.",
-                    "met": bool(score_now >= 65.0),
-                    "reading": f"Score {score_now:.1f} / 100",
+                    "detail": "Score en Calentamiento (≥65) o Trampa Goldilocks (Mercado ≥ 76): no añadir capital nuevo en beta alta.",
+                    "met": bool(score_now >= 65.0 or trap_active),
+                    "reading": f"Score {score_now:.1f} · Mercado {market_sub:.0f}/100" if market_sub is not None else f"Score {score_now:.1f} / 100",
                 },
                 {
                     "id": "s2",
                     "title": "Paso 2: Recorte táctico 10–15% en tech extendido",
-                    "detail": "Disparado por Alerta Temprana Tech activa o Score ≥ 76.",
-                    "met": bool(early_warning.get("active") or score_now >= euph_min),
-                    "reading": f"Alerta Tech {early_warning['conditions_met']}/4 · QQQ {qqq_dist:+.1f}% vs SMA200" if qqq_dist is not None else f"Alerta Tech {early_warning['conditions_met']}/4",
+                    "detail": "Disparado por Alerta Tech, Score ≥ 76 o Trampa Goldilocks con ≥ 2 canarios activos.",
+                    "met": bool(early_warning.get("active") or score_now >= euph_min or (trap_active and canaries_active >= 2)),
+                    "reading": f"Alerta Tech {early_warning['conditions_met']}/4 · Canarios {canaries_active}/5",
                 },
                 {
                     "id": "s3",
-                    "title": "Paso 3: Rotación defensiva / liquidez (15–30%)",
-                    "detail": "Si Score ≥ 80 o gira a la baja desde euforia con complacencia (^VXN < 17).",
-                    "met": bool(score_now >= 80.0 or (score_now >= euph_min and pullback_from_high >= 2.0)),
-                    "reading": f"^VXN {vxn_now:.1f} · Desde pico 1M: -{pullback_from_high:.1f} pts" if vxn_now is not None else "N/D",
+                    "title": "Paso 3: Tramo táctico final / liquidez (+20%, núcleo 55%)",
+                    "detail": "Cuando se confirma giro de techo (≥ 3/4 señales) o Score ≥ 80 cediendo impulso.",
+                    "met": bool(top_met >= 3 or score_now >= 80.0 or (score_now >= euph_min and pullback_from_high >= 2.0)),
+                    "reading": f"Confirmación techo {top_met}/4 · ^VXN {vxn_now:.1f}" if vxn_now is not None else f"Confirmación techo {top_met}/4",
                 },
             ],
         }
@@ -831,20 +1138,7 @@ def build_tactical_radar(
         and vix_term_now < 0.95
         and (vix_term_5d is None or vix_term_5d <= 0.0)
     )
-    pct_sec20_now = _clean_float(latest.get("pct_sectors_above_sma20"), 0)
-    sec20_cnt = int(latest["sectors_above_sma20_count"]) if pd.notna(latest.get("sectors_above_sma20_count")) else None
     breadth_thrust = bool(pct_sec20_now is not None and pct_sec20_now >= 45.0)
-
-    qqq_px = _clean_float(latest.get("price_qqq"), 2)
-    qqq_sma20 = _clean_float(latest.get("qqq_sma20"), 2)
-    qqq_sma50 = _clean_float(latest.get("qqq_sma50"), 2)
-    qqq_sma200 = _clean_float(latest.get("qqq_sma200"), 2)
-    qqq_52w = _clean_float(latest.get("qqq_52w_high"), 2)
-
-    smh_px = _clean_float(latest.get("price_smh"), 2)
-    smh_sma50 = _clean_float(latest.get("smh_sma50"), 2)
-    smh_sma200 = _clean_float(latest.get("smh_sma200"), 2)
-    smh_52w = _clean_float(latest.get("smh_52w_high"), 2)
 
     qqq_reclaiming = bool(
         (qqq_px is not None and qqq_sma20 is not None and qqq_px > qqq_sma20)
@@ -942,12 +1236,16 @@ def build_tactical_radar(
 
     # --- Banda orientativa de exposición a bolsa sobre el peso estratégico del inversor ---
     p_key = phase["key"]
-    if score_now >= euph_min or early_warning.get("active"):
+    if score_now >= euph_min or early_warning.get("active") or (trap_active and canaries_active >= 3):
         exp_band = "60–75% de tu peso objetivo"
         exp_note = "Recortar 15–30% de forma escalonada (ver Sección 3 para Mag7/Semis) y aparcar en caja/monetario remunerado."
-    elif score_now >= 65.0:
+    elif score_now >= 65.0 or trap_active:
         exp_band = "80–90% de tu peso objetivo"
-        exp_note = "No añadir capital nuevo; subir stops dinámicos y dejar definida la escalera de recorte."
+        exp_note = (
+            "Trampa Goldilocks activa: no añadir capital nuevo en tech; subir stops chandelier y vigilar canarios de techo."
+            if trap_active
+            else "No añadir capital nuevo; subir stops dinámicos y dejar definida la escalera de recorte."
+        )
     elif score_now < cap_max:
         if p_key == "falling_knife" or monetary_headwind_active:
             exp_band = "85–95% (desplegando Tramo 1)"
@@ -975,6 +1273,9 @@ def build_tactical_radar(
         "max_1m_score": max_1m,
         "signal_phase": phase,
         "monetary_headwind": monetary_headwind,
+        "goldilocks_trap": goldilocks_trap,
+        "top_canaries": top_canaries,
+        "top_confirmation": top_confirmation,
         "proximity": {
             "to_capitulation_pts": to_cap,
             "to_euphoria_pts": to_euph,

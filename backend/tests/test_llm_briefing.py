@@ -322,4 +322,102 @@ def test_gemini_falls_back_to_plain_mode_on_json_mode_timeout(monkeypatch):
     assert res["model"] == "gemini-4-hydrogen"
 
 
+def test_gemini_euphoria_mode_activates_in_uptrend_and_suppresses_in_correction(monkeypatch):
+    _, dash = _build_synthetic_dashboard()
+    captured: list[dict[str, Any]] = []
+
+    ok_payload = {
+        "headline": "Euforia tecnológica concentrada: activar recortes parciales sin tocar el núcleo",
+        "paragraphs": [
+            "Con Top Risk en nivel elevado y amplitud deteriorándose cerca de máximos como en julio de 2024, la disciplina aconseja ejecutar los tramos de recorte calibrados por perfil manteniendo intacto el núcleo del 55%.",
+            "Las revisiones de beneficios y el ritmo de capex en infraestructura de IA siguen sosteniendo a los líderes, pero los frenos de crédito y tipos reales justifican subir stops chandelier y vigilar señales de agotamiento.",
+        ],
+        "tactical_brief": [
+            {"label": "Techo y análogo", "text": "Divergencia de amplitud similar a techos tácticos previos; no perseguir precios."},
+            {"label": "Escalera Mag7/Semis", "text": "Ejecutar Recorte 2 en activos extendidos y vigilar ventas tácticas armadas."},
+            {"label": "Riesgo y núcleo", "text": "Subir stops chandelier y conservar el 55% estructural."},
+        ],
+        "market_catalyst": "Debate sobre retorno del capex IA de hyperscalers y guía trimestral de semiconductores.",
+        "watch_next": "Amplitud sobre SMA50, ruptura de ^VXN y soporte chandelier en líderes de semiconductores.",
+    }
+
+    def fake_post(url: str, headers: dict[str, str], json: dict[str, Any], timeout: float):
+        captured.append(json)
+        return _FakeResponse(
+            200,
+            {"candidates": [{"content": {"parts": [{"text": __import__("json").dumps(ok_payload, ensure_ascii=False)}]}}]},
+        )
+
+    monkeypatch.setattr("app.llm_briefing.requests.post", fake_post)
+
+    euph_hot = {
+        "summary": {"trim_count": 2, "armed_count": 1, "rebuy_count": 0},
+        "assets": [
+            {
+                "ticker": "NVDA",
+                "euphoria_score": 91.0,
+                "level": "trim2",
+                "level_label": "Recorte 2",
+                "armed": True,
+                "confirmation": {"count": 2, "needed": 3},
+            }
+        ],
+        "top_risk": {
+            "score": 58.0,
+            "level": "high",
+            "level_label": "Elevado",
+            "phase": "uptrend",
+            "triggered": 4,
+            "total": 6,
+            "qqq_dd_pct": -1.4,
+            "checklist": [
+                {"key": "breadth50", "label": "Amplitud corta (sobre SMA50)", "triggered": True, "informative": False},
+                {
+                    "key": "credit_brake",
+                    "label": "Freno de crédito HYG/LQD · HY OAS (informativo)",
+                    "triggered": True,
+                    "informative": True,
+                    "group": "macro_brake",
+                },
+            ],
+            "real_tops_backtest": {
+                "peaks": [
+                    {
+                        "peak_date": "2024-07-10",
+                        "max_dd_pct": -13.6,
+                        "max_top_risk_window": 68.0,
+                        "lead_sessions": -3,
+                        "avoided_dd_pct": -12.8,
+                    }
+                ],
+                "summary": {"detected_peaks": 4, "total_peaks": 4, "precision_pct": 100.0},
+            },
+        },
+    }
+
+    res_hot = enrich_daily_briefing_with_gemini(dash, euphoria=euph_hot, api_key="test-key", enable_grounding=True)
+    assert res_hot["source"] == "gemini"
+    usr_hot = captured[-1]["contents"][0]["parts"][0]["text"]
+    assert "MODO EUFORIA / VIGILANCIA DE TECHO ACTIVO" in usr_hot
+    assert '"euphoria_mode_active":true' in usr_hot
+    assert "armed_for_tactical_sell" in usr_hot
+    assert "macro_credit_brakes_active" in usr_hot
+    assert "real_tops_reference" in usr_hot
+
+    # Si QQQ ya está en fase de corrección y no hay activos calientes, NO debe activarse Modo Euforia
+    dash_cold = json.loads(json.dumps(dash))
+    dash_cold["summary"]["growth_macro_score"] = 36.0
+    euph_corr = json.loads(json.dumps(euph_hot))
+    euph_corr["top_risk"]["phase"] = "correction"
+    euph_corr["summary"] = {"trim_count": 0, "armed_count": 0, "rebuy_count": 1}
+    euph_corr["assets"] = [
+        {"ticker": "NVDA", "euphoria_score": 18.0, "level": "rebuy", "level_label": "Zona recompra", "armed": False}
+    ]
+
+    enrich_daily_briefing_with_gemini(dash_cold, euphoria=euph_corr, api_key="test-key", enable_grounding=False)
+    usr_cold = captured[-1]["contents"][0]["parts"][0]["text"]
+    assert "MODO EUFORIA / VIGILANCIA DE TECHO ACTIVO" not in usr_cold
+    assert '"euphoria_mode_active":false' in usr_cold
+
+
 

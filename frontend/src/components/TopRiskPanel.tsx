@@ -16,12 +16,24 @@ function pct(v: number | null | undefined, digits = 0): string {
   return v === null || v === undefined ? "N/D" : `${v.toFixed(digits)}%`;
 }
 
+function fmtLead(sessions: number | null | undefined): string {
+  if (sessions === null || sessions === undefined) return "Sin aviso";
+  if (sessions < 0) return `${Math.abs(sessions)} ses. antes`;
+  if (sessions === 0) return "En el pico (0s)";
+  return `+${sessions} ses. tras pico`;
+}
+
 export function TopRiskPanel({ data }: { data: TopRiskPayload }) {
   const tone = TONE[data.level_tone] ?? TONE.slate;
   const score = data.score ?? 0;
   const counted = data.checklist.filter((c) => !c.informative);
   const informative = data.checklist.filter((c) => c.informative);
+  const volInfo = informative.filter((c) => c.group !== "macro_brake");
+  const macroBrakes = informative.filter((c) => c.group === "macro_brake");
+  const brakesActive = data.macro_brakes_active ?? macroBrakes.filter((c) => c.triggered).length;
+  const brakesTotal = data.macro_brakes_total ?? macroBrakes.length;
   const bt = data.backtest;
+  const rt = data.real_tops_backtest;
 
   return (
     <div id="top-risk-panel" className="mt-4 rounded-2xl border border-[#DDD6FE] bg-gradient-to-br from-[#FAF5FF] via-white to-white p-4">
@@ -79,7 +91,19 @@ export function TopRiskPanel({ data }: { data: TopRiskPayload }) {
           </span>
           <span className="rounded-full border border-[#E5E7EB] bg-[#F8FAFC] px-2 py-0.5 font-bold text-[#64748B]">
             Relevancia ×{data.relevance_factor?.toFixed(2) ?? "N/D"}
+            {data.heat_peak !== null ? ` · calor máx. 3M ${data.heat_peak.toFixed(0)}` : ""}
           </span>
+          {brakesTotal > 0 && (
+            <span
+              className={`rounded-full border px-2 py-0.5 font-bold ${
+                brakesActive >= 2
+                  ? "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]"
+                  : "border-[#E5E7EB] bg-[#F8FAFC] text-[#64748B]"
+              }`}
+            >
+              Frenos macro/crédito: {brakesActive}/{brakesTotal} (peso 0%)
+            </span>
+          )}
         </div>
       </div>
 
@@ -124,9 +148,9 @@ export function TopRiskPanel({ data }: { data: TopRiskPayload }) {
               </li>
             ))}
           </ul>
-          {informative.length > 0 && (
+          {volInfo.length > 0 && (
             <ul className="mt-2 space-y-1 border-t border-dashed border-[#E2E8F0] pt-2 text-[11.5px] text-[#64748B]">
-              {informative.map((c) => (
+              {volInfo.map((c) => (
                 <li key={c.key} className="flex items-start gap-2">
                   {c.triggered ? <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#D97706]" /> : <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#E2E8F0]" />}
                   <span>
@@ -136,6 +160,25 @@ export function TopRiskPanel({ data }: { data: TopRiskPayload }) {
                 </li>
               ))}
             </ul>
+          )}
+          {macroBrakes.length > 0 && (
+            <div className="mt-2.5 border-t border-dashed border-[#E2E8F0] pt-2">
+              <div className="flex items-center justify-between gap-2 text-[10px] font-bold tracking-[0.05em] text-[#475569] uppercase">
+                <span>Frenos de crédito, tipos, liquidez y ciclo</span>
+                <span className="tabular-nums text-[#64748B]">{brakesActive}/{brakesTotal} · peso 0%</span>
+              </div>
+              <ul className="mt-1.5 space-y-1 text-[11.5px] text-[#475569]">
+                {macroBrakes.map((c) => (
+                  <li key={c.key} className="flex items-start gap-2">
+                    {c.triggered ? <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#D97706]" /> : <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#E2E8F0]" />}
+                    <span>
+                      <span className={c.triggered ? "font-semibold text-[#92400E]" : ""}>{c.label.replace(" (informativo)", "")}</span>
+                      <span className="block text-[10.5px] text-[#64748B]">{c.reading}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </div>
       </div>
@@ -208,6 +251,93 @@ export function TopRiskPanel({ data }: { data: TopRiskPayload }) {
           </p>
         </div>
       </div>
+
+      {/* Backtest de techos reales (estudio de eventos) */}
+      {rt && rt.peaks.length > 0 && (
+        <div className="mt-3 rounded-xl border border-[#EDF0F3] bg-white p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-[11px] font-bold tracking-[0.06em] text-[#1E293B] uppercase">
+                Backtest de techos tecnológicos reales ({rt.reference} · caídas ≥ {Math.abs(rt.min_drawdown_pct).toFixed(0)}%)
+              </div>
+              <p className="text-[11px] text-[#64748B]">
+                ¿Con cuántas sesiones avisó Top Risk ≥ {data.gate_threshold}, qué caída adicional evitó y cuántas alarmas fueron falsas?
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5 text-[10.5px] tabular-nums">
+              <span className="rounded-md bg-[#F5F3FF] px-2 py-0.5 font-bold text-[#5B21B6] ring-1 ring-[#DDD6FE]">
+                Detectados: {rt.summary.detected_peaks}/{rt.summary.total_peaks} ({pct(rt.summary.detection_rate_pct)})
+              </span>
+              <span className="rounded-md bg-[#F8FAFC] px-2 py-0.5 font-semibold text-[#334155] ring-1 ring-[#E2E8F0]">
+                Mediana aviso: {fmtLead(rt.summary.median_lead_sessions)}
+              </span>
+              <span className="rounded-md bg-[#FEF2F2] px-2 py-0.5 font-bold text-[#991B1B] ring-1 ring-[#FECACA]">
+                Caída media tras señal: {pct(rt.summary.avg_avoided_dd_pct, 1)}
+              </span>
+              <span className="rounded-md bg-[#ECFDF5] px-2 py-0.5 font-bold text-[#15803D] ring-1 ring-[#BBF7D0]">
+                Precisión episodios: {rt.summary.true_warnings}/{rt.summary.warning_episodes} ({pct(rt.summary.precision_pct)})
+                {rt.summary.false_alarms > 0 && rt.summary.false_alarm_opp_cost_3m_pct !== null
+                  ? ` · coste falsa alarma 3M ${formatSigned(rt.summary.false_alarm_opp_cost_3m_pct, "%", 1)}`
+                  : ""}
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-2 overflow-x-auto">
+            <table id="real-tops-backtest" className="w-full min-w-[660px] text-[11.5px] tabular-nums">
+              <thead>
+                <tr className="text-left text-[10px] text-[#64748B] uppercase">
+                  <th className="py-1 pr-2">Techo ({rt.reference})</th>
+                  <th className="py-1 pr-2 text-right">Desplome hasta suelo</th>
+                  <th className="py-1 pr-2 text-right">Top Risk máx.</th>
+                  <th className="py-1 pr-2 text-right">Aviso ≥ {data.gate_threshold}</th>
+                  <th className="py-1 pr-2 text-right">QQQ al avisar</th>
+                  <th className="py-1 pr-2 text-right">Caída restante evitada</th>
+                  <th className="py-1 pr-2 text-right">Cesta en recorte</th>
+                  <th className="py-1 text-right">Frenos macro</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F1F5F9]">
+                {rt.peaks.map((pk) => (
+                  <tr key={pk.peak_date}>
+                    <td className="py-1.5 pr-2 font-semibold text-[#111827]">
+                      {formatDateES(pk.peak_date)}
+                      {pk.peak_price !== null ? <span className="ml-1 font-normal text-[#64748B]">(${pk.peak_price.toFixed(0)})</span> : null}
+                    </td>
+                    <td className="py-1.5 pr-2 text-right font-bold text-[#B91C1C]">
+                      {formatSigned(pk.max_dd_pct, "%", 1)}
+                      <span className="ml-1 font-normal text-[10.5px] text-[#64748B]">({pk.sessions_to_trough}s)</span>
+                    </td>
+                    <td className="py-1.5 pr-2 text-right font-bold text-[#5B21B6]">
+                      {pk.max_top_risk_window !== null ? pk.max_top_risk_window.toFixed(0) : "N/D"}
+                      {pk.top_risk_at_peak !== null ? <span className="ml-1 font-normal text-[10.5px] text-[#64748B]">(pico {pk.top_risk_at_peak.toFixed(0)})</span> : null}
+                    </td>
+                    <td className="py-1.5 pr-2 text-right">
+                      {pk.detected ? (
+                        <span className="font-semibold text-[#111827]">{fmtLead(pk.lead_sessions)}</span>
+                      ) : pk.prewarned ? (
+                        <span className="text-[#92400E]">Pre-aviso ≥35 ({fmtLead(pk.prewarn_lead_sessions)})</span>
+                      ) : (
+                        <span className="text-[#94A3B8]">No detectado</span>
+                      )}
+                    </td>
+                    <td className="py-1.5 pr-2 text-right text-[#475569]">
+                      {pk.qqq_change_at_signal_pct !== null ? formatSigned(pk.qqq_change_at_signal_pct, "%", 1) : "—"}
+                    </td>
+                    <td className="py-1.5 pr-2 text-right font-semibold text-[#15803D]">
+                      {pk.avoided_dd_pct !== null ? formatSigned(pk.avoided_dd_pct, "%", 1) : "—"}
+                    </td>
+                    <td className="py-1.5 pr-2 text-right">
+                      {pk.assets_in_trim_pct !== null ? `${pk.assets_in_trim_pct.toFixed(0)}%` : "N/D"}
+                    </td>
+                    <td className="py-1.5 text-right text-[#64748B]">{pk.macro_brakes_active}/4</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

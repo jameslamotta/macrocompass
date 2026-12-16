@@ -139,6 +139,37 @@ def _parse_top_risk_signature(sig: str | None) -> tuple[str | None, int | None]:
     return None, None
 
 
+def _radar_top_tokens(radar: dict[str, Any] | None) -> list[str]:
+    """Tokens deduplicables de Trampa Goldilocks ('GT:1') y Canarios de Techo ('CN:<n>')."""
+    if not isinstance(radar, dict):
+        return []
+    tokens: list[str] = []
+    if (radar.get("goldilocks_trap") or {}).get("active"):
+        tokens.append("GT:1")
+    canaries = radar.get("top_canaries") or {}
+    if canaries.get("relevant") and canaries.get("active_count") is not None:
+        tokens.append(f"CN:{int(canaries['active_count'])}")
+    return tokens
+
+
+def _parse_radar_top_tokens(sig: str | None) -> tuple[bool, int | None]:
+    """Extrae (goldilocks_trap_prev, canaries_prev) de una firma previa."""
+    gt_prev = False
+    cn_prev: int | None = None
+    if not sig:
+        return gt_prev, cn_prev
+    for part in str(sig).split(","):
+        part = part.strip()
+        if part == "GT:1":
+            gt_prev = True
+        elif part.startswith("CN:"):
+            try:
+                cn_prev = int(part.split(":", 1)[1])
+            except ValueError:
+                pass
+    return gt_prev, cn_prev
+
+
 def _extract_euphoria_alert_state(euphoria_payload: dict[str, Any] | None) -> dict[str, Any]:
     """Extrae activos en zona de venta (trim1/trim2/sell), zona de recompra y firma deduplicable."""
     if not euphoria_payload or not isinstance(euphoria_payload, dict):
@@ -308,12 +339,19 @@ def _usd(x: Any) -> str:
 
 
 def _asset_trade_plan(a: dict[str, Any]) -> str:
-    """Plan táctico con niveles de precio: stop chandelier, próximo tramo y señales de techo."""
+    """Plan táctico con perfil, niveles de precio, estado armado y señales de techo."""
     lv = str(a.get("level") or "")
     pl = a.get("price_levels") or {}
     kp = a.get("kpis") or {}
     conf = a.get("confirmation") or {}
+    prof = a.get("asset_profile") or {}
     parts: list[str] = []
+    if prof.get("label"):
+        parts.append(str(prof["label"]))
+    if a.get("armed"):
+        parts.append("🎯 Venta táctica ARMADA")
+    elif a.get("holding_rocket"):
+        parts.append("🚀 inercia vertical sin grietas")
     stop = kp.get("chandelier_stop")
     if stop is not None and lv in ("trim1", "trim2", "sell", "watch"):
         sd = kp.get("stop_dist_pct")
@@ -347,8 +385,15 @@ def _top_risk_block(tr: dict[str, Any] | None) -> list[str]:
         active = [c["label"] for c in (tr.get("checklist") or []) if c.get("triggered") and not c.get("informative")]
         if active:
             out.append("• Activas: " + "; ".join(active[:4]))
+        brakes = [
+            c["label"].replace(" (informativo)", "")
+            for c in (tr.get("checklist") or [])
+            if c.get("triggered") and c.get("group") == "macro_brake"
+        ]
+        if brakes:
+            out.append("• Frenos macro/crédito: " + "; ".join(brakes[:4]))
         if tr.get("gate_active"):
-            out.append("• Puerta macro por Top Risk activa: Recorte 2 habilitado con Euphoria ≥ 75.")
+            out.append("• Puerta macro por Top Risk activa: Recorte 2 habilitado sobre umbral de perfil.")
     return out
 
 
@@ -436,6 +481,19 @@ def evaluate_alert_trigger(
         elif cur_rank >= 1 and n_now >= 3 and (prev_n is None or prev_n < 3):
             reasons.append(f"Pre-aviso de techo tech: {n_now} de {total} señales de techo activas (Top Risk {tr.get('score'):.0f}/100)")
 
+    # Trampa Goldilocks y Canarios de Techo (Sección 1 · deduplicados por token GT:1 / CN:n)
+    radar = summary.get("tactical_radar") or {}
+    prev_gt, prev_cn = _parse_radar_top_tokens(last_alert.get("euphoria_signature"))
+    gtrap = radar.get("goldilocks_trap") or {}
+    if gtrap.get("active") and not prev_gt:
+        ms = gtrap.get("market_subscore")
+        mc = gtrap.get("macro_subscore")
+        detail = f" (Mercado {ms:.0f} vs Macro {mc:.0f})" if (ms is not None and mc is not None) else ""
+        reasons.append(f"Trampa Goldilocks activa{detail}")
+    canaries = radar.get("top_canaries") or {}
+    if canaries.get("relevant") and int(canaries.get("active_count") or 0) >= 3 and (prev_cn is None or prev_cn < 3):
+        reasons.append(f"Canarios de techo: {int(canaries['active_count'])}/{int(canaries.get('total') or 5)} activos")
+
     # Resumen semanal único al cierre de viernes (o sábado si el viernes fue festivo en EE. UU.)
     as_of_str = str(payload.get("as_of_date") or "")
     last_as_of_str = str(last_alert.get("as_of_date") or "")
@@ -515,6 +573,23 @@ def format_alert_message(
 
     if (radar.get("monetary_headwind") or {}).get("active"):
         lines.append("• ⚠️ Freno monetario activo: espaciar tramos 3–4 semanas.")
+
+    gtrap = radar.get("goldilocks_trap") or {}
+    if gtrap.get("active"):
+        ms = gtrap.get("market_subscore")
+        mc = gtrap.get("macro_subscore")
+        mm_txt = f" (Mercado {ms:.0f} vs Macro {mc:.0f})" if (ms is not None and mc is not None) else ""
+        lines.append(f"• ⚠️ {gtrap.get('label', 'Trampa Goldilocks activa')}{mm_txt}: no perseguir rallies; gestionar recortes en Sección 3.")
+
+    canaries = radar.get("top_canaries") or {}
+    if canaries.get("relevant") and int(canaries.get("active_count") or 0) >= 2:
+        c_active = [c["label"].split(" (")[0] for c in (canaries.get("items") or []) if c.get("active")]
+        tconf = radar.get("top_confirmation") or {}
+        t_txt = f" · Giro techo {tconf.get('met_count', 0)}/{tconf.get('total', 4)}" if tconf.get("relevant") else ""
+        lines.append(
+            f"• 🐤 Canarios de techo {canaries['active_count']}/{canaries.get('total', 5)}{t_txt}: "
+            + ("; ".join(c_active[:4]) if c_active else str(canaries.get("status", "")))
+        )
 
     lines.extend(
         [
@@ -710,7 +785,8 @@ def run_alert_check(
 
     _euph_state = _extract_euphoria_alert_state(euphoria_payload)
     euph_sig = _euph_state["signature"]  # solo activos en zona de venta (asunto del email)
-    euph_full_sig = _euph_state["full_signature"]  # incluye token Top Risk (dedupe de pre-avisos)
+    _radar_toks = _radar_top_tokens((payload.get("summary") or {}).get("tactical_radar"))
+    euph_full_sig = ",".join(x for x in (_euph_state["full_signature"], *_radar_toks) if x)
     last_alert = database.get_last_alert()
     should_send, reasons = evaluate_alert_trigger(
         payload,

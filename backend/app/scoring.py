@@ -1867,6 +1867,8 @@ def build_dashboard_payload(
         euph_min=euph_min,
         phase_key=tactical_radar["signal_phase"]["key"],
         monetary_headwind=bool(tactical_radar["monetary_headwind"]["active"]),
+        goldilocks_trap=bool((tactical_radar.get("goldilocks_trap") or {}).get("active")),
+        top_canaries_count=int((tactical_radar.get("top_canaries") or {}).get("active_count", 0)),
     )
     global_context = build_global_context(scored, latest)
     historical_analog = compute_historical_analog(
@@ -2301,8 +2303,8 @@ def build_daily_macro_briefing(
         )
         plan_title = "Venta escalonada (10/15/20%)"
         plan_text = (
-            "Recortar en fuerza por tramos (10% en Recorte 1, +15% en Recorte 2, +20% con confirmación) manteniendo siempre el núcleo del 55%. "
-            "Priorizar traspasos entre fondos indexados cuando sea posible para diferir impuestos."
+            "Recortar en fuerza por tramos (10% en Recorte 1, +15% en Recorte 2, +20% con confirmación) manteniendo siempre el núcleo del 55% "
+            "y ajustando stops dinámicos conforme madura el rally."
         )
     else:
         turn_title = "Equilibrio · Próximo catalizador"

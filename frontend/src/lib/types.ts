@@ -237,6 +237,34 @@ export interface TacticalKeyLevel {
   trim_zone: number | null;
 }
 
+export interface GoldilocksTrap {
+  active: boolean;
+  severity: "none" | "watch" | "high" | string;
+  market_subscore: number | null;
+  macro_subscore: number | null;
+  divergence_pts: number | null;
+  label: string;
+  summary: string;
+  action: string;
+}
+
+export interface TopCanaryItem {
+  id: string;
+  label: string;
+  active: boolean;
+  reading: string;
+}
+
+export interface TopCanaries {
+  relevant: boolean;
+  active_count: number;
+  total: number;
+  status: string;
+  tone: string;
+  summary: string;
+  items: TopCanaryItem[];
+}
+
 export interface TacticalRadar {
   consecutive_days_in_regime: number;
   score_5d_delta: number | null;
@@ -245,6 +273,9 @@ export interface TacticalRadar {
   max_1m_score: number | null;
   signal_phase: TacticalSignalPhase;
   monetary_headwind: MonetaryHeadwind;
+  goldilocks_trap?: GoldilocksTrap;
+  top_canaries?: TopCanaries;
+  top_confirmation?: BottomConfirmation;
   proximity: TacticalProximity;
   tranche_plan: TranchePlan;
   bottom_confirmation?: BottomConfirmation;
@@ -726,14 +757,28 @@ export interface EuphoriaSeriesPoint {
   date: string;
   price: number | null;
   sma200: number | null;
+  chandelier_stop?: number | null;
   euphoria: number | null;
   level: EuphoriaLevelKey | null;
+}
+
+export interface EuphoriaAssetProfile {
+  key: "basket_etf" | "high_beta" | "large_cap" | string;
+  label: string;
+  thresholds: {
+    watch: number;
+    trim1: number;
+    trim2: number;
+    sell: number;
+    ext_min: number;
+  };
 }
 
 export interface EuphoriaAsset {
   ticker: string;
   name: string;
   baskets: string[];
+  asset_profile?: EuphoriaAssetProfile;
   price: number | null;
   euphoria_score: number | null;
   euphoria_1m_delta: number | null;
@@ -741,6 +786,8 @@ export interface EuphoriaAsset {
   level_label: string;
   level_tone: string;
   missing_confirmation: boolean;
+  armed?: boolean;
+  holding_rocket?: boolean;
   action: string;
   components: EuphoriaComponent[];
   kpis: {
@@ -768,6 +815,8 @@ export interface EuphoriaAsset {
   };
   confirmation: {
     confirmed: boolean;
+    armed?: boolean;
+    holding_rocket?: boolean;
     count?: number;
     total?: number;
     needed?: number;
@@ -785,6 +834,7 @@ export interface EuphoriaAsset {
     baseline_avg_1y_pct?: number | null;
     baseline_pct_positive_1y?: number | null;
     by_threshold: EuphoriaBacktestRow[];
+    confirmed_sell_stats?: EuphoriaBacktestRow | null;
     rebuy_stats?: EuphoriaBacktestRow | null;
   };
   strategy_comparison: {
@@ -807,6 +857,7 @@ export interface TopRiskCheckItem {
   triggered: boolean;
   reading: string;
   informative: boolean;
+  group?: "core" | "volatility_info" | "macro_brake" | string;
 }
 
 export interface TopRiskComponent {
@@ -826,6 +877,42 @@ export interface TopRiskBacktestRow {
   prob_dd10_pct: number | null;
 }
 
+export interface RealTopPeak {
+  peak_date: string;
+  peak_price: number | null;
+  trough_date: string;
+  max_dd_pct: number | null;
+  sessions_to_trough: number;
+  top_risk_at_peak: number | null;
+  max_top_risk_window: number | null;
+  detected: boolean;
+  prewarned: boolean;
+  lead_sessions: number | null;
+  prewarn_lead_sessions: number | null;
+  qqq_change_at_signal_pct: number | null;
+  avoided_dd_pct: number | null;
+  assets_in_trim_pct: number | null;
+  macro_brakes_active: number;
+}
+
+export interface RealTopsBacktest {
+  reference: string;
+  min_drawdown_pct: number;
+  peaks: RealTopPeak[];
+  summary: {
+    total_peaks: number;
+    detected_peaks: number;
+    detection_rate_pct: number | null;
+    median_lead_sessions: number | null;
+    avg_avoided_dd_pct: number | null;
+    warning_episodes: number;
+    true_warnings: number;
+    false_alarms: number;
+    precision_pct: number | null;
+    false_alarm_opp_cost_3m_pct: number | null;
+  };
+}
+
 export interface TopRiskPayload {
   score: number | null;
   level: "low" | "moderate" | "high" | "critical";
@@ -837,6 +924,8 @@ export interface TopRiskPayload {
   gate_threshold: number;
   triggered: number;
   total: number;
+  macro_brakes_active?: number;
+  macro_brakes_total?: number;
   components: TopRiskComponent[];
   checklist: TopRiskCheckItem[];
   phase: "uptrend" | "correction";
@@ -854,6 +943,7 @@ export interface TopRiskPayload {
     baseline_prob_dd10_pct: number | null;
     by_level: TopRiskBacktestRow[];
   };
+  real_tops_backtest?: RealTopsBacktest | null;
   series: Array<{ date: string; top_risk: number | null; breadth: number | null; qqq: number | null }>;
 }
 
@@ -880,6 +970,7 @@ export interface EuphoriaPayload {
   summary: {
     counts: Record<string, number>;
     trim_count?: number;
+    armed_count?: number;
     rebuy_count?: number;
     top: Array<{ ticker: string; euphoria_score: number | null; level_label: string }>;
     most_oversold?: Array<{ ticker: string; euphoria_score: number | null; dist_sma200_pct: number | null }>;

@@ -80,6 +80,52 @@ TOP_RISK_LEVELS: list[dict[str, Any]] = [
 ]
 TOP_RISK_GATE = 50.0
 
+# Fase B · Perfiles de volatilidad y ventana causal de armado tras pico de euforia
+HIGH_BETA_TICKERS: frozenset[str] = frozenset({"NVDA", "TSLA", "AMD", "MU", "MRVL"})
+BASKET_ETF_TICKERS: frozenset[str] = frozenset({"MAG7", "SMH", "SOXX"})
+ARMED_SELL_WINDOW = 30   # ~6 semanas bursátiles de memoria causal tras alcanzar el umbral de venta táctica
+TRIM_HOOK_WINDOW = 20    # ~4 semanas para detectar primera pérdida de inercia antes de recortar cohetes verticales
+TRIM_HOOK_PTS = 2.5      # caída mínima desde pico reciente de Euphoria si hay 0/6 señales y puerta macro inactiva
+
+ASSET_PROFILES: dict[str, dict[str, Any]] = {
+    "basket_etf": {
+        "key": "basket_etf",
+        "label": "Cesta / ETF",
+        "watch": 65.0,
+        "trim1_bounds": (76.0, 84.0),
+        "trim2_bounds": (85.0, 91.0),
+        "sell_bounds": (90.0, 96.0),
+        "ext_min": 82.0,
+    },
+    "high_beta": {
+        "key": "high_beta",
+        "label": "Alto beta",
+        "watch": 66.0,
+        "trim1_bounds": (74.0, 83.0),
+        "trim2_bounds": (82.0, 90.0),
+        "sell_bounds": (87.0, 95.0),
+        "ext_min": 84.0,
+    },
+    "large_cap": {
+        "key": "large_cap",
+        "label": "Megacap",
+        "watch": 65.0,
+        "trim1_bounds": (74.0, 81.0),
+        "trim2_bounds": (83.0, 89.0),
+        "sell_bounds": (88.0, 94.0),
+        "ext_min": 82.0,
+    },
+}
+
+
+def asset_profile_meta(ticker: str | None) -> dict[str, Any]:
+    """Devuelve la especificación de perfil para un ticker (basket_etf / high_beta / large_cap)."""
+    if ticker in BASKET_ETF_TICKERS:
+        return ASSET_PROFILES["basket_etf"]
+    if ticker in HIGH_BETA_TICKERS:
+        return ASSET_PROFILES["high_beta"]
+    return ASSET_PROFILES["large_cap"]
+
 # Escalera conservadora de venta (5 niveles de menor a mayor euforia)
 LADDER: list[dict[str, Any]] = [
     {
@@ -265,26 +311,110 @@ def compute_euphoria_context(scored: pd.DataFrame) -> pd.DataFrame:
 # Euphoria Score por activo (estrictamente causal)
 # ======================================================================
 
+def compute_profile_thresholds(
+    euph: pd.Series,
+    ticker: str | None = None,
+) -> pd.DataFrame:
+    """Calibra umbrales causales por activo combinando su perfil de volatilidad y sus percentiles 10A propios.
+
+    Evita vender demasiado pronto cestas/ETFs en tendencia persistente (p. ej. SMH/SOXX) o perder techos
+    en valores de beta alta cuya distribución histórica difiere de 75/85/90 universales.
+    """
+    idx = euph.index
+    prof = asset_profile_meta(ticker)
+    q80 = euph.rolling(window=PERCENTILE_WINDOW, min_periods=PERCENTILE_MIN_PERIODS).quantile(0.80)
+    q88 = euph.rolling(window=PERCENTILE_WINDOW, min_periods=PERCENTILE_MIN_PERIODS).quantile(0.88)
+    q94 = euph.rolling(window=PERCENTILE_WINDOW, min_periods=PERCENTILE_MIN_PERIODS).quantile(0.94)
+
+    b1 = prof["trim1_bounds"]
+    b2 = prof["trim2_bounds"]
+    b3 = prof["sell_bounds"]
+
+    th_watch = pd.Series(float(prof["watch"]), index=idx, dtype=float)
+    th_trim1 = q80.clip(b1[0], b1[1]).fillna(75.0)
+    th_trim2 = pd.Series(
+        np.maximum(th_trim1.to_numpy(float) + 5.0, q88.clip(b2[0], b2[1]).fillna(85.0).to_numpy(float)),
+        index=idx,
+        dtype=float,
+    )
+    th_sell = pd.Series(
+        np.maximum(th_trim2.to_numpy(float) + 3.0, q94.clip(b3[0], b3[1]).fillna(90.0).to_numpy(float)),
+        index=idx,
+        dtype=float,
+    )
+    ext_min = pd.Series(float(prof["ext_min"]), index=idx, dtype=float)
+    return pd.DataFrame(
+        {
+            "th_watch": th_watch,
+            "th_trim1": th_trim1,
+            "th_trim2": th_trim2,
+            "th_sell": th_sell,
+            "ext_min": ext_min,
+        },
+        index=idx,
+    )
+
+
 def classify_levels(
     euph: pd.Series,
     dist200: pd.Series,
     ext200: pd.Series,
     confirm: pd.Series,
     gate: pd.Series,
-) -> pd.Series:
-    """Clasifica cada sesión en un nivel de la escalera (hold/watch/trim1/trim2/sell/rebuy)."""
+    th_df: pd.DataFrame | None = None,
+    top_signals: pd.Series | None = None,
+) -> tuple[pd.Series, pd.Series, pd.Series]:
+    """Clasifica cada sesión en (level, armed_sell, holding_rocket) de forma estrictamente causal.
+
+    - Mantiene intacto el Euphoria Score.
+    - «Filtro anti-corte vertical»: en Recorte 1/2 exige al menos una primera grieta de inercia
+      (caída ≥ 2.5 pts desde el pico de 20 sesiones, ≥ 1 señal de techo, puerta macro activa o clímax ≥ th_sell).
+    - «Ventana de armado (30s)»: si el activo alcanzó ≥ th_sell en las últimas 30 sesiones, sigue sobre/junto
+      a su SMA200 (≥ -2%) con Euphoria ≥ 50 y se activan ≥ 3 de 6 señales de techo, ejecuta la Venta táctica (+20%)
+      evitando la paradoja de que el Score ya haya bajado de 90 justo el día en que se confirma la ruptura.
+    """
     idx = euph.index
     e = euph
     g = gate.reindex(idx).fillna(False).astype(bool)
-    ext_high = ext200 >= 82.0
+    conf = confirm.reindex(idx).fillna(False).astype(bool)
+
+    if th_df is not None:
+        th_watch = th_df["th_watch"].reindex(idx).fillna(65.0)
+        th_trim1 = th_df["th_trim1"].reindex(idx).fillna(75.0)
+        th_trim2 = th_df["th_trim2"].reindex(idx).fillna(85.0)
+        th_sell = th_df["th_sell"].reindex(idx).fillna(90.0)
+        ext_min = th_df["ext_min"].reindex(idx).fillna(82.0)
+    else:
+        th_watch = pd.Series(65.0, index=idx, dtype=float)
+        th_trim1 = pd.Series(75.0, index=idx, dtype=float)
+        th_trim2 = pd.Series(85.0, index=idx, dtype=float)
+        th_sell = pd.Series(90.0, index=idx, dtype=float)
+        ext_min = pd.Series(82.0, index=idx, dtype=float)
+
+    ext_high = (ext200 >= ext_min).fillna(False)
+
+    if top_signals is not None:
+        n_sig = top_signals.reindex(idx).fillna(0.0)
+        e_peak_hook = e.rolling(TRIM_HOOK_WINDOW, min_periods=1).max()
+        trim_ready = ((e <= e_peak_hook - TRIM_HOOK_PTS) | (n_sig >= 1.0) | g | (e >= th_sell)).fillna(False)
+    else:
+        trim_ready = pd.Series(True, index=idx, dtype=bool)
+
+    holding_rocket = ((e >= th_trim1) & ext_high & (~trim_ready)).fillna(False)
+
+    e_peak_arm = e.rolling(ARMED_SELL_WINDOW, min_periods=1).max()
+    armed_window_ok = ((e_peak_arm >= th_sell) & (dist200 >= -2.0) & (e >= 50.0)).fillna(False)
+
     level = pd.Series(np.nan, index=idx, dtype=object)
     level = level.mask(e.notna(), "hold")
     level = level.mask((e <= 22.0) & (dist200 <= -5.0), "rebuy")
-    level = level.mask(e >= 65.0, "watch")
-    level = level.mask((e >= 75.0) & ext_high, "trim1")
-    level = level.mask(((e >= 85.0) & ext_high) | ((e >= 75.0) & ext_high & g), "trim2")
-    level = level.mask((e >= 90.0) & confirm.reindex(idx).fillna(False).astype(bool), "sell")
-    return level
+    level = level.mask(e >= th_watch, "watch")
+    level = level.mask((e >= th_trim1) & ext_high & trim_ready, "trim1")
+    level = level.mask((((e >= th_trim2) & trim_ready) | ((e >= th_trim1) & g)) & ext_high, "trim2")
+    level = level.mask(armed_window_ok & conf, "sell")
+
+    armed_waiting = (armed_window_ok & (~conf)).fillna(False)
+    return level, armed_waiting, holding_rocket
 
 
 def compute_euphoria_frame(
@@ -292,8 +422,9 @@ def compute_euphoria_frame(
     bench: pd.Series | None,
     ctx: pd.Series,
     gate: pd.Series,
+    ticker: str | None = None,
 ) -> pd.DataFrame:
-    """Calcula componentes, Euphoria Score calibrado, confirmación y nivel para un activo."""
+    """Calcula componentes, Euphoria Score calibrado (intacto), umbrales de perfil, confirmación y nivel."""
     idx = price.index
     p = price.astype(float)
     sma200 = p.rolling(200, min_periods=200).mean()
@@ -383,7 +514,10 @@ def compute_euphoria_frame(
     top_signals = sigs.sum(axis=1).astype(float).where(p.notna())
     confirm = (top_signals >= CONFIRM_MIN).fillna(False)
 
-    level = classify_levels(euph, dist200, ext200, confirm, gate)
+    th_df = compute_profile_thresholds(euph, ticker=ticker)
+    level, armed_waiting, holding_rocket = classify_levels(
+        euph, dist200, ext200, confirm, gate, th_df=th_df, top_signals=top_signals
+    )
 
     return pd.DataFrame(
         {
@@ -406,6 +540,13 @@ def compute_euphoria_frame(
             "c_relative": rel,
             "c_context": ctx.reindex(idx),
             "euphoria": euph,
+            "th_watch": th_df["th_watch"],
+            "th_trim1": th_df["th_trim1"],
+            "th_trim2": th_df["th_trim2"],
+            "th_sell": th_df["th_sell"],
+            "ext_min": th_df["ext_min"],
+            "armed_waiting": armed_waiting,
+            "holding_rocket": holding_rocket,
             "below_sma20": below_sma20.fillna(False),
             "rsi_divergence": rsi_div.fillna(False),
             "below_stop": below_stop.fillna(False),
@@ -445,9 +586,8 @@ def compute_top_risk(
     """Top Risk Score (0–100) causal: vulnerabilidad de techo del mercado tecnológico.
 
     Combina amplitud/participación (70%), ruptura de volatilidad (15%) y confirmación de agotamiento (15%) y lo condiciona
-    a que el índice siga cerca de máximos (si ya corrigió >12% deja de ser un «techo»).
-    Calibrado con QQQ (2006–hoy): cerca de máximos, un Top Risk ≥ 65 precedió caídas ≥10% a 3M en ~5 de cada 10 casos
-    (frente a ~15% en la muestra general).
+    tanto a que el índice siga cerca de máximos como a que haya existido euforia reciente (tr_heat_peak), evitando falsas
+    alarmas de «techo» al salir de mercados bajistas fríos. Incluye además 4 frenos macro/crédito informativos (peso 0%).
     """
     idx = scored.index
     stocks = [t for t in frames if t not in _BREADTH_EXCLUDE]
@@ -486,8 +626,6 @@ def compute_top_risk(
         ],
         idx,
     )
-    # Volatilidad como DISPARADOR (no como complacencia): el backtest 2009+ muestra que un VXN bajo en máximos
-    # no anticipa caídas a 3M; lo que sí aporta es la ruptura de VXN desde mínimos.
     vol_c = _interp(vxn_jump, [0.0, 10.0, 25.0, 50.0], [0.0, 20.0, 70.0, 100.0])
     confirm_c = _weighted(
         [
@@ -497,11 +635,25 @@ def compute_top_risk(
         idx,
     )
     raw = _weighted([(breadth_c, 0.70), (vol_c, 0.15), (confirm_c, 0.15)], idx)
-    # Relevancia: si el índice ya corrigió más de ~12%, deja de ser un «techo» y el riesgo se atenúa
+
+    # Relevancia doble: (1) QQQ cerca de máximos (si ya corrigió >12% es corrección, no techo)
+    # y (2) calor previo en la cesta (heat_peak: si no hubo euforia previa en 3M, atenúa salidas de bear market)
     qqq = _col(scored, "price_qqq")
     dd_q = (qqq / qqq.rolling(252, min_periods=100).max() - 1.0) * 100.0
-    factor = _interp(dd_q, [-20.0, -12.0, -6.0, 0.0], [0.4, 0.7, 1.0, 1.0]).fillna(1.0)
+    dd_factor = _interp(dd_q, [-20.0, -12.0, -6.0, 0.0], [0.4, 0.7, 1.0, 1.0]).fillna(1.0)
+    heat_factor = _interp(heat_peak, [36.0, 48.0, 58.0], [0.60, 0.85, 1.00]).fillna(1.0)
+    factor = (dd_factor * heat_factor).clip(0.25, 1.0)
     score = (raw * factor).where(raw.notna()).clip(0.0, 100.0)
+
+    # Frenos informativos de crédito, tipos reales, liquidez y ciclo Cobre/Oro (peso 0% en Top Risk Score)
+    hyg_ief = _col(scored, "hyg_ief_ratio")
+    lqd_ief = _col(scored, "lqd_ief_ratio").replace(0.0, np.nan)
+    hyg_lqd = hyg_ief / lqd_ief
+    hyg_lqd_3m = (hyg_lqd / hyg_lqd.shift(63).replace(0.0, np.nan) - 1.0) * 100.0
+    hy_chg_3m = _col(scored, "hy_chg_3m_bp")
+    dfii_shock = _col(scored, "dfii10_max_shock_bp")
+    net_liq_3m = _col(scored, "net_liq_roc_3m_pct")
+    cg_3m = _col(scored, "copper_gold_roc_3m_pct")
 
     return pd.DataFrame(
         {
@@ -512,6 +664,7 @@ def compute_top_risk(
             "tr_raw": raw,
             "tr_heat": heat,
             "tr_heat_peak": heat_peak,
+            "tr_heat_factor": heat_factor,
             "tr_factor": factor,
             "qqq_dd_pct": dd_q,
             "pct_above_sma50": pct50,
@@ -521,6 +674,11 @@ def compute_top_risk(
             "vxn_pct": vxn_pct,
             "vix_term": vix_term,
             "vxn_jump_pct": vxn_jump,
+            "hyg_lqd_roc_3m_pct": hyg_lqd_3m,
+            "hy_chg_3m_bp": hy_chg_3m,
+            "dfii10_shock_bp": dfii_shock,
+            "net_liq_roc_3m_pct": net_liq_3m,
+            "copper_gold_roc_3m_pct": cg_3m,
         },
         index=idx,
     )
@@ -606,12 +764,24 @@ def backtest_thresholds(frame: pd.DataFrame, years: int = 10) -> dict[str, Any]:
             "median_days_to_peak": int(np.median(days)) if days else None,
         }
 
+    last_valid = window.dropna(subset=["price"])
+    th1_cur = int(round(float(last_valid["th_trim1"].iloc[-1]))) if ("th_trim1" in last_valid.columns and not last_valid.empty) else 75
+    th2_cur = int(round(float(last_valid["th_trim2"].iloc[-1]))) if ("th_trim2" in last_valid.columns and not last_valid.empty) else 85
+    th3_cur = int(round(float(last_valid["th_sell"].iloc[-1]))) if ("th_sell" in last_valid.columns and not last_valid.empty) else 90
+
     rows = [
-        _stats_for(_episode_starts(e, 75.0), 75, "Recorte 1", "sell"),
-        _stats_for(_episode_starts(e, 85.0), 85, "Recorte 2", "sell"),
-        _stats_for(_episode_starts(e, 90.0), 90, "Venta táctica", "sell"),
+        _stats_for(_episode_starts(e, float(th1_cur)), th1_cur, "Recorte 1", "sell"),
+        _stats_for(_episode_starts(e, float(th2_cur)), th2_cur, "Recorte 2", "sell"),
+        _stats_for(_episode_starts(e, float(th3_cur)), th3_cur, "Venta táctica", "sell"),
     ]
     rebuy_stats = _stats_for(_episode_starts(e, 22.0, below=True), 22, "Zona recompra (≤22)", "rebuy")
+
+    # Episodios reales de Venta táctica confirmada (ventana armada + ≥ 3 de 6 señales de techo)
+    confirmed_sell_stats = None
+    if "level" in window.columns:
+        is_sell = (window["level"] == "sell").astype(float)
+        sell_starts = _episode_starts(is_sell, 0.5, lookback=12)
+        confirmed_sell_stats = _stats_for(sell_starts, th3_cur, f"Venta táctica confirmada (≥{CONFIRM_MIN}/6)", "sell_confirmed")
 
     return {
         "years": years,
@@ -620,8 +790,97 @@ def backtest_thresholds(frame: pd.DataFrame, years: int = 10) -> dict[str, Any]:
         "baseline_avg_1y_pct": baseline_1y,
         "baseline_pct_positive_1y": baseline_pos_1y,
         "by_threshold": rows,
+        "confirmed_sell_stats": confirmed_sell_stats,
         "rebuy_stats": rebuy_stats,
     }
+
+
+def _simulate_ladder_curve(
+    p: np.ndarray,
+    s200: np.ndarray,
+    s50: np.ndarray,
+    e: np.ndarray,
+    lv: np.ndarray,
+    mv: np.ndarray,
+    rf_daily: np.ndarray,
+) -> tuple[np.ndarray, int]:
+    """Simula curva patrimonial t+1 de la escalera conservadora (10/15/20%, caja remunerada al tipo EFFR)."""
+    n = len(p)
+    units = 1.0
+    cash = 0.0
+    cycle_units = units
+    done: set[str] = set()
+    trades = 0
+    cooldown = 0
+    equity = np.empty(n, dtype=float)
+    equity[0] = units * p[0]
+    pct = {"trim1": 0.10, "trim2": 0.15, "sell": 0.20}
+    chain = {"trim1": ["trim1"], "trim2": ["trim1", "trim2"], "sell": ["trim1", "trim2", "sell"]}
+
+    for t in range(1, n):
+        cash += cash * max(0.0, float(rf_daily[t]))
+        sig = lv[t - 1]
+        exec_px = float(p[t])
+        if cooldown > 0:
+            cooldown -= 1
+        if cooldown == 0 and isinstance(sig, str) and sig in chain:
+            for step in chain[sig]:
+                if step not in done:
+                    q = min(units, cycle_units * pct[step])
+                    if q > 0:
+                        units -= q
+                        cash += q * exec_px
+                        trades += 1
+                    done.add(step)
+        elif done and cash > 0:
+            rebuy = (
+                (not np.isnan(s200[t - 1]) and p[t - 1] <= s200[t - 1])
+                or (not np.isnan(s50[t - 1]) and p[t - 1] <= s50[t - 1] and not np.isnan(e[t - 1]) and e[t - 1] < 48.0)
+                or (not np.isnan(mv[t - 1]) and mv[t - 1] < 30.0)
+            )
+            if rebuy and exec_px > 0:
+                units += cash / exec_px
+                cash = 0.0
+                trades += 1
+                done = set()
+                cycle_units = units
+                cooldown = 10
+        equity[t] = units * p[t] + cash
+
+    return equity, trades
+
+
+def _format_strategy_verdict(
+    l_cagr: float | None,
+    l_mdd: float | None,
+    l_sharpe: float | None,
+    h_cagr: float | None,
+    h_mdd: float | None,
+    h_sharpe: float | None,
+) -> str | None:
+    if l_cagr is None or h_cagr is None or l_mdd is None or h_mdd is None:
+        return None
+    d_cagr = round(l_cagr - h_cagr, 1)
+    d_mdd = round(l_mdd - h_mdd, 1)
+    better_sharpe = l_sharpe is not None and h_sharpe is not None and l_sharpe >= h_sharpe
+    if d_cagr >= 0 and d_mdd >= 0.5:
+        return f"La escalera mejoró rentabilidad ({d_cagr:+.1f} pp/año), Sharpe y redujo la caída máxima en {d_mdd:.1f} pp."
+    if d_cagr >= 0:
+        return f"La escalera mejoró la rentabilidad ({d_cagr:+.1f} pp/año) con una caída máxima similar."
+    if better_sharpe and d_mdd >= 0.5:
+        return (
+            f"La escalera mejoró el ratio Sharpe ({l_sharpe:.2f} vs {h_sharpe:.2f}) y recortó la caída máxima en {d_mdd:.1f} pp "
+            f"cediendo solo {abs(d_cagr):.1f} pp/año de rentabilidad."
+        )
+    if d_mdd >= 0.5:
+        return (
+            f"La escalera sacrificó {abs(d_cagr):.1f} pp/año a cambio de recortar la caída máxima en {d_mdd:.1f} pp: "
+            "actúa como seguro frente a desplomes, manteniendo el 55% invertido en el núcleo."
+        )
+    return (
+        f"Tendencia muy persistente: la escalera costó {abs(d_cagr):.1f} pp/año sin recortar la caída máxima; "
+        "priorizar el stop chandelier frente a ventas tempranas."
+    )
 
 
 def compare_ladder_vs_hold(
@@ -647,49 +906,9 @@ def compare_ladder_vs_hold(
         else np.full(len(p), 0.02 / 252.0)
     )
     n = len(p)
-
-    units = 1.0
-    cash = 0.0
-    cycle_units = units
-    done: set[str] = set()
-    trades = 0
-    cooldown = 0
-    equity = np.empty(n, dtype=float)
-    equity[0] = units * p[0]
-    pct = {"trim1": 0.10, "trim2": 0.15, "sell": 0.20}
-    chain = {"trim1": ["trim1"], "trim2": ["trim1", "trim2"], "sell": ["trim1", "trim2", "sell"]}
-
-    for t in range(1, n):
-        cash *= 1.0 + max(0.0, float(rf_daily[t]))
-        sig = lv[t - 1]
-        exec_px = p[t]
-        if cooldown > 0:
-            cooldown -= 1
-        if cooldown == 0 and isinstance(sig, str) and sig in chain:
-            for step in chain[sig]:
-                if step not in done:
-                    q = min(units, cycle_units * pct[step])
-                    if q > 0:
-                        units -= q
-                        cash += q * exec_px
-                        trades += 1
-                    done.add(step)
-        elif done and cash > 0:
-            rebuy = (
-                (not np.isnan(s200[t - 1]) and p[t - 1] <= s200[t - 1])
-                or (not np.isnan(s50[t - 1]) and p[t - 1] <= s50[t - 1] and not np.isnan(e[t - 1]) and e[t - 1] < 48.0)
-                or (not np.isnan(mv[t - 1]) and mv[t - 1] < 30.0)
-            )
-            if rebuy:
-                units += cash / exec_px
-                cash = 0.0
-                trades += 1
-                done = set()
-                cycle_units = units
-                cooldown = 10
-        equity[t] = units * p[t] + cash
-
     yrs = n / 252.0
+
+    equity_gross, trades = _simulate_ladder_curve(p, s200, s50, e, lv, mv, rf_daily)
 
     def stats(curve: np.ndarray) -> tuple[float | None, float | None, float | None]:
         if curve[0] <= 0 or yrs <= 0:
@@ -702,32 +921,10 @@ def compare_ladder_vs_hold(
         sharpe = (float(np.mean(ex)) / sd * np.sqrt(252.0)) if sd > 1e-9 else None
         return _f(cagr, 1), _f(mdd, 1), _f(sharpe, 2)
 
-    l_cagr, l_mdd, l_sharpe = stats(equity)
+    l_cagr, l_mdd, l_sharpe = stats(equity_gross)
     h_cagr, h_mdd, h_sharpe = stats(p.copy())
-    verdict = None
-    if l_cagr is not None and h_cagr is not None and l_mdd is not None and h_mdd is not None:
-        d_cagr = round(l_cagr - h_cagr, 1)
-        d_mdd = round(l_mdd - h_mdd, 1)
-        better_sharpe = (l_sharpe is not None and h_sharpe is not None and l_sharpe >= h_sharpe)
-        if d_cagr >= 0 and d_mdd >= 0.5:
-            verdict = f"La escalera mejoró rentabilidad ({d_cagr:+.1f} pp/año), Sharpe y redujo la caída máxima en {d_mdd:.1f} pp."
-        elif d_cagr >= 0:
-            verdict = f"La escalera mejoró la rentabilidad ({d_cagr:+.1f} pp/año) con una caída máxima similar."
-        elif better_sharpe and d_mdd >= 0.5:
-            verdict = (
-                f"La escalera mejoró el ratio Sharpe ({l_sharpe:.2f} vs {h_sharpe:.2f}) y recortó la caída máxima en {d_mdd:.1f} pp "
-                f"cediendo solo {abs(d_cagr):.1f} pp/año de rentabilidad."
-            )
-        elif d_mdd >= 0.5:
-            verdict = (
-                f"La escalera sacrificó {abs(d_cagr):.1f} pp/año a cambio de recortar la caída máxima en {d_mdd:.1f} pp: "
-                "actúa como seguro frente a desplomes, manteniendo el 55% invertido en el núcleo."
-            )
-        else:
-            verdict = (
-                f"Tendencia muy persistente: la escalera costó {abs(d_cagr):.1f} pp/año sin recortar la caída máxima; "
-                "priorizar el stop chandelier frente a ventas tempranas."
-            )
+    verdict = _format_strategy_verdict(l_cagr, l_mdd, l_sharpe, h_cagr, h_mdd, h_sharpe)
+
     return {
         "years": round(yrs, 1),
         "ladder_cagr_pct": l_cagr,
@@ -774,8 +971,184 @@ def backtest_top_risk(ctx: pd.DataFrame, qqq: pd.Series) -> dict[str, Any]:
     }
 
 
-def build_top_risk_payload(scored: pd.DataFrame, ctx: pd.DataFrame) -> dict[str, Any] | None:
-    """Payload del Top Risk de mercado: score, componentes, checklist de señales de techo, serie y backtest."""
+def backtest_real_tops(
+    ctx: pd.DataFrame,
+    qqq: pd.Series,
+    frames: dict[str, pd.DataFrame] | None = None,
+    min_drawdown_pct: float = -12.0,
+) -> dict[str, Any]:
+    """Backtest de techos tecnológicos reales (picos de QQQ seguidos de caídas ≥ 12% en ≤ 9 meses).
+
+    Evalúa para cada techo histórico real:
+      - Con cuántas sesiones de antelación (−) o retraso (+) avisó Top Risk ≥ 50 (o pre-aviso ≥ 35).
+      - Qué caída adicional evitó tras la señal frente al desplome total del episodio.
+      - Qué porcentaje de la cesta Mag7/Semis entró en recorte (trim1/trim2/sell).
+      - Tasa de acierto vs falsas alarmas y coste de oportunidad a 3M en los episodios Top Risk ≥ 50.
+    """
+    q_s = qqq.reindex(ctx.index).astype(float)
+    valid_mask = q_s.notna() & ctx["top_risk"].notna()
+    q_clean = q_s[valid_mask]
+    if len(q_clean) < 160:
+        return {
+            "reference": "QQQ",
+            "min_drawdown_pct": min_drawdown_pct,
+            "peaks": [],
+            "summary": {
+                "total_peaks": 0,
+                "detected_peaks": 0,
+                "detection_rate_pct": None,
+                "median_lead_sessions": None,
+                "avg_avoided_dd_pct": None,
+                "warning_episodes": 0,
+                "true_warnings": 0,
+                "false_alarms": 0,
+                "precision_pct": None,
+                "false_alarm_opp_cost_3m_pct": None,
+            },
+        }
+
+    c_sub = ctx.loc[q_clean.index]
+    qa = q_clean.to_numpy(dtype=float)
+    tra = c_sub["top_risk"].to_numpy(dtype=float)
+    qi = q_clean.index
+    n = len(qa)
+
+    trim_share_s: np.ndarray | None = None
+    if frames:
+        in_trim_df = pd.DataFrame(
+            {
+                t: fr["level"].reindex(qi).isin(["trim1", "trim2", "sell"]).astype(float).where(fr["price"].reindex(qi).notna())
+                for t, fr in frames.items()
+            },
+            index=qi,
+        )
+        trim_share_s = (in_trim_df.mean(axis=1, skipna=True) * 100.0).to_numpy(dtype=float)
+
+    peaks_out: list[dict[str, Any]] = []
+    lead_vals: list[int] = []
+    avoided_vals: list[float] = []
+    last_pk = -90
+
+    for i in range(90, n - 15):
+        w_prev = qa[max(0, i - 105) : i + 1]
+        w_next = qa[i : min(n, i + 30)]
+        if qa[i] < np.nanmax(w_prev) or qa[i] < np.nanmax(w_next):
+            continue
+        fut = qa[i + 1 : min(n, i + 190)]
+        if fut.size == 0:
+            continue
+        k = int(np.nanargmin(fut))
+        mdd = (fut[k] / qa[i] - 1.0) * 100.0
+        if mdd > min_drawdown_pct or (i - last_pk) < 85:
+            continue
+        last_pk = i
+
+        w0 = max(0, i - 45)
+        w1 = min(n - 1, i + 15)
+        tr_win = tra[w0 : w1 + 1]
+        max_tr = float(np.nanmax(tr_win)) if np.any(~np.isnan(tr_win)) else np.nan
+
+        ge50_rel = np.flatnonzero(tr_win >= TOP_RISK_GATE)
+        ge35_rel = np.flatnonzero(tr_win >= 35.0)
+        warn_i = int(w0 + ge50_rel[0]) if ge50_rel.size > 0 else None
+        prewarn_i = int(w0 + ge35_rel[0]) if ge35_rel.size > 0 else None
+
+        lead_50 = int(warn_i - i) if warn_i is not None else None
+        lead_35 = int(prewarn_i - i) if prewarn_i is not None else None
+        loss_at_sig = ((qa[warn_i] / qa[i] - 1.0) * 100.0) if warn_i is not None else None
+        avoided_dd = (mdd - min(0.0, loss_at_sig)) if loss_at_sig is not None else None
+
+        if lead_50 is not None:
+            lead_vals.append(lead_50)
+        if avoided_dd is not None:
+            avoided_vals.append(avoided_dd)
+
+        trim_pk = None
+        if trim_share_s is not None:
+            ts_win = trim_share_s[max(0, i - 30) : w1 + 1]
+            if np.any(~np.isnan(ts_win)):
+                trim_pk = _f(float(np.nanmax(ts_win)), 0)
+
+        row_pk = c_sub.iloc[i]
+        brakes = int(
+            bool((pd.notna(row_pk.get("hyg_lqd_roc_3m_pct")) and row_pk["hyg_lqd_roc_3m_pct"] <= -1.5) or (pd.notna(row_pk.get("hy_chg_3m_bp")) and row_pk["hy_chg_3m_bp"] >= 35.0))
+            + bool(pd.notna(row_pk.get("dfii10_shock_bp")) and row_pk["dfii10_shock_bp"] >= 30.0)
+            + bool(pd.notna(row_pk.get("net_liq_roc_3m_pct")) and row_pk["net_liq_roc_3m_pct"] <= -2.0)
+            + bool(pd.notna(row_pk.get("copper_gold_roc_3m_pct")) and row_pk["copper_gold_roc_3m_pct"] <= -4.0)
+        )
+
+        peaks_out.append(
+            {
+                "peak_date": qi[i].strftime("%Y-%m-%d"),
+                "peak_price": _f(qa[i], 2),
+                "trough_date": qi[i + 1 + k].strftime("%Y-%m-%d"),
+                "max_dd_pct": _f(mdd, 1),
+                "sessions_to_trough": int(k + 1),
+                "top_risk_at_peak": _f(tra[i], 0),
+                "max_top_risk_window": _f(max_tr, 0),
+                "detected": warn_i is not None,
+                "prewarned": prewarn_i is not None,
+                "lead_sessions": lead_50,
+                "prewarn_lead_sessions": lead_35,
+                "qqq_change_at_signal_pct": _f(loss_at_sig, 1),
+                "avoided_dd_pct": _f(avoided_dd, 1),
+                "assets_in_trim_pct": trim_pk,
+                "macro_brakes_active": brakes,
+            }
+        )
+
+    # Precisión por episodios discretos de Top Risk ≥ 50 con QQQ cerca de máximos (≥ 95% máx. 252s)
+    roll_max = pd.Series(qa, index=qi).rolling(252, min_periods=90).max().to_numpy(dtype=float)
+    active_warn = (tra >= TOP_RISK_GATE) & (qa >= 0.95 * roll_max)
+    ep_starts: list[int] = []
+    last_ep = -40
+    for j in range(20, n - 45):
+        if active_warn[j] and (j - last_ep) >= 30 and not np.any(active_warn[max(0, j - 10) : j]):
+            ep_starts.append(j)
+            last_ep = j
+
+    true_ep = 0
+    false_opp_rets: list[float] = []
+    for j in ep_starts:
+        fut90 = qa[j + 1 : min(n, j + 91)]
+        if fut90.size < 20:
+            continue
+        dd90 = (float(np.nanmin(fut90)) / qa[j] - 1.0) * 100.0
+        ret63 = ((qa[min(n - 1, j + 63)] / qa[j]) - 1.0) * 100.0
+        if dd90 <= -8.0:
+            true_ep += 1
+        else:
+            false_opp_rets.append(ret63)
+
+    tot_ep = len(ep_starts)
+    false_ep = max(0, tot_ep - true_ep)
+    det_cnt = sum(1 for p_item in peaks_out if p_item["detected"])
+
+    return {
+        "reference": "QQQ",
+        "min_drawdown_pct": min_drawdown_pct,
+        "peaks": list(reversed(peaks_out)),
+        "summary": {
+            "total_peaks": len(peaks_out),
+            "detected_peaks": det_cnt,
+            "detection_rate_pct": _f(100.0 * det_cnt / len(peaks_out), 0) if peaks_out else None,
+            "median_lead_sessions": int(round(float(np.median(lead_vals)))) if lead_vals else None,
+            "avg_avoided_dd_pct": _f(float(np.mean(avoided_vals)), 1) if avoided_vals else None,
+            "warning_episodes": tot_ep,
+            "true_warnings": true_ep,
+            "false_alarms": false_ep,
+            "precision_pct": _f(100.0 * true_ep / tot_ep, 0) if tot_ep else None,
+            "false_alarm_opp_cost_3m_pct": _f(float(np.mean(false_opp_rets)), 1) if false_opp_rets else None,
+        },
+    }
+
+
+def build_top_risk_payload(
+    scored: pd.DataFrame,
+    ctx: pd.DataFrame,
+    frames: dict[str, pd.DataFrame] | None = None,
+) -> dict[str, Any] | None:
+    """Payload del Top Risk de mercado: score, componentes, checklist, frenos macro/crédito, serie y backtest de techos."""
     if "top_risk" not in ctx.columns:
         return None
     t = ctx["top_risk"].dropna()
@@ -797,8 +1170,37 @@ def build_top_risk_payload(scored: pd.DataFrame, ctx: pd.DataFrame) -> dict[str,
     term = _f(last["vix_term"], 2)
     vpct = _f(last["vxn_pct"], 0)
 
-    def _item(key: str, label: str, trig: bool | None, reading: str, informative: bool = False) -> dict[str, Any]:
-        return {"key": key, "label": label, "triggered": bool(trig) if trig is not None else False, "reading": reading, "informative": informative}
+    # Frenos informativos de crédito, tipos reales, liquidez y ciclo (Mejora 4 · peso 0% inicial)
+    hyg_lqd_3m = _f(last.get("hyg_lqd_roc_3m_pct"), 1)
+    hy_chg_3m = _f(last.get("hy_chg_3m_bp"), 0)
+    dfii_shk = _f(last.get("dfii10_shock_bp"), 0)
+    liq_3m = _f(last.get("net_liq_roc_3m_pct"), 1)
+    cg_3m = _f(last.get("copper_gold_roc_3m_pct"), 1)
+
+    credit_trig = (hyg_lqd_3m is not None and hyg_lqd_3m <= -1.5) or (hy_chg_3m is not None and hy_chg_3m >= 35.0)
+    credit_parts = []
+    if hyg_lqd_3m is not None:
+        credit_parts.append(f"HYG/LQD {hyg_lqd_3m:+.1f}% 3M")
+    if hy_chg_3m is not None:
+        credit_parts.append(f"HY OAS {hy_chg_3m:+.0f} pb 3M")
+    credit_read = (" · ".join(credit_parts) + " (freno si ≤ −1,5% o ≥ +35 pb)") if credit_parts else "N/D"
+
+    def _item(
+        key: str,
+        label: str,
+        trig: bool | None,
+        reading: str,
+        informative: bool = False,
+        group: str = "core",
+    ) -> dict[str, Any]:
+        return {
+            "key": key,
+            "label": label,
+            "triggered": bool(trig) if trig is not None else False,
+            "reading": reading,
+            "informative": informative,
+            "group": group,
+        }
 
     checklist = [
         _item("breadth50", "Amplitud corta (sobre SMA50)", pct50 is not None and pct50 < 60, f"{pct50:.0f}% de los 10 valores sobre SMA50 (alerta < 60%)" if pct50 is not None else "N/D"),
@@ -807,11 +1209,17 @@ def build_top_risk_payload(scored: pd.DataFrame, ctx: pd.DataFrame) -> dict[str,
         _item("divergence", "Máximos sin amplitud (divergencia)", near_high and pct50 is not None and pct50 < 60, f"QQQ a {qd:+.1f}% de su máx. 52s con {pct50:.0f}% de valores sobre SMA50" if (qd is not None and pct50 is not None) else "N/D"),
         _item("vxn_break", "Ruptura de VXN desde mínimos", jump is not None and jump >= 25.0, f"VXN {jump:+.0f}% sobre su mínimo de 20 sesiones (alerta ≥ +25%)" if jump is not None else "N/D"),
         _item("confirm_share", "Agotamiento generalizado", share is not None and share >= 33.0, f"{share:.0f}% de los valores con ≥ {CONFIRM_MIN} de 6 señales de techo (alerta ≥ 33%)" if share is not None else "N/D"),
-        _item("vol_complacency", "Complacencia de volatilidad (informativo)", vpct is not None and vpct <= 25.0, f"VXN en percentil {vpct:.0f} de 10A: baja volatilidad por sí sola no ha anticipado caídas (sin peso en el score)" if vpct is not None else "N/D", True),
-        _item("vix_curve", "Curva VIX/VIX3M plana (informativo)", term is not None and term >= 0.92, f"VIX/VIX3M {term:.2f} (≥ 0,92 = curva plana; sin peso en el score)" if term is not None else "N/D", True),
+        _item("vol_complacency", "Complacencia de volatilidad (informativo)", vpct is not None and vpct <= 25.0, f"VXN en percentil {vpct:.0f} de 10A: baja volatilidad por sí sola no ha anticipado caídas (sin peso)" if vpct is not None else "N/D", True, "volatility_info"),
+        _item("vix_curve", "Curva VIX/VIX3M plana (informativo)", term is not None and term >= 0.92, f"VIX/VIX3M {term:.2f} (≥ 0,92 = curva plana; sin peso)" if term is not None else "N/D", True, "volatility_info"),
+        _item("credit_brake", "Freno de crédito HYG/LQD · HY OAS (informativo)", credit_trig, credit_read, True, "macro_brake"),
+        _item("rates_brake", "Presión de tipos reales DFII10 (informativo)", dfii_shk is not None and dfii_shk >= 30.0, f"Shock tipos reales 10A {dfii_shk:+.0f} pb en 1–3M (freno ≥ +30 pb)" if dfii_shk is not None else "N/D", True, "macro_brake"),
+        _item("liquidity_brake", "Drenaje de liquidez neta Fed (informativo)", liq_3m is not None and liq_3m <= -2.0, f"Liquidez neta Fed {liq_3m:+.1f}% a 3M (freno ≤ −2,0%)" if liq_3m is not None else "N/D", True, "macro_brake"),
+        _item("capex_cycle_brake", "Freno industrial Cobre/Oro (informativo)", cg_3m is not None and cg_3m <= -4.0, f"Ratio Cobre/Oro {cg_3m:+.1f}% a 3M (freno ≤ −4,0%)" if cg_3m is not None else "N/D", True, "macro_brake"),
     ]
     counted = [c for c in checklist if not c["informative"]]
     triggered = sum(1 for c in counted if c["triggered"])
+    brakes_items = [c for c in checklist if c.get("group") == "macro_brake"]
+    brakes_active = sum(1 for c in brakes_items if c["triggered"])
 
     comps = [
         {"key": "breadth", "label": "Amplitud y participación", "weight": 0.70, "score": _f(last["tr_breadth"], 0),
@@ -829,7 +1237,7 @@ def build_top_risk_payload(scored: pd.DataFrame, ctx: pd.DataFrame) -> dict[str,
             else f"Puntuación baja con {triggered} señal(es) de deterioro: vigilar, pero no anticipar ventas sin euforia."
         ),
         "moderate": "Primeros signos de fatiga: congelar compras nuevas en fuerza, subir stops chandelier y preparar órdenes de recorte.",
-        "high": "Riesgo de techo elevado: se habilita el Recorte 2 con Euphoria ≥ 75 (puerta macro por Top Risk). Priorizar recortes en los activos más extendidos.",
+        "high": "Riesgo de techo elevado: se habilita el Recorte 2 sobre el umbral de perfil (puerta macro por Top Risk). Priorizar recortes en los activos más extendidos.",
         "critical": "Techo probable: ejecutar los tramos pendientes de la escalera y ajustar stops; mantener siempre el núcleo del 55%.",
     }
     phase = "correction" if (qd is not None and qd <= -10.0) else "uptrend"
@@ -840,6 +1248,8 @@ def build_top_risk_payload(scored: pd.DataFrame, ctx: pd.DataFrame) -> dict[str,
         )
     else:
         text = actions[lv["key"]]
+        if brakes_active >= 2:
+            text += f" Atención: {brakes_active} de 4 frenos macro/crédito activos respaldan cautela adicional."
 
     w = ctx.iloc[-252 * 5 :]
     w = w[w["top_risk"].notna()]
@@ -867,6 +1277,8 @@ def build_top_risk_payload(scored: pd.DataFrame, ctx: pd.DataFrame) -> dict[str,
         "gate_threshold": TOP_RISK_GATE,
         "triggered": triggered,
         "total": len(counted),
+        "macro_brakes_active": brakes_active,
+        "macro_brakes_total": len(brakes_items),
         "components": comps,
         "checklist": checklist,
         "phase": phase,
@@ -875,12 +1287,12 @@ def build_top_risk_payload(scored: pd.DataFrame, ctx: pd.DataFrame) -> dict[str,
         "relevance_factor": _f(last["tr_factor"], 2),
         "text": text,
         "backtest": backtest_top_risk(ctx, qqq),
+        "real_tops_backtest": backtest_real_tops(ctx, qqq, frames=frames),
         "series": series,
         "methodology": (
             "Top Risk = 70% amplitud/participación + 15% ruptura de VXN + 15% confirmación de agotamiento, "
-            "atenuado si QQQ ya corrigió >12%. Calibrado y contrastado con QQQ (2006–hoy) en fases cercanas a máximos. "
-            "La complacencia de volatilidad y la curva VIX/VIX3M se muestran como información sin peso porque no "
-            "anticiparon caídas a 3 meses en la muestra."
+            "condicionado a cercanía a máximos y a calor previo en la cesta (evitando falsos techos al salir de suelos). "
+            "La complacencia VXN, la curva VIX/VIX3M y los 4 frenos de crédito/tipos/liquidez/ciclo se muestran como contexto informativo (peso 0%)."
         ),
     }
 
@@ -920,30 +1332,6 @@ def _component_reading(key: str, row: pd.Series, bench_label: str | None) -> str
     return "Score MacroCompass, ^VXN y concentración QQQE/QQQ"
 
 
-def _level_key_now(
-    e: float | None,
-    ext200: float | None,
-    dist200: float | None,
-    gate: bool,
-    confirm: bool,
-) -> tuple[str | None, bool]:
-    """Devuelve (nivel, falta_confirmación)."""
-    if e is None:
-        return None, False
-    ext_ok = ext200 is not None and ext200 >= 82.0
-    if e >= 90.0 and confirm:
-        return "sell", False
-    if (e >= 85.0 and ext_ok) or (e >= 75.0 and ext_ok and gate):
-        return "trim2", e >= 90.0
-    if e >= 75.0 and ext_ok:
-        return "trim1", False
-    if e >= 65.0:
-        return "watch", False
-    if e <= 22.0 and dist200 is not None and dist200 <= -5.0:
-        return "rebuy", False
-    return "hold", False
-
-
 def _price_levels(frame: pd.DataFrame) -> dict[str, Any]:
     last = frame.iloc[-1]
     sma200 = _f(last["sma200"], 2)
@@ -976,6 +1364,7 @@ def _series_points(frame: pd.DataFrame, years: int = 5, step: int = 5) -> list[d
                 "date": w.index[i].strftime("%Y-%m-%d"),
                 "price": _f(r["price"], 2),
                 "sma200": _f(r["sma200"], 2),
+                "chandelier_stop": _f(r.get("chandelier_stop"), 2),
                 "euphoria": _f(r["euphoria"], 1),
                 "level": lvl if isinstance(lvl, str) else None,
             }
@@ -1013,13 +1402,19 @@ def build_euphoria_frames(scored: pd.DataFrame) -> tuple[pd.DataFrame, dict[str,
         if a["ticker"] in ("QQQ", "SMH") and a["bench"] == a["ticker"]:
             bench = None
         c = ctx["ctx_semis"] if a["semis_ctx"] else ctx["ctx"]
-        frames[a["ticker"]] = compute_euphoria_frame(_col(scored, a["col"]), bench, c, ctx["gate"])
+        frames[a["ticker"]] = compute_euphoria_frame(_col(scored, a["col"]), bench, c, ctx["gate"], ticker=a["ticker"])
 
     # Segunda pasada: Top Risk de mercado como puerta macro adicional (causal) para Recorte 2
     tr = compute_top_risk(scored, frames, ctx)
     gate_ext = (ctx["gate"] | (tr["top_risk"] >= TOP_RISK_GATE).fillna(False)).astype(bool)
     for t, fr in frames.items():
-        fr["level"] = classify_levels(fr["euphoria"], fr["dist_sma200_pct"], fr["ext200_pct"], fr["confirm"], gate_ext)
+        th_df = fr[["th_watch", "th_trim1", "th_trim2", "th_sell", "ext_min"]]
+        lvl, armed_w, hold_r = classify_levels(
+            fr["euphoria"], fr["dist_sma200_pct"], fr["ext200_pct"], fr["confirm"], gate_ext, th_df=th_df, top_signals=fr["top_signals"]
+        )
+        fr["level"] = lvl
+        fr["armed_waiting"] = armed_w
+        fr["holding_rocket"] = hold_r
     ctx = pd.concat([ctx.assign(gate_base=ctx["gate"]), tr], axis=1)
     ctx["gate"] = gate_ext
     return ctx, frames, universe
@@ -1035,7 +1430,7 @@ def build_euphoria_payload(scored: pd.DataFrame, years: int = 10) -> dict[str, A
 
     gate_now = bool(last_ctx["gate"]) if last_ctx is not None else False
     gate_base_now = bool(last_ctx["gate_base"]) if last_ctx is not None else False
-    top_risk_payload = build_top_risk_payload(scored, ctx)
+    top_risk_payload = build_top_risk_payload(scored, ctx, frames=frames)
     ew_now = bool(last_ctx["ew"]) if last_ctx is not None else False
     score_now = _f(last_ctx["score"], 1) if last_ctx is not None else None
     ctx_now = _f(last_ctx["ctx"], 0) if last_ctx is not None else None
@@ -1049,7 +1444,7 @@ def build_euphoria_payload(scored: pd.DataFrame, years: int = 10) -> dict[str, A
         ctx_text = "Contexto frío (miedo / capitulación): no es momento de vender en euforia; el foco pasa a identificar líderes en zona de recompra escalonada."
     if gate_now:
         why = "Score ≥ 76 o Alerta Tech" if gate_base_now else f"Top Risk de mercado ≥ {TOP_RISK_GATE:.0f}"
-        ctx_text += f" Puerta macro activa ({why}): basta Euphoria ≥ 75 con extensión P82 para pasar a Recorte 2."
+        ctx_text += f" Puerta macro activa ({why}): adelanta el Recorte 2 al cruzar el primer umbral de perfil del activo."
 
     assets_out: list[dict[str, Any]] = []
     for a in universe:
@@ -1069,11 +1464,31 @@ def build_euphoria_payload(scored: pd.DataFrame, years: int = 10) -> dict[str, A
         confirm = bool(last["confirm"])
         ext200_now = _f(last.get("ext200_pct"), 1)
         dist200_now = _f(last.get("dist_sma200_pct"), 1)
-        lvl_key, missing_conf = _level_key_now(e_now, ext200_now, dist200_now, gate_now, confirm)
+        lvl_raw = last.get("level")
+        lvl_key = str(lvl_raw) if isinstance(lvl_raw, str) else ("hold" if e_now is not None else None)
+        armed_now = bool(last.get("armed_waiting", False))
+        holding_rocket_now = bool(last.get("holding_rocket", False))
+        missing_conf = armed_now
+
+        prof_meta = asset_profile_meta(t)
+        th_watch_now = _f(last.get("th_watch"), 1) or prof_meta["watch"]
+        th_trim1_now = _f(last.get("th_trim1"), 1) or 75.0
+        th_trim2_now = _f(last.get("th_trim2"), 1) or 85.0
+        th_sell_now = _f(last.get("th_sell"), 1) or 90.0
+        ext_min_now = _f(last.get("ext_min"), 0) or prof_meta["ext_min"]
+
         lvl = _REBUY_META if lvl_key == "rebuy" else (_LADDER_BY_KEY.get(lvl_key) if lvl_key else None)
         action = lvl["action"] if lvl else "Sin datos suficientes."
+        if holding_rocket_now:
+            action += (
+                f" Impulso vertical intacto sin grietas (Euphoria ≥ {th_trim1_now:.0f} con 0/6 señales y puerta macro inactiva): "
+                "dejar correr con stop chandelier ceñido hasta primera pérdida de inercia."
+            )
         if missing_conf:
-            action += " Euphoria ≥ 90 pero falta confirmación de techo (se requieren ≥ 3 de 6 señales: SMA20/SMA50, stop chandelier, divergencia RSI, reversión desde máximo, fuerza relativa) para ejecutar la venta táctica."
+            action += (
+                f" Venta táctica ARMADA (alcanzó ≥ {th_sell_now:.0f} en las últimas {ARMED_SELL_WINDOW} sesiones): "
+                f"esperar confirmación ≥ {CONFIRM_MIN} de 6 señales de techo antes de vender el +20%."
+            )
 
         bench_label = a["bench"] if t not in ("MAG7",) else "QQQ"
         components = [
@@ -1110,6 +1525,8 @@ def build_euphoria_payload(scored: pd.DataFrame, years: int = 10) -> dict[str, A
         n_sig = int(sum(1 for x in sig_defs if x["active"]))
         confirmation = {
             "confirmed": confirm,
+            "armed": armed_now,
+            "holding_rocket": holding_rocket_now,
             "count": n_sig,
             "total": len(TOP_SIGNALS),
             "needed": CONFIRM_MIN,
@@ -1121,7 +1538,11 @@ def build_euphoria_payload(scored: pd.DataFrame, years: int = 10) -> dict[str, A
             "text": (
                 f"Confirmación de agotamiento ({n_sig} de {len(TOP_SIGNALS)} señales): el impulso empieza a fallar."
                 if confirm
-                else f"Sin confirmación de techo ({n_sig} de {len(TOP_SIGNALS)} señales; se requieren {CONFIRM_MIN}): el impulso sigue intacto (no anticipar la venta táctica)."
+                else (
+                    f"Venta táctica ARMADA ({n_sig} de {len(TOP_SIGNALS)} señales; dispara con ≥ {CONFIRM_MIN}): vigilar pérdida de soportes."
+                    if armed_now
+                    else f"Sin confirmación de techo ({n_sig} de {len(TOP_SIGNALS)} señales; se requieren {CONFIRM_MIN}): el impulso sigue intacto."
+                )
             ),
         }
         assets_out.append(
@@ -1129,6 +1550,17 @@ def build_euphoria_payload(scored: pd.DataFrame, years: int = 10) -> dict[str, A
                 "ticker": t,
                 "name": ASSET_NAMES.get(t, t),
                 "baskets": a["baskets"],
+                "asset_profile": {
+                    "key": prof_meta["key"],
+                    "label": prof_meta["label"],
+                    "thresholds": {
+                        "watch": th_watch_now,
+                        "trim1": th_trim1_now,
+                        "trim2": th_trim2_now,
+                        "sell": th_sell_now,
+                        "ext_min": ext_min_now,
+                    },
+                },
                 "price": price,
                 "euphoria_score": e_now,
                 "euphoria_1m_delta": e_1m,
@@ -1136,6 +1568,8 @@ def build_euphoria_payload(scored: pd.DataFrame, years: int = 10) -> dict[str, A
                 "level_label": lvl["label"] if lvl else "N/D",
                 "level_tone": lvl["tone"] if lvl else "slate",
                 "missing_confirmation": missing_conf,
+                "armed": armed_now,
+                "holding_rocket": holding_rocket_now,
                 "action": action,
                 "components": components,
                 "kpis": kpis,
@@ -1159,6 +1593,7 @@ def build_euphoria_payload(scored: pd.DataFrame, years: int = 10) -> dict[str, A
     most_oversold = sorted(scored_assets, key=lambda x: x["euphoria_score"])[:3]
     in_trim = [x for x in assets_out if x["level"] in ("trim1", "trim2", "sell")]
     in_rebuy = [x for x in assets_out if x["level"] == "rebuy"]
+    in_armed = [x for x in assets_out if x.get("armed")]
 
     if not assets_out:
         headline = "Sin datos de precios para Mag7 y semiconductores."
@@ -1213,6 +1648,7 @@ def build_euphoria_payload(scored: pd.DataFrame, years: int = 10) -> dict[str, A
         "summary": {
             "counts": counts,
             "trim_count": len(in_trim),
+            "armed_count": len(in_armed),
             "rebuy_count": len(in_rebuy),
             "top": [{"ticker": x["ticker"], "euphoria_score": x["euphoria_score"], "level_label": x["level_label"]} for x in top],
             "most_oversold": [
@@ -1226,3 +1662,4 @@ def build_euphoria_payload(scored: pd.DataFrame, years: int = 10) -> dict[str, A
         "assets": assets_out,
         "disclaimer": "Herramienta informativa y educativa; no constituye asesoramiento financiero ni recomendación personalizada.",
     }
+

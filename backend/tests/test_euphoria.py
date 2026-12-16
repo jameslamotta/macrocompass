@@ -195,11 +195,188 @@ def test_top_risk_has_no_lookahead():
     ctx_a, frames_a, _ = _ctx(market_trunc, fred_trunc)
     ctx_b, frames_b, _ = _ctx(market_shock, fred_full)
     idx = ctx_a.index
-    for col in ("top_risk", "tr_breadth", "tr_vol", "tr_confirm", "pct_above_sma50"):
+    for col in ("top_risk", "tr_breadth", "tr_vol", "tr_confirm", "pct_above_sma50", "tr_heat_factor", "hyg_lqd_roc_3m_pct"):
         assert np.allclose(ctx_a[col].to_numpy(float), ctx_b.loc[idx, col].to_numpy(float), atol=1e-9, equal_nan=True), (
             f"Look-ahead en {col}"
         )
     for t, fa in frames_a.items():
         fb = frames_b[t].loc[idx]
+        for col in ("th_trim1", "th_trim2", "th_sell"):
+            assert np.allclose(fa[col].to_numpy(float), fb[col].to_numpy(float), atol=1e-9, equal_nan=True), (
+                f"Look-ahead en umbral {t}.{col}"
+            )
         assert (fa["top_signals"].fillna(-1) == fb["top_signals"].fillna(-1)).all(), f"Look-ahead en señales de {t}"
+        assert (fa["armed_waiting"] == fb["armed_waiting"]).all(), f"Look-ahead en armed_waiting de {t}"
+        assert (fa["holding_rocket"] == fb["holding_rocket"]).all(), f"Look-ahead en holding_rocket de {t}"
         assert (fa["level"].fillna("na") == fb["level"].fillna("na")).all(), f"Look-ahead en nivel de {t}"
+
+
+def test_asset_profiles_and_chandelier_series(scored_synthetic):
+    payload = build_euphoria_payload(scored_synthetic)
+    by_ticker = {a["ticker"]: a for a in payload["assets"]}
+
+    for t in ("MAG7", "SMH", "SOXX"):
+        assert by_ticker[t]["asset_profile"]["key"] == "basket_etf"
+    for t in ("NVDA", "MU", "MRVL", "AMD", "TSLA"):
+        assert by_ticker[t]["asset_profile"]["key"] == "high_beta"
+    for t in ("GOOGL", "AMZN", "META", "TSM", "ASML"):
+        assert by_ticker[t]["asset_profile"]["key"] == "large_cap"
+
+    for a in payload["assets"]:
+        th = a["asset_profile"]["thresholds"]
+        assert th["watch"] < th["trim1"] < th["trim2"] < th["sell"] <= 97.0
+        assert "chandelier_stop" in a["series"][-1]
+        cmp = a["strategy_comparison"]
+        assert cmp is not None and "after_tax_es" not in cmp
+
+
+def test_armed_sell_window_and_rocket_hook_logic():
+    from app.euphoria import classify_levels
+
+    idx = pd.date_range("2025-01-01", periods=55, freq="B")
+    # Sube en cohete sin grietas (0..4), toca pico 94 en t=5 (queda armada), enfría a 72 en t=15 con confirm=True -> sell
+    e_vals = np.full(len(idx), 55.0)
+    e_vals[1] = 76.0
+    e_vals[2] = 79.0
+    e_vals[3] = 82.0  # cohete vertical sin grietas (0 señales, sin caída desde pico)
+    e_vals[4] = 78.5  # primera caída de 3.5 pts desde pico 82 -> habilita trim1
+    e_vals[5] = 94.0  # cruza th_sell=90 sin confirmación -> queda armada (trim2)
+    e_vals[15] = 72.0  # dentro de ventana de 30 sesiones, ya enfriado -> si confirm=True debe disparar sell
+    e_vals[45] = 68.0  # 40 sesiones tras el pico (>30) -> ventana expirada, no dispara sell
+
+    e = pd.Series(e_vals, index=idx)
+    dist = pd.Series(30.0, index=idx)
+    ext = pd.Series(92.0, index=idx)
+    confirm = pd.Series(False, index=idx)
+    confirm.iloc[15] = True
+    confirm.iloc[45] = True
+    gate = pd.Series(False, index=idx)
+    sigs = pd.Series(0, index=idx)
+    sigs.iloc[15] = 3
+    sigs.iloc[45] = 3
+
+    lvl, armed_w, hold_r = classify_levels(e, dist, ext, confirm, gate, top_signals=sigs)
+
+    # En t=3 sube vertical sin grietas -> diferido en watch con holding_rocket=True
+    assert bool(hold_r.iloc[3]) is True
+    assert lvl.iloc[3] == "watch"
+    # En t=4 pierde 3.5 pts desde el pico -> ejecuta trim1
+    assert lvl.iloc[4] == "trim1"
+    # En t=5 toca 94 sin confirm -> trim2 y armed_waiting=True
+    assert lvl.iloc[5] == "trim2"
+    assert bool(armed_w.iloc[5]) is True
+    # En t=15 (10 sesiones tras el pico 94) llega confirm >= 3/6 con score 72 -> dispara Venta táctica ('sell')
+    assert lvl.iloc[15] == "sell"
+    assert bool(armed_w.iloc[15]) is False
+    # En t=45 (40 sesiones tras el pico > 30) la ventana armada ya expiró -> no vende
+    assert lvl.iloc[45] != "sell"
+
+
+def test_top_risk_macro_brakes_and_real_tops_backtest(scored_synthetic):
+    payload = build_euphoria_payload(scored_synthetic)
+    tr = payload["top_risk"]
+    assert tr is not None
+    # Las 6 señales principales que puntúan no cambian
+    assert tr["total"] == 6
+    brakes = [c for c in tr["checklist"] if c.get("group") == "macro_brake"]
+    assert len(brakes) == 4
+    assert all(c["informative"] is True for c in brakes)
+    assert {c["key"] for c in brakes} == {"credit_brake", "rates_brake", "liquidity_brake", "capex_cycle_brake"}
+    assert tr["macro_brakes_total"] == 4
+    assert 0 <= tr["macro_brakes_active"] <= 4
+
+    rt = tr["real_tops_backtest"]
+    assert rt["reference"] == "QQQ"
+    assert rt["min_drawdown_pct"] == -12.0
+    assert isinstance(rt["peaks"], list)
+    for k in ("total_peaks", "detected_peaks", "warning_episodes", "true_warnings", "false_alarms"):
+        assert k in rt["summary"]
+
+
+def test_goldilocks_trap_canaries_and_top_confirmation():
+    from app.insights import build_tactical_radar
+
+    # 1) Sesgo Tech nunca debe ser 'sobreponderar' cuando hay Trampa Goldilocks
+    b_trap_2 = _biases(
+        score_now=58.0,
+        macro_sub=48.0,
+        market_sub=82.0,
+        quadrant={"key": "goldilocks", "growth_up": True},
+        goldilocks_trap=True,
+        top_canaries_count=2,
+    )
+    assert b_trap_2["tech"]["stance"] == "neutral"
+    assert b_trap_2["tech"]["adjusted_by"] == "Trampa Goldilocks"
+    assert b_trap_2["cash"]["stance"] == "sobreponderar"
+
+    b_trap_3 = _biases(
+        score_now=64.0,
+        macro_sub=54.0,
+        market_sub=88.0,
+        quadrant={"key": "goldilocks", "growth_up": True},
+        goldilocks_trap=True,
+        top_canaries_count=3,
+    )
+    assert b_trap_3["tech"]["stance"] == "infraponderar"
+    assert b_trap_3["tech"]["adjusted_by"] == "Trampa Goldilocks"
+
+    # 2) Radar táctico detecta Trampa Goldilocks + 5 Canarios + Confirmación de Giro de Techo (4 checks)
+    idx = pd.bdate_range("2026-01-02", periods=30)
+    scored = pd.DataFrame(
+        {
+            "growth_macro_score": np.linspace(64.0, 69.0, 30),
+            "macro_subscore": np.full(30, 59.5),
+            "market_subscore": np.full(30, 91.2),
+            "qqq_dist_sma200_pct": np.full(30, 16.5),
+            "price_qqq": np.full(30, 510.0),
+            "qqq_sma20": np.full(30, 518.0),  # QQQ < SMA20
+            "qqq_sma50": np.full(30, 495.0),
+            "qqq_sma200": np.full(30, 438.0),
+            "qqq_52w_high": np.full(30, 525.0),
+            "price_smh": np.full(30, 260.0),
+            "smh_sma20": np.full(30, 268.0),
+            "smh_sma50": np.full(30, 252.0),
+            "smh_sma200": np.full(30, 210.0),
+            "smh_52w_high": np.full(30, 280.0),
+            "qqq_near_3m_high": np.full(30, True),
+            "smh_qqq_ratio": np.full(30, 0.50),
+            "smh_qqq_sma50": np.full(30, 0.53),
+            "smh_qqq_roc_1m_pct": np.full(30, -4.5),  # Canario 1: semis
+            "ccc_vs_20d_min_bp": np.full(30, 55.0),   # Canario 2: crédito CCC
+            "hy_vs_20d_min_bp": np.full(30, 22.0),
+            "hyg_lqd_roc_1m_pct": np.full(30, -1.8),
+            "hy_oas_bp": np.full(30, 320.0),
+            "vxn": np.full(30, 21.0),
+            "vxn_jump_20d_pct": np.full(30, 24.0),    # Canario 3: VXN despertando
+            "vix_term_ratio": np.full(30, 0.94),
+            "vix_term_5d_chg": np.full(30, 0.06),
+            "breadth_bearish_divergence": np.full(30, True),  # Canario 4: amplitud
+            "pct_sectors_above_sma20": np.full(30, 36.0),
+            "sectors_above_sma20_count": np.full(30, 4.0),
+            "pct_sectors_above_sma200": np.full(30, 72.0),
+            "dfii10_max_shock_bp": np.full(30, 38.0),         # Canario 5: tipos reales
+            "net_liq_roc_3m_pct": np.full(30, -2.5),
+            "sahm": np.full(30, 0.15),
+        },
+        index=idx,
+    )
+    radar = build_tactical_radar(
+        scored=scored,
+        latest=scored.iloc[-1],
+        score_now=69.0,
+        regime={"key": "calentamiento", "label": "Calentamiento", "playbook": ""},
+        early_warning={"active": False, "conditions_met": 3, "required": 3},
+        credit_buy=False,
+        credit_triggers=[],
+    )
+    assert radar["goldilocks_trap"]["active"] is True
+    assert radar["goldilocks_trap"]["severity"] == "high"
+    assert radar["top_canaries"]["relevant"] is True
+    assert radar["top_canaries"]["total"] == 5
+    assert radar["top_canaries"]["active_count"] == 5
+    assert radar["top_confirmation"]["relevant"] is True
+    assert radar["top_confirmation"]["total"] == 4
+    assert radar["top_confirmation"]["met_count"] == 4
+    assert radar["tranche_plan"]["mode"] == "sell"
+
+
