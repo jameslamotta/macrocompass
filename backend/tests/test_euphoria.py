@@ -144,3 +144,62 @@ def test_capitulation_falling_knife_keeps_cash_and_real_yield_rule():
 
     b3 = _biases(score_now=55.0, phase_key="neutral_drift", dfii10_now=2.6)
     assert b3["bonds"]["stance"] != "infraponderar"
+
+
+def test_top_signals_checklist_and_confirmation_contract(scored_synthetic):
+    payload = build_euphoria_payload(scored_synthetic)
+    for a in payload["assets"]:
+        c = a["confirmation"]
+        assert c["total"] == 6 and c["needed"] == 3
+        assert len(c["signals"]) == 6
+        assert c["count"] == sum(1 for s in c["signals"] if s["active"])
+        # La confirmación exige ≥ 3 de las 6 señales
+        assert c["confirmed"] == (c["count"] >= 3)
+
+
+def test_top_risk_payload_contract_and_bounds(scored_synthetic):
+    payload = build_euphoria_payload(scored_synthetic)
+    tr = payload["top_risk"]
+    assert tr is not None
+    assert 0.0 <= tr["score"] <= 100.0
+    assert tr["level"] in {"low", "moderate", "high", "critical"}
+    assert tr["phase"] in {"uptrend", "correction"}
+    assert abs(sum(c["weight"] for c in tr["components"]) - 1.0) < 1e-9
+    counted = [c for c in tr["checklist"] if not c["informative"]]
+    assert tr["total"] == len(counted) == 6
+    assert tr["triggered"] == sum(1 for c in counted if c["triggered"])
+    assert {"vol_complacency", "vix_curve"} <= {c["key"] for c in tr["checklist"] if c["informative"]}
+    assert tr["series"] and len(tr["backtest"]["by_level"]) == 3
+    assert payload["summary"]["top_risk_level"] == tr["level_label"]
+    json.dumps(payload, allow_nan=False)
+    assert "bofa" not in json.dumps(payload, ensure_ascii=False).lower()
+
+
+def test_top_risk_has_no_lookahead():
+    cfg = load_weights_config()
+    market_full, fred_full = generate_synthetic_raw_data(n_days=1300, seed=77)
+    cutoff = market_full["SPY"].index[900]
+    market_trunc = {k: v[v.index <= cutoff].copy() for k, v in market_full.items()}
+    fred_trunc = {k: v[v.index <= cutoff].copy() for k, v in fred_full.items()}
+    market_shock = {}
+    for k, v in market_full.items():
+        s = v.copy()
+        s.loc[s.index > cutoff] = s.loc[s.index > cutoff] * (0.2 if k in ("NVDA", "QQQ", "QQQE", "^VXN") else 3.0)
+        market_shock[k] = s
+
+    def _ctx(m, f):
+        aligned = align_all_to_trading_calendar(m, f, cfg["publication_lags"])
+        scored = compute_module_scores_and_composite(compute_all_indicators(aligned, cfg["thresholds"]), cfg)
+        return build_euphoria_frames(scored)
+
+    ctx_a, frames_a, _ = _ctx(market_trunc, fred_trunc)
+    ctx_b, frames_b, _ = _ctx(market_shock, fred_full)
+    idx = ctx_a.index
+    for col in ("top_risk", "tr_breadth", "tr_vol", "tr_confirm", "pct_above_sma50"):
+        assert np.allclose(ctx_a[col].to_numpy(float), ctx_b.loc[idx, col].to_numpy(float), atol=1e-9, equal_nan=True), (
+            f"Look-ahead en {col}"
+        )
+    for t, fa in frames_a.items():
+        fb = frames_b[t].loc[idx]
+        assert (fa["top_signals"].fillna(-1) == fb["top_signals"].fillna(-1)).all(), f"Look-ahead en señales de {t}"
+        assert (fa["level"].fillna("na") == fb["level"].fillna("na")).all(), f"Look-ahead en nivel de {t}"

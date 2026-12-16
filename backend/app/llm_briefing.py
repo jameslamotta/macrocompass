@@ -76,7 +76,7 @@ SYSTEM_INSTRUCTION = (
     "   - paragraphs: entre 2 y 4 párrafos bien hilados (60–115 palabras cada uno; usa 2 en días tranquilos/neutrales "
     "     y 3–4 cuando haya extremos de capitulación/euforia, divergencias fuertes o varias claves operativas que merezcan espacio propio, sin relleno):\n"
     "     * Bloque 1: diagnóstico del ciclo, contraste Macro vs Mercado & Posicionamiento, cambios recientes 1D/5D y lectura del análogo histórico 10A (con sus retornos reales).\n"
-    "     * Bloque 2: motores clave (tipos reales, postura Fed, inflación, crédito HY/CCC, amplitud, ^VXN) y estado de confirmación de suelo o techo.\n"
+    "     * Bloque 2: motores clave (tipos reales, postura Fed, inflación, crédito HY/CCC, amplitud, ^VXN) y estado de confirmación de suelo o techo (en big_tech_and_semis.top_risk tienes el Top Risk Score de techo tecnológico: si phase es 'correction' NO hables de techo sino de corrección/suelo).\n"
     "     * Bloque 3 (si aporta valor): pulso industrial adelantado Cobre/Oro (CPER/GLD, distinguiendo si se mueve por cobre industrial o por oro refugio, y cruzándolo con M3 crecimiento, dólar UUP y ciclo de semiconductores/IA) junto con la lectura de Big Tech y Semis.\n"
     "     * Bloque 4 (opcional si hay acción táctica clara): hoja de ruta escalonada concreta (tramos de compra o venta parcial 10/15/20% preservando núcleo 55% y niveles clave QQQ/SMH).\n"
     "   - tactical_brief: EXACTAMENTE 3 tarjetas breves ({label, text}, máx. 35 palabras cada texto): "
@@ -150,6 +150,18 @@ def _compact_facts_for_llm(
             ],
             "rebuy_candidates": top_rebuy,
         }
+        tr = euphoria.get("top_risk") or None
+        if tr:
+            euphoria_compact["top_risk"] = {
+                "score": tr.get("score"),
+                "level": tr.get("level_label"),
+                "phase": tr.get("phase"),
+                "signals_active": f"{tr.get('triggered')} de {tr.get('total')}",
+                "active_signals": [c.get("label") for c in (tr.get("checklist") or []) if c.get("triggered") and not c.get("informative")],
+                "qqq_dd_from_high_pct": tr.get("qqq_dd_pct"),
+                "macro_gate_active": tr.get("gate_active"),
+                "reading": tr.get("text"),
+            }
 
     gc_kpis = gc.get("kpis") or {}
     return {

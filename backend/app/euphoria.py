@@ -60,6 +60,26 @@ ASSET_NAMES: dict[str, str] = {
 
 CORE_PCT = 55
 
+# Checklist de Confirmación de Techo (por activo): se necesitan ≥ CONFIRM_MIN de 6 señales
+CONFIRM_MIN = 3
+TOP_SIGNALS: list[tuple[str, str]] = [
+    ("sma20", "Pérdida sostenida de SMA20"),
+    ("sma50", "Cierre bajo SMA50"),
+    ("stop", "Ruptura del stop chandelier"),
+    ("rsi_div", "Divergencia bajista RSI (diario o semanal)"),
+    ("peak_rev", "Reversión desde máximo extendido (≥ 6%)"),
+    ("rel", "Ruptura de fuerza relativa vs referencia"),
+]
+
+# Top Risk Score (mercado): niveles y umbral de puerta macro adicional
+TOP_RISK_LEVELS: list[dict[str, Any]] = [
+    {"key": "low", "label": "Bajo", "min": 0.0, "tone": "slate"},
+    {"key": "moderate", "label": "Moderado", "min": 35.0, "tone": "teal"},
+    {"key": "high", "label": "Elevado", "min": 50.0, "tone": "amber"},
+    {"key": "critical", "label": "Crítico", "min": 65.0, "tone": "red"},
+]
+TOP_RISK_GATE = 50.0
+
 # Escalera conservadora de venta (5 niveles de menor a mayor euforia)
 LADDER: list[dict[str, Any]] = [
     {
@@ -245,6 +265,28 @@ def compute_euphoria_context(scored: pd.DataFrame) -> pd.DataFrame:
 # Euphoria Score por activo (estrictamente causal)
 # ======================================================================
 
+def classify_levels(
+    euph: pd.Series,
+    dist200: pd.Series,
+    ext200: pd.Series,
+    confirm: pd.Series,
+    gate: pd.Series,
+) -> pd.Series:
+    """Clasifica cada sesión en un nivel de la escalera (hold/watch/trim1/trim2/sell/rebuy)."""
+    idx = euph.index
+    e = euph
+    g = gate.reindex(idx).fillna(False).astype(bool)
+    ext_high = ext200 >= 82.0
+    level = pd.Series(np.nan, index=idx, dtype=object)
+    level = level.mask(e.notna(), "hold")
+    level = level.mask((e <= 22.0) & (dist200 <= -5.0), "rebuy")
+    level = level.mask(e >= 65.0, "watch")
+    level = level.mask((e >= 75.0) & ext_high, "trim1")
+    level = level.mask(((e >= 85.0) & ext_high) | ((e >= 75.0) & ext_high & g), "trim2")
+    level = level.mask((e >= 90.0) & confirm.reindex(idx).fillna(False).astype(bool), "sell")
+    return level
+
+
 def compute_euphoria_frame(
     price: pd.Series,
     bench: pd.Series | None,
@@ -311,25 +353,37 @@ def compute_euphoria_frame(
     # Stop dinámico chandelier (aprox. con cierres: máx. 22s − 3 × rango medio diario)
     stop = p.rolling(22, min_periods=22).max() - 3.0 * p.diff().abs().rolling(22, min_periods=22).mean()
 
-    # Confirmación de agotamiento: cierre < SMA20, divergencia bajista RSI o ruptura de stop chandelier
+    # Checklist de Confirmación de Techo: 6 señales causales de agotamiento
     below_sma20 = (p < sma20) & sma20.notna()
     near_high = p >= 0.98 * p.rolling(63, min_periods=20).max()
-    rsi_div = near_high & (rsi_d < rsi_d.rolling(63, min_periods=20).max() - 8.0)
+    rsi_div_d = near_high & (rsi_d < rsi_d.rolling(63, min_periods=20).max() - 8.0)
+    rsi_div_w = near_high & (rsi_w < rsi_w.rolling(126, min_periods=60).max() - 6.0)
+    rsi_div = (rsi_div_d | rsi_div_w).fillna(False)
     below_stop = (p < stop) & stop.notna()
-    confirm = (below_sma20 | rsi_div | below_stop).fillna(False)
+    sig_sma20 = below_sma20.astype(float).rolling(5, min_periods=5).sum() >= 3.0
+    sig_sma50 = (p < sma50) & sma50.notna()
+    max63 = p.rolling(63, min_periods=20).max()
+    sig_peak = (p <= 0.94 * max63) & (max63 >= 1.10 * sma200)
+    if bench is not None and bench.notna().sum() > 200:
+        ratio_b = p / bench.astype(float).replace(0.0, np.nan)
+        sig_rel = (ratio_b < ratio_b.rolling(50, min_periods=50).mean()) & (dd52 > -15.0)
+    else:
+        sig_rel = pd.Series(False, index=idx)
+    sigs = pd.DataFrame(
+        {
+            "sig_sma20": sig_sma20.fillna(False),
+            "sig_sma50": sig_sma50.fillna(False),
+            "sig_stop": below_stop.fillna(False),
+            "sig_rsi_div": rsi_div,
+            "sig_peak_rev": sig_peak.fillna(False),
+            "sig_rel": sig_rel.fillna(False),
+        },
+        index=idx,
+    ).astype(bool)
+    top_signals = sigs.sum(axis=1).astype(float).where(p.notna())
+    confirm = (top_signals >= CONFIRM_MIN).fillna(False)
 
-    # Clasificación en niveles (exigiendo extensión real P>=82 para recortes en fuerza)
-    level = pd.Series(np.nan, index=idx, dtype=object)
-    e = euph
-    g = gate.reindex(idx).fillna(False).astype(bool)
-    ext_high = ext200 >= 82.0
-
-    level = level.mask(e.notna(), "hold")
-    level = level.mask((e <= 22.0) & (dist200 <= -5.0), "rebuy")
-    level = level.mask(e >= 65.0, "watch")
-    level = level.mask((e >= 75.0) & ext_high, "trim1")
-    level = level.mask(((e >= 85.0) & ext_high) | ((e >= 75.0) & ext_high & g), "trim2")
-    level = level.mask((e >= 90.0) & confirm, "sell")
+    level = classify_levels(euph, dist200, ext200, confirm, gate)
 
     return pd.DataFrame(
         {
@@ -355,9 +409,118 @@ def compute_euphoria_frame(
             "below_sma20": below_sma20.fillna(False),
             "rsi_divergence": rsi_div.fillna(False),
             "below_stop": below_stop.fillna(False),
+            **{c: sigs[c] for c in sigs.columns},
+            "top_signals": top_signals,
             "confirm": confirm,
             "level": level,
             "chandelier_stop": stop,
+        },
+        index=idx,
+    )
+
+
+# ======================================================================
+# Top Risk Score de mercado (amplitud + volatilidad + confirmación, condicionado a euforia reciente)
+# ======================================================================
+
+# Activos individuales usados para medir amplitud (se excluyen cesta MAG7 y ETFs para no duplicar)
+_BREADTH_EXCLUDE = {"MAG7", "SMH", "SOXX"}
+
+
+def top_risk_level(score: float | None) -> dict[str, Any]:
+    if score is None:
+        return TOP_RISK_LEVELS[0]
+    lv = TOP_RISK_LEVELS[0]
+    for cand in TOP_RISK_LEVELS:
+        if score >= cand["min"]:
+            lv = cand
+    return lv
+
+
+def compute_top_risk(
+    scored: pd.DataFrame,
+    frames: dict[str, pd.DataFrame],
+    ctx: pd.DataFrame,
+) -> pd.DataFrame:
+    """Top Risk Score (0–100) causal: vulnerabilidad de techo del mercado tecnológico.
+
+    Combina amplitud/participación (70%), ruptura de volatilidad (15%) y confirmación de agotamiento (15%) y lo condiciona
+    a que el índice siga cerca de máximos (si ya corrigió >12% deja de ser un «techo»).
+    Calibrado con QQQ (2006–hoy): cerca de máximos, un Top Risk ≥ 65 precedió caídas ≥10% a 3M en ~5 de cada 10 casos
+    (frente a ~15% en la muestra general).
+    """
+    idx = scored.index
+    stocks = [t for t in frames if t not in _BREADTH_EXCLUDE]
+    above50 = pd.DataFrame(
+        {t: (frames[t]["price"] > frames[t]["sma50"]).where(frames[t]["sma50"].notna() & frames[t]["price"].notna()) for t in stocks},
+        index=idx,
+    ).astype(float)
+    above200 = pd.DataFrame(
+        {t: (frames[t]["price"] > frames[t]["sma200"]).where(frames[t]["sma200"].notna() & frames[t]["price"].notna()) for t in stocks},
+        index=idx,
+    ).astype(float)
+    pct50 = above50.mean(axis=1, skipna=True) * 100.0
+    pct200 = above200.mean(axis=1, skipna=True) * 100.0
+
+    n_sig = pd.DataFrame({t: frames[t]["top_signals"] for t in stocks}, index=idx)
+    conf = pd.DataFrame({t: frames[t]["confirm"].astype(float).where(frames[t]["price"].notna()) for t in stocks}, index=idx)
+    conf_share = conf.mean(axis=1, skipna=True)
+    avg_sig = n_sig.mean(axis=1, skipna=True)
+
+    heat = pd.DataFrame({t: frames[t]["euphoria"] for t in frames}, index=idx).mean(axis=1, skipna=True)
+    heat_peak = heat.rolling(63, min_periods=20).max()
+
+    conc = ctx["conc"]
+    vxn = _col(scored, "vxn")
+    vix = _col(scored, "vix")
+    vix3m = _col(scored, "vix3m")
+    vxn_pct = _pct_rank(vxn)
+    vix_term = vix / vix3m.replace(0.0, np.nan)
+    vxn_jump = (vxn / vxn.rolling(20, min_periods=10).min().replace(0.0, np.nan) - 1.0) * 100.0
+
+    breadth_c = _weighted(
+        [
+            (_interp(pct50, [30.0, 50.0, 70.0, 85.0], [90.0, 60.0, 20.0, 0.0]), 0.25),
+            (_interp(pct200, [40.0, 60.0, 80.0, 95.0], [100.0, 60.0, 20.0, 0.0]), 0.35),
+            (_interp(conc, [-6.0, -3.0, 0.0, 3.0], [100.0, 70.0, 30.0, 0.0]), 0.40),
+        ],
+        idx,
+    )
+    # Volatilidad como DISPARADOR (no como complacencia): el backtest 2009+ muestra que un VXN bajo en máximos
+    # no anticipa caídas a 3M; lo que sí aporta es la ruptura de VXN desde mínimos.
+    vol_c = _interp(vxn_jump, [0.0, 10.0, 25.0, 50.0], [0.0, 20.0, 70.0, 100.0])
+    confirm_c = _weighted(
+        [
+            (_interp(conf_share, [0.0, 0.2, 0.4, 0.6], [0.0, 30.0, 70.0, 100.0]), 0.60),
+            (_interp(avg_sig, [0.5, 1.5, 2.5, 3.5], [0.0, 30.0, 70.0, 100.0]), 0.40),
+        ],
+        idx,
+    )
+    raw = _weighted([(breadth_c, 0.70), (vol_c, 0.15), (confirm_c, 0.15)], idx)
+    # Relevancia: si el índice ya corrigió más de ~12%, deja de ser un «techo» y el riesgo se atenúa
+    qqq = _col(scored, "price_qqq")
+    dd_q = (qqq / qqq.rolling(252, min_periods=100).max() - 1.0) * 100.0
+    factor = _interp(dd_q, [-20.0, -12.0, -6.0, 0.0], [0.4, 0.7, 1.0, 1.0]).fillna(1.0)
+    score = (raw * factor).where(raw.notna()).clip(0.0, 100.0)
+
+    return pd.DataFrame(
+        {
+            "top_risk": score,
+            "tr_breadth": breadth_c,
+            "tr_vol": vol_c,
+            "tr_confirm": confirm_c,
+            "tr_raw": raw,
+            "tr_heat": heat,
+            "tr_heat_peak": heat_peak,
+            "tr_factor": factor,
+            "qqq_dd_pct": dd_q,
+            "pct_above_sma50": pct50,
+            "pct_above_sma200": pct200,
+            "conf_share": conf_share,
+            "avg_signals": avg_sig,
+            "vxn_pct": vxn_pct,
+            "vix_term": vix_term,
+            "vxn_jump_pct": vxn_jump,
         },
         index=idx,
     )
@@ -578,6 +741,150 @@ def compare_ladder_vs_hold(
     }
 
 
+def backtest_top_risk(ctx: pd.DataFrame, qqq: pd.Series) -> dict[str, Any]:
+    """Estadística descriptiva del Top Risk con el índice cerca de máximos (QQQ ≥ 95% del máx. 252s)."""
+    q = qqq.reindex(ctx.index).astype(float)
+    near = (q >= 0.95 * q.rolling(252, min_periods=100).max()).fillna(False)
+    fwd_min = q[::-1].rolling(63, min_periods=63).min()[::-1].shift(-1)
+    dd3 = (fwd_min / q - 1.0) * 100.0
+    r3 = (q.shift(-63) / q - 1.0) * 100.0
+    d = pd.DataFrame({"s": ctx["top_risk"], "dd": dd3, "r3": r3})[near].dropna()
+    base_p = _f(100.0 * float((d["dd"] <= -10.0).mean()), 0) if len(d) else None
+    rows = []
+    for th, lab in ((35.0, "Moderado ≥ 35"), (50.0, "Elevado ≥ 50"), (65.0, "Crítico ≥ 65")):
+        h = d[d["s"] >= th]
+        rows.append(
+            {
+                "threshold": int(th),
+                "label": lab,
+                "days": int(len(h)),
+                "avg_dd_3m_pct": _f(h["dd"].mean(), 1) if len(h) else None,
+                "avg_ret_3m_pct": _f(h["r3"].mean(), 1) if len(h) else None,
+                "prob_dd10_pct": _f(100.0 * float((h["dd"] <= -10.0).mean()), 0) if len(h) else None,
+            }
+        )
+    return {
+        "reference": "QQQ",
+        "since": d.index[0].strftime("%Y-%m-%d") if len(d) else None,
+        "days": int(len(d)),
+        "baseline_avg_dd_3m_pct": _f(d["dd"].mean(), 1) if len(d) else None,
+        "baseline_avg_ret_3m_pct": _f(d["r3"].mean(), 1) if len(d) else None,
+        "baseline_prob_dd10_pct": base_p,
+        "by_level": rows,
+    }
+
+
+def build_top_risk_payload(scored: pd.DataFrame, ctx: pd.DataFrame) -> dict[str, Any] | None:
+    """Payload del Top Risk de mercado: score, componentes, checklist de señales de techo, serie y backtest."""
+    if "top_risk" not in ctx.columns:
+        return None
+    t = ctx["top_risk"].dropna()
+    if t.empty:
+        return None
+    last = ctx.loc[t.index[-1]]
+    score = _f(last["top_risk"], 0)
+    lv = top_risk_level(float(last["top_risk"]))
+    w1 = _f(last["top_risk"] - t.iloc[-6], 0) if len(t) >= 6 else None
+    qqq = _col(scored, "price_qqq")
+    qd = _f(last.get("qqq_dd_pct"), 1)
+    near_high = qd is not None and qd >= -3.0
+
+    pct50 = _f(last["pct_above_sma50"], 0)
+    pct200 = _f(last["pct_above_sma200"], 0)
+    conc = _f(last["conc"], 1)
+    jump = _f(last["vxn_jump_pct"], 0)
+    share = _f(100.0 * last["conf_share"], 0) if np.isfinite(last["conf_share"]) else None
+    term = _f(last["vix_term"], 2)
+    vpct = _f(last["vxn_pct"], 0)
+
+    def _item(key: str, label: str, trig: bool | None, reading: str, informative: bool = False) -> dict[str, Any]:
+        return {"key": key, "label": label, "triggered": bool(trig) if trig is not None else False, "reading": reading, "informative": informative}
+
+    checklist = [
+        _item("breadth50", "Amplitud corta (sobre SMA50)", pct50 is not None and pct50 < 60, f"{pct50:.0f}% de los 10 valores sobre SMA50 (alerta < 60%)" if pct50 is not None else "N/D"),
+        _item("breadth200", "Amplitud larga (sobre SMA200)", pct200 is not None and pct200 < 70, f"{pct200:.0f}% sobre SMA200 (alerta < 70%)" if pct200 is not None else "N/D"),
+        _item("concentration", "Concentración del liderazgo", conc is not None and conc <= -2.0, f"QQQE/QQQ {conc:+.1f}% a 3M (alerta ≤ −2%)" if conc is not None else "N/D"),
+        _item("divergence", "Máximos sin amplitud (divergencia)", near_high and pct50 is not None and pct50 < 60, f"QQQ a {qd:+.1f}% de su máx. 52s con {pct50:.0f}% de valores sobre SMA50" if (qd is not None and pct50 is not None) else "N/D"),
+        _item("vxn_break", "Ruptura de VXN desde mínimos", jump is not None and jump >= 25.0, f"VXN {jump:+.0f}% sobre su mínimo de 20 sesiones (alerta ≥ +25%)" if jump is not None else "N/D"),
+        _item("confirm_share", "Agotamiento generalizado", share is not None and share >= 33.0, f"{share:.0f}% de los valores con ≥ {CONFIRM_MIN} de 6 señales de techo (alerta ≥ 33%)" if share is not None else "N/D"),
+        _item("vol_complacency", "Complacencia de volatilidad (informativo)", vpct is not None and vpct <= 25.0, f"VXN en percentil {vpct:.0f} de 10A: baja volatilidad por sí sola no ha anticipado caídas (sin peso en el score)" if vpct is not None else "N/D", True),
+        _item("vix_curve", "Curva VIX/VIX3M plana (informativo)", term is not None and term >= 0.92, f"VIX/VIX3M {term:.2f} (≥ 0,92 = curva plana; sin peso en el score)" if term is not None else "N/D", True),
+    ]
+    counted = [c for c in checklist if not c["informative"]]
+    triggered = sum(1 for c in counted if c["triggered"])
+
+    comps = [
+        {"key": "breadth", "label": "Amplitud y participación", "weight": 0.70, "score": _f(last["tr_breadth"], 0),
+         "reading": f"{pct50:.0f}% sobre SMA50 · {pct200:.0f}% sobre SMA200 · QQQE/QQQ {conc:+.1f}% 3M" if None not in (pct50, pct200, conc) else "N/D"},
+        {"key": "vol", "label": "Ruptura de volatilidad", "weight": 0.15, "score": _f(last["tr_vol"], 0),
+         "reading": f"VXN {jump:+.0f}% sobre mínimo 20s" if jump is not None else "N/D"},
+        {"key": "confirm", "label": "Confirmación de agotamiento", "weight": 0.15, "score": _f(last["tr_confirm"], 0),
+         "reading": f"{share:.0f}% de valores con señales de techo confirmadas · media {_f(last['avg_signals'], 1)}/6" if share is not None else "N/D"},
+    ]
+
+    actions = {
+        "low": (
+            "Sin señales de techo de mercado: la amplitud acompaña. Mantener la escalera por activo y no anticipar ventas."
+            if triggered == 0
+            else f"Puntuación baja con {triggered} señal(es) de deterioro: vigilar, pero no anticipar ventas sin euforia."
+        ),
+        "moderate": "Primeros signos de fatiga: congelar compras nuevas en fuerza, subir stops chandelier y preparar órdenes de recorte.",
+        "high": "Riesgo de techo elevado: se habilita el Recorte 2 con Euphoria ≥ 75 (puerta macro por Top Risk). Priorizar recortes en los activos más extendidos.",
+        "critical": "Techo probable: ejecutar los tramos pendientes de la escalera y ajustar stops; mantener siempre el núcleo del 55%.",
+    }
+    phase = "correction" if (qd is not None and qd <= -10.0) else "uptrend"
+    if phase == "correction":
+        text = (
+            f"QQQ corrige {qd:.1f}% desde su máximo de 52 semanas: las señales de deterioro describen una fase de corrección, "
+            f"no un techo de euforia (Top Risk atenuado ×{_f(last['tr_factor'], 2)}). El foco pasa a la Zona de Recompra y al checklist de suelo de la Sección 1."
+        )
+    else:
+        text = actions[lv["key"]]
+
+    w = ctx.iloc[-252 * 5 :]
+    w = w[w["top_risk"].notna()]
+    pos = list(range(0, len(w), 5))
+    if pos and pos[-1] != len(w) - 1:
+        pos.append(len(w) - 1)
+    q_al = qqq.reindex(w.index)
+    series = [
+        {
+            "date": w.index[i].strftime("%Y-%m-%d"),
+            "top_risk": _f(w["top_risk"].iloc[i], 0),
+            "breadth": _f(w["pct_above_sma50"].iloc[i], 0),
+            "qqq": _f(q_al.iloc[i], 2),
+        }
+        for i in pos
+    ]
+    return {
+        "score": score,
+        "level": lv["key"],
+        "level_label": lv["label"],
+        "level_tone": lv["tone"],
+        "delta_1w": w1,
+        "levels": [{"key": x["key"], "label": x["label"], "min": x["min"], "tone": x["tone"]} for x in TOP_RISK_LEVELS],
+        "gate_active": bool(float(last["top_risk"]) >= TOP_RISK_GATE),
+        "gate_threshold": TOP_RISK_GATE,
+        "triggered": triggered,
+        "total": len(counted),
+        "components": comps,
+        "checklist": checklist,
+        "phase": phase,
+        "qqq_dd_pct": qd,
+        "heat_peak": _f(last["tr_heat_peak"], 0),
+        "relevance_factor": _f(last["tr_factor"], 2),
+        "text": text,
+        "backtest": backtest_top_risk(ctx, qqq),
+        "series": series,
+        "methodology": (
+            "Top Risk = 70% amplitud/participación + 15% ruptura de VXN + 15% confirmación de agotamiento, "
+            "atenuado si QQQ ya corrigió >12%. Calibrado y contrastado con QQQ (2006–hoy) en fases cercanas a máximos. "
+            "La complacencia de volatilidad y la curva VIX/VIX3M se muestran como información sin peso porque no "
+            "anticiparon caídas a 3 meses en la muestra."
+        ),
+    }
+
+
 # ======================================================================
 # Payload
 # ======================================================================
@@ -707,6 +1014,14 @@ def build_euphoria_frames(scored: pd.DataFrame) -> tuple[pd.DataFrame, dict[str,
             bench = None
         c = ctx["ctx_semis"] if a["semis_ctx"] else ctx["ctx"]
         frames[a["ticker"]] = compute_euphoria_frame(_col(scored, a["col"]), bench, c, ctx["gate"])
+
+    # Segunda pasada: Top Risk de mercado como puerta macro adicional (causal) para Recorte 2
+    tr = compute_top_risk(scored, frames, ctx)
+    gate_ext = (ctx["gate"] | (tr["top_risk"] >= TOP_RISK_GATE).fillna(False)).astype(bool)
+    for t, fr in frames.items():
+        fr["level"] = classify_levels(fr["euphoria"], fr["dist_sma200_pct"], fr["ext200_pct"], fr["confirm"], gate_ext)
+    ctx = pd.concat([ctx.assign(gate_base=ctx["gate"]), tr], axis=1)
+    ctx["gate"] = gate_ext
     return ctx, frames, universe
 
 
@@ -719,6 +1034,8 @@ def build_euphoria_payload(scored: pd.DataFrame, years: int = 10) -> dict[str, A
     macro_s = _col(scored, "growth_macro_score") if "growth_macro_score" in scored.columns else None
 
     gate_now = bool(last_ctx["gate"]) if last_ctx is not None else False
+    gate_base_now = bool(last_ctx["gate_base"]) if last_ctx is not None else False
+    top_risk_payload = build_top_risk_payload(scored, ctx)
     ew_now = bool(last_ctx["ew"]) if last_ctx is not None else False
     score_now = _f(last_ctx["score"], 1) if last_ctx is not None else None
     ctx_now = _f(last_ctx["ctx"], 0) if last_ctx is not None else None
@@ -731,7 +1048,8 @@ def build_euphoria_payload(scored: pd.DataFrame, years: int = 10) -> dict[str, A
     else:
         ctx_text = "Contexto frío (miedo / capitulación): no es momento de vender en euforia; el foco pasa a identificar líderes en zona de recompra escalonada."
     if gate_now:
-        ctx_text += " Puerta macro activa (Score ≥ 76 o Alerta Tech): basta Euphoria ≥ 75 con extensión P82 para pasar a Recorte 2."
+        why = "Score ≥ 76 o Alerta Tech" if gate_base_now else f"Top Risk de mercado ≥ {TOP_RISK_GATE:.0f}"
+        ctx_text += f" Puerta macro activa ({why}): basta Euphoria ≥ 75 con extensión P82 para pasar a Recorte 2."
 
     assets_out: list[dict[str, Any]] = []
     for a in universe:
@@ -755,7 +1073,7 @@ def build_euphoria_payload(scored: pd.DataFrame, years: int = 10) -> dict[str, A
         lvl = _REBUY_META if lvl_key == "rebuy" else (_LADDER_BY_KEY.get(lvl_key) if lvl_key else None)
         action = lvl["action"] if lvl else "Sin datos suficientes."
         if missing_conf:
-            action += " Euphoria ≥ 90 pero falta confirmación (cierre bajo SMA20, divergencia RSI o ruptura del stop chandelier) para ejecutar la venta táctica."
+            action += " Euphoria ≥ 90 pero falta confirmación de techo (se requieren ≥ 3 de 6 señales: SMA20/SMA50, stop chandelier, divergencia RSI, reversión desde máximo, fuerza relativa) para ejecutar la venta táctica."
 
         bench_label = a["bench"] if t not in ("MAG7",) else "QQQ"
         components = [
@@ -785,16 +1103,25 @@ def build_euphoria_payload(scored: pd.DataFrame, years: int = 10) -> dict[str, A
             "drawdown_52w_pct": _f((float(last["price"]) / float(hi52) - 1.0) * 100.0, 1) if np.isfinite(hi52) and hi52 > 0 else None,
         }
         levels = _price_levels(valid)
+        sig_defs = []
+        for key, label in TOP_SIGNALS:
+            col = {"sma20": "sig_sma20", "sma50": "sig_sma50", "stop": "sig_stop", "rsi_div": "sig_rsi_div", "peak_rev": "sig_peak_rev", "rel": "sig_rel"}[key]
+            sig_defs.append({"key": key, "label": label, "active": bool(last[col])})
+        n_sig = int(sum(1 for x in sig_defs if x["active"]))
         confirmation = {
             "confirmed": confirm,
+            "count": n_sig,
+            "total": len(TOP_SIGNALS),
+            "needed": CONFIRM_MIN,
+            "signals": sig_defs,
             "below_sma20": bool(last["below_sma20"]),
             "rsi_divergence": bool(last["rsi_divergence"]),
             "below_stop": bool(last.get("below_stop", False)),
             "sma20": _f(last["sma20"], 2),
             "text": (
-                "Confirmación de agotamiento presente: el impulso empieza a fallar."
+                f"Confirmación de agotamiento ({n_sig} de {len(TOP_SIGNALS)} señales): el impulso empieza a fallar."
                 if confirm
-                else "Sin confirmación de agotamiento: el impulso sigue intacto (no anticipar la venta táctica)."
+                else f"Sin confirmación de techo ({n_sig} de {len(TOP_SIGNALS)} señales; se requieren {CONFIRM_MIN}): el impulso sigue intacto (no anticipar la venta táctica)."
             ),
         }
         assets_out.append(
@@ -876,10 +1203,13 @@ def build_euphoria_payload(scored: pd.DataFrame, years: int = 10) -> dict[str, A
             "qqqe_qqq_roc_3m_pct": _f(last_ctx["conc"], 1) if last_ctx is not None else None,
             "tech_alert_active": ew_now,
             "gate_active": gate_now,
+            "gate_base_active": gate_base_now,
+            "top_risk_gate_active": bool(top_risk_payload and top_risk_payload["gate_active"]),
             "context_score": ctx_now,
             "text": ctx_text,
         },
         "baskets": baskets,
+        "top_risk": top_risk_payload,
         "summary": {
             "counts": counts,
             "trim_count": len(in_trim),
@@ -890,6 +1220,8 @@ def build_euphoria_payload(scored: pd.DataFrame, years: int = 10) -> dict[str, A
                 for x in most_oversold
             ],
             "headline": headline,
+            "top_risk_score": top_risk_payload["score"] if top_risk_payload else None,
+            "top_risk_level": top_risk_payload["level_label"] if top_risk_payload else None,
         },
         "assets": assets_out,
         "disclaimer": "Herramienta informativa y educativa; no constituye asesoramiento financiero ni recomendación personalizada.",

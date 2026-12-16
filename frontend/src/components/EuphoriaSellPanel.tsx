@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Flame, Info, Landmark, Minus, Plus } from "lucide-react";
 import { CollapsibleLegend } from "@/components/CollapsibleLegend";
 import { EuphoriaAssetDetail, LEVEL_STYLES } from "@/components/EuphoriaAssetDetail";
+import { TopRiskPanel } from "@/components/TopRiskPanel";
 import { formatDateES, formatSigned } from "@/lib/api";
 import type { EuphoriaAsset, EuphoriaPayload } from "@/lib/types";
 
@@ -183,6 +184,9 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
           </div>
         </div>
 
+        {/* Top Risk de mercado: señal de techo tecnológico */}
+        {data.top_risk && <TopRiskPanel data={data.top_risk} />}
+
         {/* Pestañas */}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex rounded-lg border border-[#E5E7EB] bg-[#F5F6F8] p-0.5" role="tablist" aria-label="Cesta de activos">
@@ -312,7 +316,7 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
 
         {/* Glosario (minimizado por defecto) y nota fiscal */}
         <div className="mt-4 grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
-          <CollapsibleLegend id="legend-euphoria" title="Leyenda y glosario de siglas y términos" count={15} className="">
+          <CollapsibleLegend id="legend-euphoria" title="Leyenda y glosario de siglas y términos" count={19} className="">
             <dl className="space-y-1 text-[11.5px] leading-snug text-[#334155]">
               <div><dt className="inline font-bold">Ext. (Extensión · 34%):</dt> <dd className="inline">cuánto se ha separado el precio de su tendencia — 75% distancia a la SMA200 y 25% a la SMA50 — comparado con los últimos 10 años del propio activo.</dd></div>
               <div><dt className="inline font-bold">Mom. (Momento · 22%):</dt> <dd className="inline">fuerza y madurez del impulso alcista combinando RSI semanal causal de 14 semanas (55%) y rentabilidad de 6 meses / ROC 126 (45%).</dd></div>
@@ -327,7 +331,11 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
               <div><dt className="inline font-bold">Stop chandelier:</dt> <dd className="inline">nivel de salida que «cuelga» del máximo reciente (máx. 22 sesiones − 3 × movimiento medio diario).</dd></div>
               <div><dt className="inline font-bold">Zona recompra:</dt> <dd className="inline">Euphoria Score ≤ 22 y precio ≥ 5% bajo la SMA200: activo muy lavado donde preparar recompras graduales cuando gire la volatilidad.</dd></div>
               <div><dt className="inline font-bold">Núcleo:</dt> <dd className="inline">parte de la posición que no se vende por euforia ({data.core_pct}%).</dd></div>
-              <div><dt className="inline font-bold">Puerta macro:</dt> <dd className="inline">Score MacroCompass ≥ 76 o Alerta Tech activa: adelanta el Recorte 2 a Euphoria Score ≥ 75 (con Extensión ≥ P82).</dd></div>
+              <div><dt className="inline font-bold">Puerta macro:</dt> <dd className="inline">Score MacroCompass ≥ 76, Alerta Tech activa o Top Risk de mercado ≥ 50: adelanta el Recorte 2 a Euphoria Score ≥ 75 (con Extensión ≥ P82).</dd></div>
+              <div><dt className="inline font-bold">Top Risk Score:</dt> <dd className="inline">riesgo de techo del mercado tecnológico (0–100): 70% amplitud y participación, 15% ruptura de VXN y 15% agotamiento generalizado; se atenúa si QQQ ya corrigió más de un 12%.</dd></div>
+              <div><dt className="inline font-bold">Amplitud:</dt> <dd className="inline">porcentaje de los 10 valores individuales (Big Tech y semis) que cotizan sobre su SMA50 y su SMA200. Un índice en máximos con poca amplitud es la señal clásica de techo.</dd></div>
+              <div><dt className="inline font-bold">VXN:</dt> <dd className="inline">índice de volatilidad implícita del Nasdaq-100. Su ruptura al alza desde mínimos de 20 sesiones actúa como disparador; la complacencia y la curva VIX/VIX3M se muestran solo como información.</dd></div>
+              <div><dt className="inline font-bold">Señales de techo (por activo):</dt> <dd className="inline">6 señales causales —SMA20 sostenida, SMA50, stop chandelier, divergencia RSI, reversión ≥ 6% desde máximo extendido y ruptura de fuerza relativa—; la venta táctica requiere ≥ 3 y Score ≥ 90.</dd></div>
               <div><dt className="inline font-bold">Sharpe (escalera vs mantener):</dt> <dd className="inline">rentabilidad anual ajustada por volatilidad, remunerando la caja de recortes al tipo EFFR diario.</dd></div>
             </dl>
           </CollapsibleLegend>

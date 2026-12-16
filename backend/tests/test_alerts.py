@@ -246,3 +246,53 @@ def test_weekly_summary_friday_close_holiday_fallback_and_dedup():
     )
     assert should_hol is True
     assert any(r.startswith("Resumen semanal") for r in reasons_hol)
+
+
+def test_top_risk_pre_warning_triggers_once_and_respects_correction_phase():
+    p = _sample_payload(68.0, "calentamiento", "Calentamiento", ew_active=False)
+    prev = {
+        "as_of_date": "2026-12-10",
+        "score": 68.0,
+        "regime_key": "calentamiento",
+        "regime_label": "Calentamiento",
+        "tech_early_warning": 0,
+        "euphoria_signature": "TR:low:1",
+    }
+
+    def _eu(level, label, score, n, phase="uptrend"):
+        return {
+            "assets": [
+                {
+                    "ticker": "NVDA", "euphoria_score": 80.0, "level": "trim1", "level_label": "Recorte 1",
+                    "price": 200.0,
+                    "kpis": {"dist_sma200_pct": 35.0, "chandelier_stop": 180.0, "stop_dist_pct": -10.0},
+                    "price_levels": {"trim1": 190.0, "trim2": 230.0, "sell": 260.0},
+                    "confirmation": {"count": 2, "total": 6},
+                }
+            ],
+            "top_risk": {
+                "score": score, "level": level, "level_label": label, "triggered": n, "total": 6, "phase": phase,
+                "gate_active": level in ("high", "critical"), "qqq_dd_pct": -2.0,
+                "checklist": [{"label": "Amplitud corta (sobre SMA50)", "triggered": True, "informative": False}],
+            },
+        }
+
+    # Escalada a «Elevado» → pre-aviso (además de NVDA nuevo en Recorte 1 si no estaba firmado)
+    prev_nvda = dict(prev, euphoria_signature="NVDA:trim1,TR:low:1")
+    should, reasons = evaluate_alert_trigger(p, last_alert=prev_nvda, euphoria_payload=_eu("high", "Elevado", 58.0, 4))
+    assert should is True
+    assert any("Pre-aviso de techo" in r for r in reasons)
+    msg = format_alert_message(p, reasons, last_alert=prev_nvda, euphoria_payload=_eu("high", "Elevado", 58.0, 4))
+    assert "TECHO TECH" in msg and "Top Risk 58/100" in msg
+    assert "stop chandelier $180.00" in msg and "$230.00" in msg  # plan con niveles de precio
+
+    # Mismo estado al día siguiente → silencio (dedupe por token TR)
+    prev_same = dict(prev, euphoria_signature="NVDA:trim1,TR:high:4")
+    should_dup, _ = evaluate_alert_trigger(p, last_alert=prev_same, euphoria_payload=_eu("high", "Elevado", 58.0, 4))
+    assert should_dup is False
+
+    # En fase de corrección no se emite pre-aviso de techo
+    should_corr, reasons_corr = evaluate_alert_trigger(
+        p, last_alert=prev_nvda, euphoria_payload=_eu("high", "Elevado", 58.0, 4, phase="correction")
+    )
+    assert not any("Pre-aviso de techo" in r for r in reasons_corr)

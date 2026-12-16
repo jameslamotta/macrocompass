@@ -113,10 +113,36 @@ def _parse_euphoria_signature(sig: str | None) -> dict[str, str]:
     return out
 
 
+_TOP_RISK_RANK: dict[str, int] = {"low": 0, "moderate": 1, "high": 2, "critical": 3}
+
+
+def _top_risk_token(top_risk: dict[str, Any] | None) -> str:
+    """Token deduplicable del Top Risk (p. ej. 'TR:high:4') incluido en la firma de euforia."""
+    if not top_risk or top_risk.get("level") not in _TOP_RISK_RANK:
+        return ""
+    return f"TR:{top_risk['level']}:{int(top_risk.get('triggered') or 0)}"
+
+
+def _parse_top_risk_signature(sig: str | None) -> tuple[str | None, int | None]:
+    """Extrae (nivel, señales activas) del token 'TR:nivel:n' de una firma previa."""
+    if not sig:
+        return None, None
+    for part in str(sig).split(","):
+        part = part.strip()
+        if part.startswith("TR:"):
+            bits = part.split(":")
+            if len(bits) == 3 and bits[1] in _TOP_RISK_RANK:
+                try:
+                    return bits[1], int(bits[2])
+                except ValueError:
+                    return bits[1], None
+    return None, None
+
+
 def _extract_euphoria_alert_state(euphoria_payload: dict[str, Any] | None) -> dict[str, Any]:
     """Extrae activos en zona de venta (trim1/trim2/sell), zona de recompra y firma deduplicable."""
     if not euphoria_payload or not isinstance(euphoria_payload, dict):
-        return {"sell_assets": [], "rebuy_assets": [], "watch_assets": [], "signature": ""}
+        return {"sell_assets": [], "rebuy_assets": [], "watch_assets": [], "signature": "", "full_signature": "", "top_risk": None}
     assets = euphoria_payload.get("assets") or []
     sell_assets = sorted(
         [a for a in assets if a.get("level") in _SELL_LEVEL_RANK],
@@ -131,11 +157,16 @@ def _extract_euphoria_alert_state(euphoria_payload: dict[str, Any] | None) -> di
         key=lambda a: (a.get("euphoria_score") if a.get("euphoria_score") is not None else 999.0),
     )
     sig = ",".join(f"{a['ticker']}:{a['level']}" for a in sorted(sell_assets, key=lambda x: str(x["ticker"])))
+    top_risk = euphoria_payload.get("top_risk") if isinstance(euphoria_payload.get("top_risk"), dict) else None
+    token = _top_risk_token(top_risk)
+    full_sig = ",".join(x for x in (sig, token) if x)
     return {
         "sell_assets": sell_assets,
         "watch_assets": watch_assets,
         "rebuy_assets": rebuy_assets,
         "signature": sig,
+        "full_signature": full_sig,
+        "top_risk": top_risk,
     }
 
 
@@ -269,6 +300,58 @@ def _plain_to_telegram_html(message: str) -> str:
     return "\n".join(styled)
 
 
+def _usd(x: Any) -> str:
+    try:
+        return f"${float(x):,.2f}"
+    except (TypeError, ValueError):
+        return "N/D"
+
+
+def _asset_trade_plan(a: dict[str, Any]) -> str:
+    """Plan táctico con niveles de precio: stop chandelier, próximo tramo y señales de techo."""
+    lv = str(a.get("level") or "")
+    pl = a.get("price_levels") or {}
+    kp = a.get("kpis") or {}
+    conf = a.get("confirmation") or {}
+    parts: list[str] = []
+    stop = kp.get("chandelier_stop")
+    if stop is not None and lv in ("trim1", "trim2", "sell", "watch"):
+        sd = kp.get("stop_dist_pct")
+        parts.append(f"stop chandelier {_usd(stop)}" + (f" ({sd:+.1f}%)" if sd is not None else ""))
+    if lv == "watch" and pl.get("trim1") is not None:
+        parts.append(f"1.er recorte (10%) ≈ {_usd(pl['trim1'])}")
+    elif lv == "trim1" and pl.get("trim2") is not None:
+        parts.append(f"próximo: Recorte 2 (+15%) ≳ {_usd(pl['trim2'])}")
+    elif lv == "trim2" and pl.get("sell") is not None:
+        parts.append(f"próximo: Venta táctica (+20%) ≳ {_usd(pl['sell'])} con confirmación")
+    elif lv == "sell":
+        parts.append("conservar el núcleo del 55%")
+    if conf.get("total"):
+        parts.append(f"señales de techo {conf.get('count', 0)}/{conf['total']}")
+    return " · ".join(parts)
+
+
+def _top_risk_block(tr: dict[str, Any] | None) -> list[str]:
+    """Bloque compacto del Top Risk de mercado (detalle solo si hay riesgo elevado o ≥ 3 señales)."""
+    if not tr or tr.get("score") is None:
+        return []
+    icon = {"low": "⚪", "moderate": "🟡", "high": "🟠", "critical": "🔴"}.get(str(tr.get("level")), "⚪")
+    n, total = int(tr.get("triggered") or 0), int(tr.get("total") or 6)
+    out = ["", f"🧨 TECHO TECH: {icon} Top Risk {tr['score']:.0f}/100 ({tr.get('level_label')}) · {n} de {total} señales"]
+    if tr.get("phase") == "correction":
+        qd = tr.get("qqq_dd_pct")
+        out.append(f"• QQQ corrige {qd:+.1f}% desde máximos: riesgo de techo atenuado (fase de corrección).")
+        return out
+    detail = n >= 3 or str(tr.get("level")) in ("high", "critical")
+    if detail:
+        active = [c["label"] for c in (tr.get("checklist") or []) if c.get("triggered") and not c.get("informative")]
+        if active:
+            out.append("• Activas: " + "; ".join(active[:4]))
+        if tr.get("gate_active"):
+            out.append("• Puerta macro por Top Risk activa: Recorte 2 habilitado con Euphoria ≥ 75.")
+    return out
+
+
 def evaluate_alert_trigger(
     payload: dict[str, Any],
     last_alert: dict[str, Any] | None,
@@ -337,6 +420,21 @@ def evaluate_alert_trigger(
             escalated.append(f"{t} ({_SELL_LEVEL_SHORT.get(lv, lv)})")
     if escalated:
         reasons.append("Venta en Euforia Mag7/Semis: " + ", ".join(escalated[:5]))
+
+    # Pre-aviso de techo tecnológico (Top Risk de mercado): solo en fase alcista, ante escalada de nivel o de señales
+    tr = euph_state.get("top_risk")
+    if tr and tr.get("phase") != "correction" and tr.get("level") in _TOP_RISK_RANK:
+        prev_lvl, prev_n = _parse_top_risk_signature(last_alert.get("euphoria_signature"))
+        cur_rank = _TOP_RISK_RANK[tr["level"]]
+        prev_rank = _TOP_RISK_RANK.get(prev_lvl or "low", 0)
+        n_now = int(tr.get("triggered") or 0)
+        total = int(tr.get("total") or 6)
+        if cur_rank >= 2 and cur_rank > prev_rank:
+            reasons.append(
+                f"Pre-aviso de techo tech: Top Risk {tr.get('score'):.0f}/100 ({tr.get('level_label')}) · {n_now} de {total} señales"
+            )
+        elif cur_rank >= 1 and n_now >= 3 and (prev_n is None or prev_n < 3):
+            reasons.append(f"Pre-aviso de techo tech: {n_now} de {total} señales de techo activas (Top Risk {tr.get('score'):.0f}/100)")
 
     # Resumen semanal único al cierre de viernes (o sábado si el viernes fue festivo en EE. UU.)
     as_of_str = str(payload.get("as_of_date") or "")
@@ -447,9 +545,16 @@ def format_alert_message(
                 sc_txt = f"{sc:.0f}/100" if sc is not None else "N/D"
                 miss = " (falta confirmación)" if a.get("missing_confirmation") else ""
                 lines.append(f"• 🔴 {a['ticker']} ({sc_txt}): {_SELL_LEVEL_SHORT.get(lv, a.get('level_label', lv))}{miss}")
+                plan = _asset_trade_plan(a)
+                if plan:
+                    lines.append(f"   ↳ {plan}")
         elif euph_state["watch_assets"]:
             w_txt = ", ".join(f"{a['ticker']} ({a['euphoria_score']:.0f})" for a in euph_state["watch_assets"][:5] if a.get("euphoria_score") is not None)
             lines.append(f"• 🟡 Sin recortes activos · En vigilancia: {w_txt}")
+            for a in euph_state["watch_assets"][:3]:
+                plan = _asset_trade_plan(a)
+                if plan:
+                    lines.append(f"   ↳ {a['ticker']}: {plan}")
         elif euph_state["rebuy_assets"]:
             r_list = ", ".join(
                 f"{a['ticker']} ({a['euphoria_score']:.0f}, {(a.get('kpis') or {}).get('dist_sma200_pct', 0):+.0f}% vs SMA200)"
@@ -459,6 +564,8 @@ def format_alert_message(
             lines.append(f"• 🟢 Sin euforia · {len(euph_state['rebuy_assets'])} activos en Zona de Recompra: {r_list}")
         else:
             lines.append("• ⚪ Todos los Mag7 y Semis en zona neutral (Mantener núcleo).")
+
+    lines.extend(_top_risk_block(euph_state.get("top_risk")))
 
     # Pulso industrial adelantado Cobre / Oro (CPER/GLD) — sin EUR/USD en Telegram
     cg_sig = gctx.get("copper_gold_signal") if isinstance(gctx, dict) else None
@@ -601,7 +708,9 @@ def run_alert_check(
         logger.exception("No se pudo calcular el módulo de euforia Mag7/Semis en alertas")
         euphoria_payload = None
 
-    euph_sig = _extract_euphoria_alert_state(euphoria_payload)["signature"]
+    _euph_state = _extract_euphoria_alert_state(euphoria_payload)
+    euph_sig = _euph_state["signature"]  # solo activos en zona de venta (asunto del email)
+    euph_full_sig = _euph_state["full_signature"]  # incluye token Top Risk (dedupe de pre-avisos)
     last_alert = database.get_last_alert()
     should_send, reasons = evaluate_alert_trigger(
         payload,
@@ -667,7 +776,7 @@ def run_alert_check(
             channels=sent_channels,
             message=message,
             dry_run=False,
-            euphoria_signature=euph_sig,
+            euphoria_signature=euph_full_sig,
         )
 
     return {

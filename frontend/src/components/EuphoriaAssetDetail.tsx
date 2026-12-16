@@ -220,28 +220,38 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
 
         {/* Confirmación */}
         <div className="rounded-xl border border-[#EDF0F3] p-3.5">
-          <div className="text-[11px] font-bold tracking-[0.06em] text-[#1E293B] uppercase">Checklist de confirmación (venta táctica)</div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-[11px] font-bold tracking-[0.06em] text-[#1E293B] uppercase">Checklist de confirmación de techo (venta táctica)</div>
+            {asset.confirmation.total ? (
+              <span
+                id="asset-top-signals"
+                className={`rounded-md px-2 py-0.5 text-[11px] font-bold tabular-nums ring-1 ${
+                  asset.confirmation.confirmed ? "bg-[#FEF2F2] text-[#991B1B] ring-[#FECACA]" : "bg-[#F8FAFC] text-[#475569] ring-[#E2E8F0]"
+                }`}
+              >
+                {asset.confirmation.count ?? 0} de {asset.confirmation.total} señales · mín. {asset.confirmation.needed ?? 3}
+              </span>
+            ) : null}
+          </div>
           <ul className="mt-2 space-y-1.5 text-[12px]">
             <li className="flex items-start gap-2">
               {(asset.euphoria_score ?? 0) >= 90 ? <CheckCircle2 className="mt-0.5 h-4 w-4 text-[#DC2626]" /> : <Circle className="mt-0.5 h-4 w-4 text-[#CBD5E1]" />}
               <span>Euphoria Score ≥ 90 <span className="text-[#64748B]">(actual {asset.euphoria_score?.toFixed(1) ?? "N/D"})</span></span>
             </li>
-            <li className="flex items-start gap-2">
-              {asset.confirmation.below_sma20 ? <CheckCircle2 className="mt-0.5 h-4 w-4 text-[#DC2626]" /> : <Circle className="mt-0.5 h-4 w-4 text-[#CBD5E1]" />}
-              <span>Cierre por debajo de la SMA20 <span className="text-[#64748B]">(SMA20 {fmtPrice(asset.confirmation.sma20)})</span></span>
-            </li>
-            <li className="flex items-start gap-2">
-              {asset.confirmation.rsi_divergence ? <CheckCircle2 className="mt-0.5 h-4 w-4 text-[#DC2626]" /> : <Circle className="mt-0.5 h-4 w-4 text-[#CBD5E1]" />}
-              <span>Divergencia bajista del RSI <span className="text-[#64748B]">(precio en máximos con RSI ≥ 8 pts bajo su pico)</span></span>
-            </li>
-            <li className="flex items-start gap-2">
-              {asset.confirmation.below_stop ? <CheckCircle2 className="mt-0.5 h-4 w-4 text-[#DC2626]" /> : <Circle className="mt-0.5 h-4 w-4 text-[#CBD5E1]" />}
-              <span>Ruptura del stop chandelier <span className="text-[#64748B]">(stop {fmtPrice(asset.kpis.chandelier_stop)})</span></span>
-            </li>
+            {(asset.confirmation.signals ?? []).map((sg) => (
+              <li key={sg.key} className="flex items-start gap-2">
+                {sg.active ? <CheckCircle2 className="mt-0.5 h-4 w-4 text-[#DC2626]" /> : <Circle className="mt-0.5 h-4 w-4 text-[#CBD5E1]" />}
+                <span>
+                  {sg.label}
+                  {sg.key === "sma20" && <span className="text-[#64748B]"> (≥ 3 de las últimas 5 sesiones bajo SMA20 {fmtPrice(asset.confirmation.sma20)})</span>}
+                  {sg.key === "stop" && <span className="text-[#64748B]"> (stop {fmtPrice(asset.kpis.chandelier_stop)})</span>}
+                </span>
+              </li>
+            ))}
           </ul>
           <p className="mt-2 flex items-start gap-1.5 text-[11.5px] leading-snug text-[#475569]">
             <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#7C3AED]" />
-            {asset.confirmation.text} Basta una de las tres señales de precio junto con un Score ≥ 90.
+            {asset.confirmation.text} La venta táctica exige Score ≥ 90 y al menos {asset.confirmation.needed ?? 3} de las {asset.confirmation.total ?? 6} señales.
           </p>
           <div className="mt-3 border-t border-[#F1F5F9] pt-2">
             <div className="text-[11px] font-bold text-[#1E293B] uppercase">Componentes del Score</div>

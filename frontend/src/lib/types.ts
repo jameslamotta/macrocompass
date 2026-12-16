@@ -768,6 +768,10 @@ export interface EuphoriaAsset {
   };
   confirmation: {
     confirmed: boolean;
+    count?: number;
+    total?: number;
+    needed?: number;
+    signals?: Array<{ key: string; label: string; active: boolean }>;
     below_sma20: boolean;
     rsi_divergence: boolean;
     below_stop?: boolean;
@@ -797,6 +801,62 @@ export interface EuphoriaAsset {
   series: EuphoriaSeriesPoint[];
 }
 
+export interface TopRiskCheckItem {
+  key: string;
+  label: string;
+  triggered: boolean;
+  reading: string;
+  informative: boolean;
+}
+
+export interface TopRiskComponent {
+  key: string;
+  label: string;
+  weight: number;
+  score: number | null;
+  reading: string;
+}
+
+export interface TopRiskBacktestRow {
+  threshold: number;
+  label: string;
+  days: number;
+  avg_dd_3m_pct: number | null;
+  avg_ret_3m_pct: number | null;
+  prob_dd10_pct: number | null;
+}
+
+export interface TopRiskPayload {
+  score: number | null;
+  level: "low" | "moderate" | "high" | "critical";
+  level_label: string;
+  level_tone: string;
+  delta_1w: number | null;
+  levels: Array<{ key: string; label: string; min: number; tone: string }>;
+  gate_active: boolean;
+  gate_threshold: number;
+  triggered: number;
+  total: number;
+  components: TopRiskComponent[];
+  checklist: TopRiskCheckItem[];
+  phase: "uptrend" | "correction";
+  qqq_dd_pct: number | null;
+  heat_peak: number | null;
+  relevance_factor: number | null;
+  text: string;
+  methodology: string;
+  backtest: {
+    reference: string;
+    since: string | null;
+    days: number;
+    baseline_avg_dd_3m_pct: number | null;
+    baseline_avg_ret_3m_pct: number | null;
+    baseline_prob_dd10_pct: number | null;
+    by_level: TopRiskBacktestRow[];
+  };
+  series: Array<{ date: string; top_risk: number | null; breadth: number | null; qqq: number | null }>;
+}
+
 export interface EuphoriaPayload {
   as_of_date: string | null;
   profile: string;
@@ -810,9 +870,12 @@ export interface EuphoriaPayload {
     qqqe_qqq_roc_3m_pct: number | null;
     tech_alert_active: boolean;
     gate_active: boolean;
+    gate_base_active?: boolean;
+    top_risk_gate_active?: boolean;
     context_score: number | null;
     text: string;
   };
+  top_risk?: TopRiskPayload | null;
   baskets: Record<string, { label: string; tickers: string[]; avg_euphoria: number | null; max_euphoria: number | null }>;
   summary: {
     counts: Record<string, number>;
@@ -821,6 +884,8 @@ export interface EuphoriaPayload {
     top: Array<{ ticker: string; euphoria_score: number | null; level_label: string }>;
     most_oversold?: Array<{ ticker: string; euphoria_score: number | null; dist_sma200_pct: number | null }>;
     headline: string;
+    top_risk_score?: number | null;
+    top_risk_level?: string | null;
   };
   assets: EuphoriaAsset[];
   disclaimer: string;
