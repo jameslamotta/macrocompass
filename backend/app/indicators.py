@@ -320,6 +320,37 @@ def compute_all_indicators(
     res["hyg_lqd_dd126_pct"] = hl_dd126
     res["emb_ief_dd126_pct"] = ei_dd126
 
+    # Índices causales de exceso de crédito ajustados por duración y carry (HYG ~3,6a vs IEF ~7,5a; LQD ~8,0a vs IEF ~7,5a)
+    hyg_pos = hyg.where(hyg > 0.0)
+    lqd_pos = lqd.where(lqd > 0.0)
+    ief_pos = ief.where(ief > 0.0)
+    valid_hy_ief = hyg_pos.notna() & ief_pos.notna()
+    valid_ig_ief = lqd_pos.notna() & ief_pos.notna()
+
+    lr_hy = (
+        np.log(hyg_pos / hyg_pos.shift(1))
+        - 0.45 * np.log(ief_pos / ief_pos.shift(1))
+        - (0.035 / 252.0)
+    ).where(valid_hy_ief & valid_hy_ief.shift(1, fill_value=False), 0.0)
+    lr_ig = (
+        np.log(lqd_pos / lqd_pos.shift(1))
+        - 1.00 * np.log(ief_pos / ief_pos.shift(1))
+        - (0.010 / 252.0)
+    ).where(valid_ig_ief & valid_ig_ief.shift(1, fill_value=False), 0.0)
+
+    idx_hy_dur = pd.Series(np.exp(lr_hy.cumsum()), index=df.index, dtype=float).where(valid_hy_ief)
+    idx_ig_dur = pd.Series(np.exp(lr_ig.cumsum()), index=df.index, dtype=float).where(valid_ig_ief)
+
+    res["hy_dur_dd252_pct"] = (
+        idx_hy_dur / idx_hy_dur.rolling(252, min_periods=63).max().replace(0.0, np.nan) - 1.0
+    ) * 100.0
+    res["hy_dur_roc63_pct"] = (
+        idx_hy_dur / idx_hy_dur.shift(63).replace(0.0, np.nan) - 1.0
+    ) * 100.0
+    res["ig_dur_dd252_pct"] = (
+        idx_ig_dur / idx_ig_dur.rolling(252, min_periods=63).max().replace(0.0, np.nan) - 1.0
+    ) * 100.0
+
     qqq = res["price_qqq"]
     qqq_sma200 = qqq.rolling(window=200, min_periods=200).mean()
     qqq_below_sma200 = qqq.notna() & qqq_sma200.notna() & (qqq < qqq_sma200)

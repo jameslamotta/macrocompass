@@ -65,11 +65,24 @@ DEFAULT_V4_ALERT_PARAMS: dict[str, float | int] = {
     "cap_mkt_panic": 18.0,
     "cap_vxn_panic": 32.0,
     "cap_vt_panic": 1.05,
+    "cap_vt_calm": 0.95,
     "cap_arm_window": 25,
     "cap_turn_ceil": 42.0,
     "sc_bounce_min": 2.5,
     "mkt_bounce_min": 4.0,
-    "stag_sma20_days": 3,
+    "stag_sma20_days": 2,
+    "stag_vt_max": 0.98,
+    "cap_fresh_dd25_min": -7.5,
+    "bear_exhaustion_dd252_min": -22.0,
+    "bear_exhaustion_score_max": 34.0,
+    "bear_exhaustion_mkt_max": 20.0,
+    "bear_exhaustion_pol_max_bp": 25.0,
+    "bear_exhaustion_t5yie_max": 2.30,
+    "hike_wall_pol_bp": 50.0,
+    "hike_wall_pce_min": 2.8,
+    "deep_gen_score_max": 18.0,
+    "deep_gen_dd252_min": -28.0,
+    "deep_gen_nlr_min": -5.0,
     "tac_score_max": 48.0,
     "tac_mkt_max": 62.0,
     "tac_dd15_min": -8.5,
@@ -77,6 +90,7 @@ DEFAULT_V4_ALERT_PARAMS: dict[str, float | int] = {
     "tac_vxn_panic": 25.0,
     "tac_vt_panic": 1.00,
     "tac_vt_calm": 0.95,
+    "tac_sma200_floor_pct": 0.01,
     "euph_min": 76.0,
     "red_arm_days": 2,
     "red_arm_window": 30,
@@ -179,11 +193,16 @@ def compute_ticker_signals(
     sma20 = px.rolling(20, min_periods=15).mean()
     sma50 = px.rolling(50, min_periods=30).mean()
     sma200 = px.rolling(200, min_periods=120).mean()
+    dd25 = (px / px.rolling(25, min_periods=10).max().replace(0.0, np.nan) - 1.0) * 100.0
     dd63 = (px / px.rolling(63, min_periods=15).max().replace(0.0, np.nan) - 1.0) * 100.0
+    dd252 = (px / px.rolling(252, min_periods=63).max().replace(0.0, np.nan) - 1.0) * 100.0
 
     vxn = _col_or_nan(scored, "vxn")
     vt = _col_or_nan(scored, "vix_term_ratio")
     pce_yoy = _col_or_nan(scored, "core_pce_yoy_pct")
+    pce_3m = _col_or_nan(scored, "core_pce_3m_ann_pct")
+    t5yie_s = _col_or_nan(scored, "t5yie")
+    nlr_s = _col_or_nan(scored, "net_liq_roc_3m_pct")
     pol_bp = _col_or_nan(scored, "policy_spread_bp")
     hawkish_stag = (pce_yoy.notna() & (pce_yoy >= 3.2) & pol_bp.notna() & (pol_bp >= 40.0)).fillna(False)
 
@@ -192,9 +211,24 @@ def compute_ticker_signals(
     grace_days = int(p["post_cap_grace_days"])
     mature_63d = ~(sc.rolling(grace_days, min_periods=1).min() < (cap_max - 3.0)).fillna(False)
 
-    # 1A. Green — Capitulación Estructural Confirmada
+    deep_gen_washout = (
+        (sc.rolling(20, min_periods=1).min() < float(p["deep_gen_score_max"]))
+        & (dd252.rolling(20, min_periods=1).min() <= float(p["deep_gen_dd252_min"]) * beta_dd)
+        & (nlr_s.isna() | (nlr_s > float(p["deep_gen_nlr_min"])))
+    ).fillna(False)
+    hike_wall = (
+        pol_bp.notna()
+        & (pol_bp >= float(p["hike_wall_pol_bp"]))
+        & pce_yoy.notna()
+        & (pce_yoy >= float(p["hike_wall_pce_min"]))
+        & sma200.notna()
+        & (px < sma200)
+        & (~deep_gen_washout)
+    ).fillna(False)
+
+    # 1A. Green — Capitulación Estructural Confirmada (+ Agotamiento / Doble Suelo Bajista)
     cap_arm_win = int(p["cap_arm_window"])
-    cap_armed = (
+    cap_armed_panic = (
         (sc.rolling(cap_arm_win, min_periods=1).min() < cap_max)
         | (
             (sc.rolling(20, min_periods=1).min() < float(p["cap_panic_ceil"]))
@@ -206,20 +240,43 @@ def compute_ticker_signals(
         )
     ).fillna(False)
 
-    vt_calm = (vt <= vt.rolling(15, min_periods=1).max() - 0.05) | (vt <= 0.96)
+    disinflating = (
+        (pce_3m.notna() & pce_yoy.notna() & (pce_3m < pce_yoy))
+        | (t5yie_s.notna() & (t5yie_s <= float(p["bear_exhaustion_t5yie_max"])))
+    ).fillna(False)
+    bear_exhaustion_armed = (
+        (dd252.rolling(15, min_periods=1).min() <= float(p["bear_exhaustion_dd252_min"]) * beta_dd)
+        & sma200.notna()
+        & (px < sma200)
+        & (sc.rolling(15, min_periods=1).min() <= float(p["bear_exhaustion_score_max"]))
+        & (mkt.rolling(15, min_periods=1).min() <= float(p["bear_exhaustion_mkt_max"]))
+        & pol_bp.notna()
+        & (pol_bp < float(p["bear_exhaustion_pol_max_bp"]))
+        & disinflating
+    ).fillna(False)
+    cap_armed = (cap_armed_panic | bear_exhaustion_armed).fillna(False)
+
+    vt_calm = (vt <= vt.rolling(15, min_periods=1).max() - 0.05) | (vt <= float(p["cap_vt_calm"]))
     stag_bear = hawkish_stag & sma200.notna() & (px < sma200)
     stag_d = int(p["stag_sma20_days"])
+    stag_vt_max = float(p["stag_vt_max"])
     turn_ok = pd.Series(
         np.where(
             stag_bear,
-            ((px > sma20).fillna(False).rolling(stag_d).sum() >= stag_d) & (vt <= 0.95),
+            ((px > sma20).fillna(False).rolling(stag_d).sum() >= stag_d) & (vt <= stag_vt_max),
             (px > sma15) & vt_calm,
         ),
         index=scored.index,
         dtype=bool,
     )
+    fresh_pullback_ok = (
+        dd25.isna()
+        | (dd25.rolling(15, min_periods=1).min() <= float(p["cap_fresh_dd25_min"]) * beta_dd)
+    ).fillna(True)
     cap_raw = (
         cap_armed
+        & fresh_pullback_ok
+        & (~hike_wall)
         & (sc < float(p["cap_turn_ceil"]))
         & (sc <= float(p["tac_score_max"]))
         & (sc >= sc.rolling(15, min_periods=1).min() + float(p["sc_bounce_min"]))
@@ -229,12 +286,14 @@ def compute_ticker_signals(
     ).fillna(False)
 
     # 1B. Green — Lavado Táctico en V
+    tac_floor = float(p["tac_sma200_floor_pct"])
     tac_raw = (
         (sc <= float(p["tac_score_max"]))
         & (mkt <= float(p["tac_mkt_max"]))
         & (sma200 > sma200.shift(20))
         & (~(sc.rolling(63, min_periods=1).max() >= euph_min).fillna(False))
         & (~hawkish_stag)
+        & (~hike_wall)
         & (dd63.rolling(15, min_periods=1).min() <= float(p["tac_dd15_min"]) * beta_dd)
         & (dd63 <= float(p["tac_dd_now"]) * beta_dd)
         & (
@@ -243,7 +302,7 @@ def compute_ticker_signals(
         )
         & (vt <= float(p["tac_vt_calm"]))
         & (px > sma10)
-        & (px >= (1.0 - 0.05 * beta_dd) * sma200)
+        & (px >= (1.0 - tac_floor * beta_dd) * sma200)
         & (~cap_armed)
     ).fillna(False)
 
@@ -596,7 +655,8 @@ def compute_module_scores_and_composite(
         ).clip(0.0, 100.0)
 
     # ------------------------------------------------------------------
-    # M5: Estrés Crediticio y Financiero — "The Price of Risk" (Propuesta A: 0% OAS)
+    # M5: Estrés Crediticio y Financiero — "The Price of Risk"
+    # Base estructural (STLFSI4, SLOOS, ETFs 126d) + V4.1 (duración/carry 252d/63d + OAS asimétrico)
     # ------------------------------------------------------------------
     stlfsi_score = piecewise_score(
         _col_or_nan(ind, "stlfsi4"),
@@ -641,11 +701,127 @@ def compute_module_scores_and_composite(
             else pd.Series(False, index=ind.index, dtype=bool)
         )
     )
-    scored["score_price_of_risk"] = pd.Series(
+    m5_struct = pd.Series(
         np.where(m5_base.notna() & credit_cap, np.minimum(m5_base, 16.0), m5_base),
         index=ind.index,
         dtype=float,
     ).clip(0.0, 100.0)
+
+    # Ancla estructural ExpZ (preserva techos / Rojo / Ámbar idénticos)
+    m1_struct = scored["score_liquidity"].copy()
+    m2_struct = scored["score_real_rates"].copy()
+    m3_struct = scored["score_economic_growth"].copy()
+    m4_struct = scored["score_inflation"].copy()
+
+    if bool(expz_cfg.get("macro_stress_transmission", True)) and damp_strength <= 0.0:
+        dd252_hy = (
+            _col_or_nan(ind, "hy_dur_dd252_pct")
+            if "hy_dur_dd252_pct" in ind.columns
+            else _col_or_nan(ind, "hyg_ief_dd126_pct")
+        )
+        roc63_hy = _col_or_nan(ind, "hy_dur_roc63_pct")
+        dd252_ig = (
+            _col_or_nan(ind, "ig_dur_dd252_pct")
+            if "ig_dur_dd252_pct" in ind.columns
+            else _col_or_nan(ind, "hyg_lqd_dd126_pct")
+        )
+
+        s_hy_dd = piecewise_score(dd252_hy, xp=[-16.0, -9.5, -5.5, -3.0, -1.2, -0.2], fp=[0.0, 14.0, 32.0, 56.0, 80.0, 94.0])
+        s_hy_roc = piecewise_score(roc63_hy, xp=[-9.0, -4.5, -2.2, -0.5, 0.6, 2.5], fp=[0.0, 15.0, 32.0, 56.0, 76.0, 92.0])
+        s_ig_dd = piecewise_score(dd252_ig, xp=[-11.0, -6.0, -3.2, -1.5, -0.6, -0.1], fp=[0.0, 16.0, 34.0, 58.0, 80.0, 94.0])
+
+        hy_oas_s = _col_or_nan(ind, "hy_oas_bp")
+        hy_chg3_s = _col_or_nan(ind, "hy_chg_3m_bp")
+        ccc_oas_s = _col_or_nan(ind, "ccc_oas_bp")
+        bbb_oas_s = _col_or_nan(ind, "bbb_oas_bp")
+        sloos_s = _col_or_nan(ind, "sloos_ci")
+        cred_prio = (
+            ind["credit_priority_buy"].fillna(False).astype(bool)
+            if "credit_priority_buy" in ind.columns
+            else pd.Series(False, index=ind.index, dtype=bool)
+        )
+
+        s_hy_oas = piecewise_score(hy_oas_s, xp=[260.0, 310.0, 370.0, 430.0, 520.0, 680.0], fp=[94.0, 78.0, 54.0, 30.0, 14.0, 2.0])
+        s_hy_chg = piecewise_score(hy_chg3_s, xp=[-80.0, -30.0, 0.0, 50.0, 100.0, 180.0], fp=[90.0, 74.0, 58.0, 32.0, 14.0, 4.0])
+        s_ccc_oas = piecewise_score(ccc_oas_s, xp=[700.0, 880.0, 1050.0, 1200.0, 1350.0, 1650.0], fp=[92.0, 74.0, 50.0, 24.0, 10.0, 2.0])
+        s_bbb_oas = piecewise_score(bbb_oas_s, xp=[85.0, 105.0, 125.0, 145.0, 180.0, 240.0], fp=[92.0, 74.0, 46.0, 24.0, 10.0, 2.0])
+        s_oas_stress = _weighted_blend([(s_hy_oas, 0.30), (s_hy_chg, 0.25), (s_ccc_oas, 0.25), (s_bbb_oas, 0.20)])
+
+        m5_core = _weighted_blend(
+            [(stlfsi_score, 0.30), (sloos_score, 0.20), (s_hy_dd, 0.20), (s_hy_roc, 0.15), (s_ig_dd, 0.15)]
+        )
+        oas_stressed_mask = (
+            (hy_oas_s.notna() & (hy_oas_s >= 350.0))
+            | (hy_chg3_s.notna() & (hy_chg3_s >= 45.0))
+            | (ccc_oas_s.notna() & (ccc_oas_s >= 1150.0))
+            | (bbb_oas_s.notna() & (bbb_oas_s >= 120.0))
+            | cred_prio
+        ).fillna(False)
+        m5_stressed = pd.Series(
+            np.where(oas_stressed_mask & s_oas_stress.notna(), np.minimum(m5_core, 0.40 * m5_core + 0.60 * s_oas_stress), m5_core),
+            index=ind.index,
+            dtype=float,
+        )
+        sys_cap = (credit_cap | (hy_oas_s.notna() & (hy_oas_s > 500.0)) | (dd252_hy.notna() & (dd252_hy <= -10.0))).fillna(False)
+        sel_cap = (cred_prio | (dd252_hy.notna() & (dd252_hy <= -6.0) & sloos_s.notna() & (sloos_s >= 20.0))).fillna(False)
+        m5_stressed = pd.Series(
+            np.where(
+                m5_stressed.notna() & sys_cap,
+                np.minimum(m5_stressed, 16.0),
+                np.where(m5_stressed.notna() & sel_cap, np.minimum(m5_stressed, 22.0), m5_stressed),
+            ),
+            index=ind.index,
+            dtype=float,
+        ).clip(0.0, 100.0)
+
+        s_eq_gate = piecewise_score(_col_or_nan(ind, "qqq_dist_sma200_pct"), xp=[-10.0, -4.5, -1.5], fp=[1.0, 0.80, 0.0]).fillna(0.0)
+        s_cred_gate = piecewise_score(m5_stressed, xp=[18.0, 28.0, 44.0], fp=[1.0, 0.80, 0.0]).fillna(0.0)
+        s_vol_gate = piecewise_score(_col_or_nan(ind, "vxn"), xp=[25.0, 30.0, 36.0], fp=[0.0, 0.70, 1.0]).fillna(0.0)
+        stress_alpha = (s_eq_gate * np.maximum(s_cred_gate, s_vol_gate)).clip(0.0, 1.0)
+        credit_alpha = np.maximum(stress_alpha, oas_stressed_mask.astype(float) * s_cred_gate).clip(0.0, 1.0)
+
+        rate_3m_s = piecewise_score(
+            dfii10_3m,
+            xp=[-65.0, -35.0, -15.0, 0.0, 20.0, 35.0, 55.0, 80.0],
+            fp=[5.0, 18.0, 34.0, 46.0, 62.0, 80.0, 92.0, 98.0],
+        )
+        m2_no_spike = _weighted_blend([(rate_3m_s, 0.45), (rate_level_score, 0.25), (policy_spread_score, 0.30)])
+        m2_no_spike = pd.Series(
+            np.where(sahm_recession & rates_falling, np.minimum(m2_no_spike, 22.0), m2_no_spike),
+            index=ind.index,
+            dtype=float,
+        ).clip(0.0, 100.0)
+
+        t5_lvl_s = piecewise_score(
+            _col_or_nan(ind, "t5yie"),
+            xp=[1.0, 1.5, 1.9, 2.2, 2.5, 2.8, 3.3],
+            fp=[6.0, 18.0, 36.0, 50.0, 68.0, 84.0, 96.0],
+        )
+        m4_fast = _weighted_blend([(pce_yoy_score, 0.25), (pce_3m_score, 0.25), (t5_lvl_s, 0.30), (t5yie_mom_score, 0.20)])
+
+        def _blend_stress(m_top: pd.Series, m_clean: pd.Series, k_flip: float, pivot: float) -> pd.Series:
+            excess = (m_clean - pivot).clip(lower=0.0)
+            m_st = (m_clean - (1.0 + k_flip) * excess).clip(0.0, 100.0)
+            return pd.Series(
+                np.where(m_top.notna() & m_st.notna(), (1.0 - stress_alpha) * m_top + stress_alpha * m_st, m_top),
+                index=ind.index,
+                dtype=float,
+            ).clip(0.0, 100.0)
+
+        scored["score_liquidity"] = _blend_stress(m1_struct, m1_struct, k_flip=0.45, pivot=48.0)
+        scored["score_real_rates"] = _blend_stress(m2_struct, m2_no_spike, k_flip=0.60, pivot=46.0)
+        scored["score_inflation"] = _blend_stress(m4_struct, m4_fast, k_flip=0.45, pivot=48.0)
+        scored["score_price_of_risk"] = pd.Series(
+            np.where(
+                m5_struct.notna() & m5_stressed.notna(),
+                (1.0 - credit_alpha) * m5_struct + credit_alpha * m5_stressed,
+                np.where(m5_struct.notna(), m5_struct, m5_stressed),
+            ),
+            index=ind.index,
+            dtype=float,
+        ).clip(0.0, 100.0)
+    else:
+        scored["score_price_of_risk"] = m5_struct
 
     # ==================================================================
     # BLOQUE B — MERCADO, POSICIONAMIENTO Y TÉCNICOS (35%)
@@ -752,7 +928,16 @@ def compute_module_scores_and_composite(
         "cyclicals_defensives": "score_cyclicals_defensives",
     }
 
+    macro_struct_map = {
+        "liquidity": m1_struct,
+        "real_rates": m2_struct,
+        "economic_growth": m3_struct,
+        "inflation": m4_struct,
+        "price_of_risk": m5_struct,
+    }
+
     macro_pairs: list[tuple[pd.Series, float]] = []
+    macro_struct_pairs: list[tuple[pd.Series, float]] = []
     market_pairs: list[tuple[pd.Series, float]] = []
     macro_mods: list[tuple[str, str, float]] = []
     market_mods: list[tuple[str, str, float]] = []
@@ -765,14 +950,21 @@ def compute_module_scores_and_composite(
         pair = (scored[col_name], w)
         if module_groups.get(mod_id, "macro") == "macro":
             macro_pairs.append(pair)
+            macro_struct_pairs.append((macro_struct_map.get(mod_id, scored[col_name]), w))
             macro_mods.append((mod_id, col_name, w))
         else:
             market_pairs.append(pair)
             market_mods.append((mod_id, col_name, w))
 
     raw_macro = _weighted_blend(macro_pairs) if macro_pairs else pd.Series(np.nan, index=ind.index, dtype=float)
+    raw_macro_struct = (
+        _weighted_blend(macro_struct_pairs)
+        if macro_struct_pairs
+        else pd.Series(np.nan, index=ind.index, dtype=float)
+    )
     raw_market = _weighted_blend(market_pairs) if market_pairs else pd.Series(np.nan, index=ind.index, dtype=float)
     scored["raw_macro"] = raw_macro
+    scored["raw_macro_struct"] = raw_macro_struct
     scored["raw_market"] = raw_market
 
     scale_mode = str(expz_cfg.get("mode", "expz"))
@@ -803,16 +995,22 @@ def compute_module_scores_and_composite(
             if (mask_all_valid and mac_cols)
             else raw_macro.notna()
         )
+        all_mac_struct_valid = (
+            pd.concat([s for s, _ in macro_struct_pairs], axis=1).notna().all(axis=1)
+            if (mask_all_valid and macro_struct_pairs)
+            else raw_macro_struct.notna()
+        )
         all_mkt_valid = (
             scored[mkt_cols].notna().all(axis=1)
             if (mask_all_valid and mkt_cols)
             else raw_market.notna()
         )
         sv_mac = raw_macro.where(all_mac_valid)
+        sv_mac_struct = raw_macro_struct.where(all_mac_struct_valid)
         sv_mkt = raw_market.where(all_mkt_valid)
 
-        mu_mac_prev = sv_mac.expanding(min_periods=min_periods).mean().shift(1)
-        sd_mac_prev = sv_mac.expanding(min_periods=min_periods).std(ddof=std_ddof).shift(1).replace(0.0, np.nan)
+        mu_mac_prev = sv_mac_struct.expanding(min_periods=min_periods).mean().shift(1)
+        sd_mac_prev = sv_mac_struct.expanding(min_periods=min_periods).std(ddof=std_ddof).shift(1).replace(0.0, np.nan)
         mu_mkt_prev = sv_mkt.expanding(min_periods=min_periods).mean().shift(1)
         sd_mkt_prev = sv_mkt.expanding(min_periods=min_periods).std(ddof=std_ddof).shift(1).replace(0.0, np.nan)
 
@@ -1834,7 +2032,7 @@ def build_dashboard_payload(
         "id": "price_of_risk",
         "number": 5,
         "title": "Estrés Crediticio y Financiero",
-        "subtitle": f"Estrés financiero (STLFSI4), crédito bancario (SLOOS) y drawdowns 126d de ETFs de crédito (HYG/IEF, HYG/LQD, EMB/IEF); spreads OAS ({credit_window_label}) como KPI informativo",
+        "subtitle": f"Estrés financiero (STLFSI4), crédito bancario (SLOOS), crédito ETF ajustado por duración/carry y diferenciales OAS ({credit_window_label})",
         "weight": weights["price_of_risk"],
         "score": m5_score,
         **_meta_tags("price_of_risk", "Credit & Stress", "Crédito y riesgo", m5_score),

@@ -87,6 +87,9 @@ def _make_single_row_indicators(**overrides) -> pd.DataFrame:
         "hyg_ief_dd126_pct": -4.2,
         "hyg_lqd_dd126_pct": -2.8,
         "emb_ief_dd126_pct": -3.8,
+        "hy_dur_dd252_pct": -2.0,
+        "hy_dur_roc63_pct": 0.0,
+        "ig_dur_dd252_pct": -1.0,
         "credit_priority_buy": False,
         "credit_stress_cap_10y": False,
         # M6
@@ -227,12 +230,27 @@ def test_credit_backfill_and_weight_renormalization():
 
 
 def test_credit_priority_buy_and_growth_recession_asymmetry():
-    """M5 usa 0% OAS (calmante no cae por HY ancho solo) + cap 10Y causal <= 16; M3 recesión <= 22; M4 >= 80."""
+    """M5 V4.1 preserva calma sin ruido OAS, cae <= 25 con estrés selectivo y <= 16 sistémico; M3 <= 22; M4 >= 80."""
     base_m5 = float(compute_module_scores_and_composite(_make_single_row_indicators())["score_price_of_risk"].iloc[0])
-    row_oas_only = _make_single_row_indicators(hy_oas_bp=950.0, bbb_oas_bp=300.0, ccc_oas_bp=2000.0)
-    m5_oas_only = float(compute_module_scores_and_composite(row_oas_only)["score_price_of_risk"].iloc[0])
-    assert pytest.approx(m5_oas_only, abs=1e-9) == base_m5
-    assert m5_oas_only > 45.0
+    row_calm_oas = _make_single_row_indicators(hy_oas_bp=280.0, bbb_oas_bp=95.0, ccc_oas_bp=800.0)
+    m5_calm_oas = float(compute_module_scores_and_composite(row_calm_oas)["score_price_of_risk"].iloc[0])
+    assert pytest.approx(m5_calm_oas, abs=1e-9) == base_m5
+    assert m5_calm_oas > 45.0
+
+    row_ccc_stress = _make_single_row_indicators(
+        hy_oas_bp=391.0,
+        hy_chg_3m_bp=121.0,
+        ccc_oas_bp=1370.0,
+        credit_priority_buy=True,
+    )
+    assert compute_module_scores_and_composite(row_ccc_stress)["score_price_of_risk"].iloc[0] <= 25.0
+
+    row_hy_stress = _make_single_row_indicators(
+        hy_oas_bp=540.0,
+        ccc_oas_bp=1370.0,
+        credit_priority_buy=True,
+    )
+    assert compute_module_scores_and_composite(row_hy_stress)["score_price_of_risk"].iloc[0] <= 16.0
 
     row_stress_cap = _make_single_row_indicators(
         hyg_ief_dd126_pct=-11.0,
@@ -255,11 +273,12 @@ def test_credit_priority_buy_and_growth_recession_asymmetry():
     assert compute_module_scores_and_composite(row_hot_infl)["score_inflation"].iloc[0] >= 80.0
 
 
-def test_proposal_a_pure_macro_no_selloff_damping_and_uncapped_breadth():
-    """Propuesta A elimina el selloff damping en M2/M4 (macro puro) y M7 alcanza 96 sin div. / 100 con div."""
+def test_v41_asymmetric_macro_stress_transmission_and_uncapped_breadth():
+    """V4.1 mantiene M2/M4 altos en techos alcistas pero transmite daño en selloffs con estrés crédito/vol; M7 alcanza 96/100."""
     hot_uptrend = _make_single_row_indicators(
         qqq_dist_sma200_pct=8.0,
         dfii10_max_shock_bp=50.0,
+        dfii10_chg_3m_bp=50.0,
         core_pce_yoy_pct=4.0,
         core_pce_3m_ann_pct=4.2,
         t5yie=2.9,
@@ -267,24 +286,28 @@ def test_proposal_a_pure_macro_no_selloff_damping_and_uncapped_breadth():
         pct_sectors_above_sma200=75.0,
         pct_global_above_sma200=75.0,
     )
-    hot_crash = _make_single_row_indicators(
-        qqq_dist_sma200_pct=-15.0,
+    stressed_selloff = _make_single_row_indicators(
+        qqq_dist_sma200_pct=-12.0,
+        vxn=34.0,
         dfii10_max_shock_bp=50.0,
-        core_pce_yoy_pct=4.0,
-        core_pce_3m_ann_pct=4.2,
-        t5yie=2.9,
-        t5yie_chg_3m_bp=35.0,
-        pct_sectors_above_sma200=75.0,
-        pct_global_above_sma200=75.0,
+        dfii10_chg_3m_bp=40.0,
+        core_pce_yoy_pct=3.5,
+        core_pce_3m_ann_pct=3.6,
+        hy_oas_bp=410.0,
+        hy_chg_3m_bp=120.0,
+        ccc_oas_bp=1370.0,
+        credit_priority_buy=True,
     )
     s_up = compute_module_scores_and_composite(hot_uptrend).iloc[0]
-    s_down = compute_module_scores_and_composite(hot_crash).iloc[0]
+    s_down = compute_module_scores_and_composite(stressed_selloff).iloc[0]
 
-    assert pytest.approx(float(s_up["score_real_rates"]), abs=1e-9) == float(s_down["score_real_rates"])
-    assert pytest.approx(float(s_up["score_inflation"]), abs=1e-9) == float(s_down["score_inflation"])
     assert s_up["score_real_rates"] >= 78.0
     assert s_up["score_inflation"] >= 80.0
     assert pytest.approx(float(s_up["score_market_breadth"]), abs=1e-6) == 66.0
+
+    assert s_down["score_price_of_risk"] <= 25.0
+    assert s_down["score_real_rates"] < 45.0
+    assert s_down["score_inflation"] < 50.0
 
     m7_healthy = compute_module_scores_and_composite(
         _make_single_row_indicators(pct_sectors_above_sma200=100.0, pct_global_above_sma200=100.0, breadth_bearish_divergence=False)

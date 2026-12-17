@@ -11,7 +11,7 @@ weights:
   real_rates: 0.14           # M2: Política Monetaria (DGS2-EFFR +1 bd) y Tipos Reales DFII10 (14%)
   economic_growth: 0.13      # M3: Crecimiento Económico, Actividad (INDPRO/PERMIT nativos MS) y Empleo (13%)
   inflation: 0.09            # M4: Inflación (Core PCE nativo MS) y Expectativas T5YIE (9%)
-  price_of_risk: 0.13        # M5: Estrés Crediticio continuo 10A (STLFSI4 35%, SLOOS 20%, ETFs dd126 45%) (13%)
+  price_of_risk: 0.13        # M5: Estrés Crediticio continuo 10A (STLFSI4, SLOOS, ETFs crédito duración/carry + OAS asimétrico) (13%)
 
   # Bloque B — Mercado, Posicionamiento y Técnicos (35%)
   tech_extension: 0.09       # M6: Sobreextensión QQQ, SMH e IWF/IWD (9%)
@@ -37,6 +37,7 @@ expz_standardization:
   std_ddof: 0
   mask_per_block_all_valid: true
   hawkish_selloff_damping: 0.0
+  macro_stress_transmission: true
 
 # Retardos de publicación causales para evitar look-ahead bias en el backtest
 publication_lags:
@@ -101,7 +102,7 @@ publication_lags:
   T5YIFR:
     unit: business_days
     lag: 0
-  # Estrés crediticio y financiero (BAML* solo KPI informativo, 0% en M5)
+  # Estrés crediticio y financiero (BAML* con peso asimétrico bajo estrés en M5 + KPI informativo)
   BAMLH0A0HYM2:
     unit: business_days
     lag: 0
@@ -187,7 +188,20 @@ alerts_v4:
   cap_turn_ceil: 42.0
   sc_bounce_min: 2.5
   mkt_bounce_min: 4.0
-  stag_sma20_days: 3
+  stag_sma20_days: 2
+  stag_vt_max: 0.98
+  cap_vt_calm: 0.95
+  cap_fresh_dd25_min: -7.5
+  bear_exhaustion_dd252_min: -22.0
+  bear_exhaustion_score_max: 34.0
+  bear_exhaustion_mkt_max: 20.0
+  bear_exhaustion_pol_max_bp: 25.0
+  bear_exhaustion_t5yie_max: 2.30
+  hike_wall_pol_bp: 50.0
+  hike_wall_pce_min: 2.8
+  deep_gen_score_max: 18.0
+  deep_gen_dd252_min: -28.0
+  deep_gen_nlr_min: -5.0
   # Alerta 1B — Lavado Táctico en V
   tac_score_max: 48.0
   tac_mkt_max: 62.0
@@ -196,6 +210,7 @@ alerts_v4:
   tac_vxn_panic: 25.0
   tac_vt_panic: 1.00
   tac_vt_calm: 0.95
+  tac_sma200_floor_pct: 0.01
   # Alerta 2 — Euforia Confirmada / Venta
   euph_min: 76.0
   red_arm_days: 2
