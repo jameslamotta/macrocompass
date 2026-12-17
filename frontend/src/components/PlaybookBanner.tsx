@@ -196,9 +196,7 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
     zone_thresholds,
   } = summary;
 
-  const [ewExpanded, setEwExpanded] = useState(
-    () => early_warning_tech.active || early_warning_tech.conditions_met >= 2
-  );
+  const [ewExpanded, setEwExpanded] = useState(false);
 
   const style = REGIME_STYLES[regime.color] || REGIME_STYLES.slate;
   const capMax = zone_thresholds?.capitulation_max ?? 25;
