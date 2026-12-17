@@ -1,4 +1,4 @@
-"""Pruebas del motor de scoring V2 (9 módulos, 70% Macro / 30% Mercado, regímenes y Alerta Tech)."""
+"""Pruebas del motor de scoring V4 (Propuesta A: ExpZ 65% Macro / 35% Mercado, 0% Cobre, 3 Alertas V4 y C6 conservador)."""
 
 from __future__ import annotations
 
@@ -11,7 +11,14 @@ import pytest
 from app.config import load_weights_config
 from app.data_fetcher import align_all_to_trading_calendar
 from app.indicators import compute_all_indicators
-from app.scoring import classify_regime, compute_module_scores_and_composite
+from app.insights import build_tactical_radar
+from app.scoring import (
+    build_backtest_payload,
+    build_dashboard_payload,
+    classify_regime,
+    compute_module_scores_and_composite,
+    compute_ticker_signals,
+)
 from tests.conftest import generate_synthetic_raw_data
 
 
@@ -77,7 +84,11 @@ def _make_single_row_indicators(**overrides) -> pd.DataFrame:
         "hyg_ief_2y_minmax": 50.0,
         "emb_ief_2y_minmax": 50.0,
         "lqd_ief_2y_minmax": 50.0,
+        "hyg_ief_dd126_pct": -4.2,
+        "hyg_lqd_dd126_pct": -2.8,
+        "emb_ief_dd126_pct": -3.8,
         "credit_priority_buy": False,
+        "credit_stress_cap_10y": False,
         # M6
         "qqq_sma200": 480.0,
         "smh_sma200": 240.0,
@@ -121,8 +132,8 @@ def _make_single_row_indicators(**overrides) -> pd.DataFrame:
     return pd.DataFrame([base], index=pd.DatetimeIndex(["2026-12-03"]))
 
 
-def test_weights_split_70_macro_30_market():
-    """Los pesos suman exactamente 100%, con 70% Macro Puro (5 módulos) y 30% Mercado BofA (4 módulos)."""
+def test_weights_split_65_macro_35_market():
+    """Los pesos suman exactamente 100%, con 65% Macro Puro (5 módulos) y 35% Mercado (4 módulos) y parámetros V4."""
     cfg = load_weights_config()
     weights = cfg["weights"]
     groups = cfg["module_groups"]
@@ -131,8 +142,13 @@ def test_weights_split_70_macro_30_market():
 
     macro_w = sum(w for k, w in weights.items() if groups[k] == "macro")
     market_w = sum(w for k, w in weights.items() if groups[k] == "market")
-    assert pytest.approx(macro_w, abs=1e-9) == 0.70
-    assert pytest.approx(market_w, abs=1e-9) == 0.30
+    assert pytest.approx(macro_w, abs=1e-9) == 0.65
+    assert pytest.approx(market_w, abs=1e-9) == 0.35
+
+    expz_cfg = cfg["expz_standardization"]
+    assert float(expz_cfg["gamma"]) == 22.0
+    assert int(expz_cfg["min_periods"]) == 504
+    assert float(cfg["alerts_v4"]["amber_min"]) == 70.0
 
 
 def test_scores_and_subscores_always_bounded_0_100(synthetic_aligned_df):
@@ -159,11 +175,29 @@ def test_scores_and_subscores_always_bounded_0_100(synthetic_aligned_df):
         assert not valid.empty, f"Sin valores válidos en {col}"
         assert (valid >= 0.0).all() and (valid <= 100.0).all(), f"Fuera de rango [0, 100] en {col}"
 
-    # Donde todos los 9 módulos están presentes, 0.70*macro + 0.30*market == composite exacto
+    # Donde todos los 9 módulos están presentes, 0.65*macro + 0.35*market == composite exacto
     full_mask = scored[score_cols[:9]].notna().all(axis=1)
     assert full_mask.any()
-    expected = 0.70 * scored.loc[full_mask, "macro_subscore"] + 0.30 * scored.loc[full_mask, "market_subscore"]
+    expected = 0.65 * scored.loc[full_mask, "macro_subscore"] + 0.35 * scored.loc[full_mask, "market_subscore"]
     assert np.allclose(scored.loc[full_mask, "growth_macro_score"], expected, atol=1e-9)
+
+    # Atribución aditiva exacta ExpZ en filas sin recorte [0, 100]
+    contrib_cols = [f"contrib_{k}" for k in cfg["weights"]]
+    unclipped_mask = (
+        full_mask
+        & (scored["macro_subscore"] > 0.0)
+        & (scored["macro_subscore"] < 100.0)
+        & (scored["market_subscore"] > 0.0)
+        & (scored["market_subscore"] < 100.0)
+    )
+    assert unclipped_mask.any()
+    reconstructed = 50.0 + scored.loc[unclipped_mask, contrib_cols].sum(axis=1)
+    assert np.allclose(reconstructed, scored.loc[unclipped_mask, "growth_macro_score"], atol=1e-6)
+
+    # En el payload del dashboard, la suma de contribuciones ponderadas concilia con < 0.25 pts
+    dash = build_dashboard_payload(scored, {}, config=cfg)
+    mod_sum = sum(float(m["weighted_contribution"]) for m in dash["modules"])
+    assert abs(mod_sum - float(dash["summary"]["growth_macro_score"])) < 0.25
 
 
 def test_credit_backfill_and_weight_renormalization():
@@ -193,15 +227,26 @@ def test_credit_backfill_and_weight_renormalization():
 
 
 def test_credit_priority_buy_and_growth_recession_asymmetry():
-    """Estrés crediticio (HY/BBB/CCC/STLFSI4) cae a <= 16; recesión (Sahm/CFNAI) lleva M3 a <= 22."""
-    row_hy = _make_single_row_indicators(hy_oas_bp=540.0, credit_priority_buy=True)
-    assert compute_module_scores_and_composite(row_hy)["score_price_of_risk"].iloc[0] <= 16.0
+    """M5 usa 0% OAS (calmante no cae por HY ancho solo) + cap 10Y causal <= 16; M3 recesión <= 22; M4 >= 80."""
+    base_m5 = float(compute_module_scores_and_composite(_make_single_row_indicators())["score_price_of_risk"].iloc[0])
+    row_oas_only = _make_single_row_indicators(hy_oas_bp=950.0, bbb_oas_bp=300.0, ccc_oas_bp=2000.0)
+    m5_oas_only = float(compute_module_scores_and_composite(row_oas_only)["score_price_of_risk"].iloc[0])
+    assert pytest.approx(m5_oas_only, abs=1e-9) == base_m5
+    assert m5_oas_only > 45.0
 
-    row_ccc = _make_single_row_indicators(ccc_oas_bp=1350.0, credit_priority_buy=True)
-    assert compute_module_scores_and_composite(row_ccc)["score_price_of_risk"].iloc[0] <= 16.0
+    row_stress_cap = _make_single_row_indicators(
+        hyg_ief_dd126_pct=-11.0,
+        hyg_lqd_dd126_pct=-7.5,
+        emb_ief_dd126_pct=-10.0,
+        credit_priority_buy=True,
+        credit_stress_cap_10y=True,
+    )
+    assert compute_module_scores_and_composite(row_stress_cap)["score_price_of_risk"].iloc[0] <= 16.0
 
-    row_stlfsi = _make_single_row_indicators(stlfsi4=2.1, credit_priority_buy=True)
-    assert compute_module_scores_and_composite(row_stlfsi)["score_price_of_risk"].iloc[0] <= 16.0
+    row_stlfsi = _make_single_row_indicators(stlfsi4=2.1, credit_priority_buy=True, credit_stress_cap_10y=False)
+    assert compute_module_scores_and_composite(row_stlfsi)["score_price_of_risk"].iloc[0] <= 36.0
+    row_stlfsi_cap = _make_single_row_indicators(stlfsi4=2.1, credit_priority_buy=True, credit_stress_cap_10y=True)
+    assert compute_module_scores_and_composite(row_stlfsi_cap)["score_price_of_risk"].iloc[0] <= 16.0
 
     row_rec = _make_single_row_indicators(cfnai=-0.95, indpro_yoy_pct=-4.0, sahm=0.60)
     assert compute_module_scores_and_composite(row_rec)["score_economic_growth"].iloc[0] <= 22.0
@@ -210,8 +255,8 @@ def test_credit_priority_buy_and_growth_recession_asymmetry():
     assert compute_module_scores_and_composite(row_hot_infl)["score_inflation"].iloc[0] >= 80.0
 
 
-def test_selloff_damping_on_rates_and_inflation_and_breadth_scaling():
-    """M2 y M4 se atenúan bajo SMA 200 (sin afectar >= +4%); M7 reescala amplitud alcista."""
+def test_proposal_a_pure_macro_no_selloff_damping_and_uncapped_breadth():
+    """Propuesta A elimina el selloff damping en M2/M4 (macro puro) y M7 alcanza 96 sin div. / 100 con div."""
     hot_uptrend = _make_single_row_indicators(
         qqq_dist_sma200_pct=8.0,
         dfii10_max_shock_bp=50.0,
@@ -235,139 +280,94 @@ def test_selloff_damping_on_rates_and_inflation_and_breadth_scaling():
     s_up = compute_module_scores_and_composite(hot_uptrend).iloc[0]
     s_down = compute_module_scores_and_composite(hot_crash).iloc[0]
 
+    assert pytest.approx(float(s_up["score_real_rates"]), abs=1e-9) == float(s_down["score_real_rates"])
+    assert pytest.approx(float(s_up["score_inflation"]), abs=1e-9) == float(s_down["score_inflation"])
     assert s_up["score_real_rates"] >= 78.0
-    assert s_down["score_real_rates"] < 20.0
     assert s_up["score_inflation"] >= 80.0
-    assert s_down["score_inflation"] < 30.0
-    assert pytest.approx(s_up["score_market_breadth"], abs=1e-6) == 66.0
+    assert pytest.approx(float(s_up["score_market_breadth"]), abs=1e-6) == 66.0
 
-
-def test_early_warning_tech_exact_3_of_4_combinations_and_regime_gate():
-    """Alerta Temprana Tech exige >= 3/4 pilares, madurez de ciclo y puerta de régimen (Score >= 67.5 y Mercado >= 77 o Macro >= 72)."""
-    hot_regime = {
-        "net_liq_roc_3m_pct": 0.5,
-        "nfci": -0.75,
-        "dfii10": 1.60,
-        "dfii10_max_shock_bp": 15.0,
-        "policy_spread_bp": 70.0,
-        "cfnai": 0.55,
-        "indpro_yoy_pct": 4.0,
-        "icsa_vs_52w_min_pct": 2.0,
-        "permit_yoy_pct": 12.0,
-        "core_pce_yoy_pct": 3.1,
-        "core_pce_3m_ann_pct": 3.2,
-        "t5yie": 2.6,
-        "t5yie_chg_3m_bp": 15.0,
-        "hy_oas_bp": 290.0,
-        "bbb_oas_bp": 90.0,
-        "ccc_oas_bp": 720.0,
-        "stlfsi4": -0.65,
-        "sloos_ci": -12.0,
-        "hyg_ief_2y_minmax": 88.0,
-        "emb_ief_2y_minmax": 84.0,
-        "qqq_dist_sma200_pct": 12.0,
-        "smh_dist_sma200_pct": 18.0,
-        "iwf_iwd_2y_minmax": 80.0,
-        "pct_sectors_above_sma200": 92.0,
-        "pct_global_above_sma200": 90.0,
-        "vxn": 19.0,
-        "vix_term_ratio": 0.90,
-        "cyc_def_ma5": 88.0,
-        "spy_tlt_2y_pct": 86.0,
-        "eem_spy_2y_pct": 80.0,
-        "xlk_xlp_2y_pct": 85.0,
-    }
-    cond_overrides = {
-        "c1": {"qqq_dist_sma200_pct": 17.5},          # QQQ > +16.5%
-        "c2": {"vxn": 16.5},                          # ^VXN < 17.5
-        "c3": {"dfii10_max_shock_bp": 35.0},          # DFII10 > +28 bp
-        "c4": {"breadth_bearish_divergence": True},   # Divergencia QQQE/QQQ
-    }
-
-    keys = list(cond_overrides.keys())
-    for k in range(0, 5):
-        for combo in itertools.combinations(keys, k):
-            merged = dict(hot_regime)
-            for key in combo:
-                merged.update(cond_overrides[key])
-            row = _make_single_row_indicators(**merged)
-            scored = compute_module_scores_and_composite(row)
-            assert bool(scored["ew_regime_gate_met"].iloc[0]) is True
-            assert int(scored["ew_conditions_met"].iloc[0]) == k
-            assert bool(scored["tech_early_warning"].iloc[0]) is (k >= 3), (
-                f"Falló combinación {combo} (k={k})"
-            )
-
-    # Con las 4 condiciones técnicas activas pero régimen macro y de mercado fríos/neutros -> filtrada (False)
-    gated_out = _make_single_row_indicators(
-        qqq_dist_sma200_pct=20.0,
-        vxn=15.5,
-        net_liq_roc_3m_pct=-3.5,
-        breadth_bearish_divergence=True,
-        iwf_iwd_2y_minmax=95.0,
-    )
-    s_gated = compute_module_scores_and_composite(gated_out)
-    assert int(s_gated["ew_conditions_met"].iloc[0]) == 4
-    assert bool(s_gated["ew_regime_gate_met"].iloc[0]) is False
-    assert bool(s_gated["tech_early_warning"].iloc[0]) is False
-
-    # Rama moderna (SMH > +26%, VIX/VIX3M <= 0.85 con VXN=20.5, ERP comprimido DFII10 >= 1.95% + SMH > +34%, IWF/IWD > 92 con QQQE/QQQ estrechándose)
-    # y con Macro templado (~60 < 72) pero Mercado muy caliente (>= 77, caso Jul-2024 / Goldilocks) -> SÍ dispara
-    goldilocks_tech_stretch = _make_single_row_indicators(
-        qqq_dist_sma200_pct=15.5,
-        smh_dist_sma200_pct=36.0,
-        vxn=20.5,
-        vix_term_ratio=0.82,
-        dfii10=2.05,
-        dfii10_max_shock_bp=5.0,
-        net_liq_roc_3m_pct=0.5,
-        iwf_iwd_2y_minmax=96.0,
-        qqqe_qqq_ratio=0.16,
-        qqqe_qqq_sma200=0.18,
-        qqqe_qqq_roc_1m_pct=-1.2,
-        pct_sectors_above_sma200=85.0,
-        pct_global_above_sma200=85.0,
-        cyc_def_ma5=90.0,
-        spy_tlt_2y_pct=90.0,
-        eem_spy_2y_pct=80.0,
-        xlk_xlp_2y_pct=92.0,
-        hy_oas_bp=310.0,
-        bbb_oas_bp=95.0,
-        ccc_oas_bp=760.0,
-        stlfsi4=-0.55,
-        sloos_ci=-5.0,
-        hyg_ief_2y_minmax=82.0,
-        emb_ief_2y_minmax=80.0,
-    )
-    alt_scored = compute_module_scores_and_composite(goldilocks_tech_stretch)
-    assert float(alt_scored["macro_subscore"].iloc[0]) < 72.0
-    assert float(alt_scored["market_subscore"].iloc[0]) >= 77.0
-    assert int(alt_scored["ew_conditions_met"].iloc[0]) == 4
-    assert bool(alt_scored["ew_regime_gate_met"].iloc[0]) is True
-    assert bool(alt_scored["tech_early_warning"].iloc[0]) is True
-
-    # M7: Amplitud sana al 100% sin divergencia se topa en 74.0; con divergencia sube a 92.0
     m7_healthy = compute_module_scores_and_composite(
         _make_single_row_indicators(pct_sectors_above_sma200=100.0, pct_global_above_sma200=100.0, breadth_bearish_divergence=False)
     )
     m7_div = compute_module_scores_and_composite(
         _make_single_row_indicators(pct_sectors_above_sma200=100.0, pct_global_above_sma200=100.0, breadth_bearish_divergence=True)
     )
-    assert pytest.approx(float(m7_healthy["score_market_breadth"].iloc[0]), abs=1e-6) == 74.0
-    assert pytest.approx(float(m7_div["score_market_breadth"].iloc[0]), abs=1e-6) == 92.0
+    assert pytest.approx(float(m7_healthy["score_market_breadth"].iloc[0]), abs=1e-6) == 96.0
+    assert pytest.approx(float(m7_div["score_market_breadth"].iloc[0]), abs=1e-6) == 100.0
+
+
+def test_amber_v4_extension_persistence_and_regime_gate():
+    """Alerta Ámbar V4 requiere Score >= 70, extensión QQQ >= +11%, persistencia 2d y rama macro o momentum."""
+    cfg = load_weights_config()
+    n = 145
+    idx = pd.bdate_range("2026-01-02", periods=n)
+    px_qqq = np.concatenate([np.full(120, 400.0), np.linspace(450.0, 500.0, 25)])
+    base = pd.DataFrame(
+        {
+            "price_qqq": px_qqq,
+            "price_spy": np.linspace(480.0, 580.0, n),
+            "price_smh": np.linspace(200.0, 260.0, n),
+            "qqq_dist_sma200_pct": np.full(n, 14.0),
+            "growth_macro_score": np.full(n, 72.5),
+            "macro_subscore": np.full(n, 74.0),
+            "market_subscore": np.full(n, 69.7),
+            "vxn": np.full(n, 16.0),
+            "net_liq_roc_3m_pct": np.full(n, 1.0),
+            "dfii10_max_shock_bp": np.full(n, 5.0),
+            "breadth_bearish_divergence": np.zeros(n, dtype=bool),
+            "qqqe_qqq_roc_1m_pct": np.full(n, 0.5),
+            "iwf_iwd_2y_minmax": np.full(n, 50.0),
+            "smh_qqq_ratio": np.full(n, 0.50),
+            "smh_qqq_roc_1m_pct": np.full(n, 0.5),
+        },
+        index=idx,
+    )
+
+    # 1 solo día con rama (c_ext & c_macro_shock & c_frag) -> NO dispara por amber_persist=2
+    df_1d = base.copy()
+    df_1d.iloc[-1, df_1d.columns.get_loc("dfii10_max_shock_bp")] = 35.0
+    df_1d.iloc[-1, df_1d.columns.get_loc("breadth_bearish_divergence")] = True
+    sig_1d = compute_ticker_signals(df_1d, ticker="QQQ", config=cfg, assert_invariants=True)
+    assert bool(sig_1d["c_ext"].iloc[-1]) is True
+    assert bool(sig_1d["c_macro_shock"].iloc[-1]) is True
+    assert bool(sig_1d["c_frag"].iloc[-1]) is True
+    assert bool(sig_1d["amber_unmasked"].iloc[-1]) is False
+
+    # 2 días consecutivos en rama macro (c_ext & c_macro_shock & c_frag) -> SÍ dispara
+    df_a2 = df_1d.copy()
+    df_a2.iloc[-2, df_a2.columns.get_loc("dfii10_max_shock_bp")] = 35.0
+    df_a2.iloc[-2, df_a2.columns.get_loc("breadth_bearish_divergence")] = True
+    sig_a2 = compute_ticker_signals(df_a2, ticker="QQQ", config=cfg, assert_invariants=True)
+    assert bool(sig_a2["amber_unmasked"].iloc[-1]) is True
+    assert bool(sig_a2["amber_masked"].iloc[-1]) is True
+
+    # Rama momentum (c_ext & c_frag & mom_stall & mkt >= 70) sin choque macro -> SÍ dispara
+    df_b = base.copy()
+    df_b["market_subscore"] = 74.0
+    df_b.iloc[-2:, df_b.columns.get_loc("breadth_bearish_divergence")] = True
+    df_b.iloc[-2:, df_b.columns.get_loc("vxn")] = 21.0  # >= +15% sobre mínimo 10d
+    sig_b = compute_ticker_signals(df_b, ticker="QQQ", config=cfg, assert_invariants=True)
+    assert bool(sig_b["c_macro_shock"].iloc[-1]) is False
+    assert bool(sig_b["mom_stall"].iloc[-1]) is True
+    assert bool(sig_b["amber_unmasked"].iloc[-1]) is True
+
+    # Score < 70 corta la puerta de régimen aunque la extensión y choque estén activos
+    df_gated = df_a2.copy()
+    df_gated["growth_macro_score"] = 68.0
+    sig_gated = compute_ticker_signals(df_gated, ticker="QQQ", config=cfg, assert_invariants=True)
+    assert bool(sig_gated["amber_regime_gate"].iloc[-1]) is False
+    assert bool(sig_gated["amber_unmasked"].iloc[-1]) is False
 
 
 def test_backtest_decouples_euphoria_red_from_amber_tech_alert():
-    """build_backtest_payload separa puntos rojos (Score >= 78) de puntos ámbar (solo Alerta Tech)."""
-    from app.scoring import build_backtest_payload
-
+    """build_backtest_payload separa puntos rojos (Score >= 76) de puntos ámbar enmascarados (C4) y ejecuta t+1."""
     dates = pd.bdate_range("2026-01-02", periods=4)
     df = pd.DataFrame(
         {
             "price_qqq": [500.0, 510.0, 505.0, 460.0],
             "growth_macro_score": [55.0, 74.0, 77.5, 22.0],
             "macro_subscore": [55.0, 72.0, 78.0, 20.0],
-            "market_subscore": [55.0, 78.7, 76.3, 26.7],
+            "market_subscore": [55.0, 77.7, 76.6, 25.7],
             "tech_early_warning": [False, True, True, False],
         },
         index=dates,
@@ -375,7 +375,7 @@ def test_backtest_decouples_euphoria_red_from_amber_tech_alert():
     bt = build_backtest_payload(df, ticker="QQQ", years=10)
     assert bt["stats"]["red_zone"]["days"] == 1
     assert bt["stats"]["euphoria_score_only"]["days"] == 1
-    assert bt["stats"]["tech_early_warning"]["days"] == 2
+    assert bt["stats"]["tech_early_warning"]["days"] == 1
     assert bt["stats"]["green_zone"]["days"] == 1
     by_sig = [p["signal"] for p in bt["series"]]
     assert by_sig == [None, "amber", "red", "green"]
@@ -386,11 +386,11 @@ def test_backtest_decouples_euphoria_red_from_amber_tech_alert():
     assert "avg_fwd_1y_pct" in bt["stats"]["baseline"]
     assert "hit_rate_1y_pct" in bt["stats"]["baseline"]
 
-    # Serie de 300 sesiones (+20% exacto a 252 sesiones) para validar cálculo de retorno +1A
-    dates_1y = pd.bdate_range("2025-01-02", periods=300)
-    prices_1y = np.linspace(100.0, 100.0 + (20.0 * 299 / 252), 300)
-    scores_1y = np.full(300, 50.0)
-    scores_1y[0] = 20.0  # Capitulación en t=0 -> t+252 es exactamente 120.0 (+20.0%)
+    # Serie de 258 sesiones (< 260 umbral de reglas confirmadas) con ejecución causal t+1 exacto (+20% a 252 sesiones)
+    dates_1y = pd.bdate_range("2025-01-02", periods=258)
+    prices_1y = 100.0 + (20.0 / 252.0) * (np.arange(258) - 1)
+    scores_1y = np.full(258, 50.0)
+    scores_1y[0] = 20.0  # Señal en t=0 -> ejecución en t+1 (precio=100.0) -> t+253 (precio=120.0, +20.0%)
     df_1y = pd.DataFrame(
         {
             "price_qqq": prices_1y,
@@ -423,3 +423,69 @@ def test_regime_classification_and_playbook():
     assert cap_edge["sahm_caution"] is True
     assert "espaciar las compras" in cap_edge["playbook"]
 
+
+def test_v4_signals_mutual_exclusivity_domain_bounds_and_conservative_c6(synthetic_aligned_df):
+    """Valida exclusividad mutua V4, política C6 conservadora, coherencia de backtest y bloqueo C11 del radar."""
+    cfg = load_weights_config()
+    ind = compute_all_indicators(synthetic_aligned_df, cfg["thresholds"])
+    scored = compute_module_scores_and_composite(ind, cfg)
+
+    expected_c6 = {
+        "QQQ": ("QQQ", 1.00),
+        "SPY": ("SPY", 0.78),
+        "SMH": ("QQQ", 1.00),
+    }
+    for ticker, (exp_ref, exp_beta) in expected_c6.items():
+        sig = compute_ticker_signals(scored, ticker=ticker, config=cfg, assert_invariants=True)
+        assert sig["signal_reference_ticker"] == exp_ref
+        assert sig["beta_dd"] == pytest.approx(exp_beta, abs=1e-9)
+
+    bt = build_backtest_payload(scored, ticker="SMH", years=10, config=cfg)
+    assert bt["macro_weight_pct"] == 65.0
+    assert bt["market_weight_pct"] == 35.0
+    assert bt["signal_reference_ticker"] == "QQQ"
+
+    # Cero colisiones R/A/G y cero días de señal perdidos
+    signal_points = 0
+    for pt in bt["series"]:
+        active_markers = sum(
+            1 for m in (pt["red_marker"], pt["amber_marker"], pt["green_marker"]) if m is not None
+        )
+        assert active_markers <= 1
+        assert active_markers == (1 if pt["signal"] is not None else 0)
+        if pt["signal"] is not None:
+            signal_points += 1
+
+    total_stat_days = (
+        bt["stats"]["red_zone"]["days"]
+        + bt["stats"]["tech_early_warning"]["days"]
+        + bt["stats"]["green_zone"]["days"]
+    )
+    assert signal_points == total_stat_days
+
+    assert set(bt["window_stats"].keys()) == {"3M", "6M", "1A", "2A", "5A", "Todo"}
+    gz = bt["stats"]["green_zone"]
+    assert gz["cap_episodes"] + gz["tac_episodes"] == gz["episodes"]
+
+    ew_calm = {"active": False, "conditions_met": 1, "required": 2, "regime_gate_met": False, "conditions": []}
+    sig_none = {
+        "signal": "none",
+        "subtype": "none",
+        "red_active": False,
+        "amber_active": False,
+        "green_active": False,
+        "capitulation_confirmed": False,
+        "tactical_washout_buy": False,
+    }
+    tr = build_tactical_radar(
+        scored,
+        scored.iloc[-1],
+        73.5,
+        "Calentamiento",
+        ew_calm,
+        False,
+        [],
+        cfg=cfg,
+        active_signal_state=sig_none,
+    )
+    assert tr["tranche_plan"]["mode"] == "sell"

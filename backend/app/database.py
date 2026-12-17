@@ -50,6 +50,18 @@ CREATE TABLE IF NOT EXISTS alert_log (
     dry_run INTEGER NOT NULL DEFAULT 0,
     euphoria_signature TEXT NOT NULL DEFAULT ''
 );
+
+CREATE TABLE IF NOT EXISTS alert_state (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    updated_at_utc TEXT NOT NULL,
+    as_of_date TEXT NOT NULL,
+    score REAL NOT NULL,
+    regime_key TEXT NOT NULL,
+    regime_label TEXT NOT NULL,
+    tech_early_warning INTEGER NOT NULL,
+    tech_conditions_met INTEGER NOT NULL,
+    euphoria_signature TEXT NOT NULL DEFAULT ''
+);
 """
 
 
@@ -220,3 +232,60 @@ class MacroDatabase:
                 ),
             )
             return int(cur.lastrowid)
+
+    def get_alert_state(self) -> dict[str, Any] | None:
+        """Devuelve el estado persistido más reciente de evaluación de alertas (C12)."""
+        with self.connect() as conn:
+            row = conn.execute("SELECT * FROM alert_state WHERE id = 1").fetchone()
+        last_sent = self.get_last_alert()
+        if row is not None:
+            state = dict(row)
+            state["last_sent_as_of_date"] = str(last_sent["as_of_date"]) if last_sent is not None else ""
+            return state
+        if last_sent is not None:
+            state = dict(last_sent)
+            state["last_sent_as_of_date"] = str(last_sent.get("as_of_date") or "")
+            return state
+        return None
+
+    def upsert_alert_state(
+        self,
+        as_of_date: str,
+        score: float,
+        regime_key: str,
+        regime_label: str,
+        tech_early_warning: bool,
+        tech_conditions_met: int,
+        euphoria_signature: str = "",
+    ) -> None:
+        """Actualiza el snapshot diario singleton en alert_state incluso cuando should_send=False (C12)."""
+        now_iso = datetime.now(timezone.utc).isoformat()
+        with self.connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO alert_state (
+                    id, updated_at_utc, as_of_date, score, regime_key, regime_label,
+                    tech_early_warning, tech_conditions_met, euphoria_signature
+                )
+                VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    updated_at_utc = excluded.updated_at_utc,
+                    as_of_date = excluded.as_of_date,
+                    score = excluded.score,
+                    regime_key = excluded.regime_key,
+                    regime_label = excluded.regime_label,
+                    tech_early_warning = excluded.tech_early_warning,
+                    tech_conditions_met = excluded.tech_conditions_met,
+                    euphoria_signature = excluded.euphoria_signature
+                """,
+                (
+                    now_iso,
+                    as_of_date,
+                    float(score),
+                    regime_key,
+                    regime_label,
+                    1 if tech_early_warning else 0,
+                    int(tech_conditions_met),
+                    str(euphoria_signature or ""),
+                ),
+            )

@@ -89,8 +89,24 @@ def test_publication_lags_prevent_future_leakage():
     assert aligned_icsa.loc[pd.Timestamp("2024-03-14")] == 340_000.0
 
 
+    # Verificar lags de publicación causales configurados en weights.yaml (Propuesta A)
+    cfg = load_weights_config()
+    lags = cfg["publication_lags"]
+    assert lags["WALCL"] == {"unit": "business_days", "lag": 2}
+    assert lags["WTREGEN"] == {"unit": "business_days", "lag": 2}
+    assert lags["EFFR"] == {"unit": "business_days", "lag": 1}
+    assert lags["SAHMREALTIME"] == {"unit": "calendar_days", "lag": 38}
+    assert lags["CFNAIMA3"] == {"unit": "calendar_days", "lag": 58}
+    assert lags["INDPRO"] == {"unit": "calendar_days", "lag": 49}
+    assert lags["IPG3344S"] == {"unit": "calendar_days", "lag": 49}
+    assert lags["PERMIT"] == {"unit": "calendar_days", "lag": 52}
+    assert lags["PCEPILFE"] == {"unit": "calendar_days", "lag": 62}
+    assert lags["CPILFESL"] == {"unit": "calendar_days", "lag": 46}
+    assert lags["DRTSCILM"] == {"unit": "calendar_days", "lag": 42}
+
+
 def test_strict_no_lookahead_prefix_invariance():
-    """Truncar todas las 59 series en T_cut e inyectar shocks futuros NO altera ningún módulo ni sub-score <= T_cut."""
+    """Truncar todas las 59 series en T_cut e inyectar shocks futuros NO altera ningún módulo, ExpZ ni señal <= T_cut."""
     cfg = load_weights_config()
     market_full, fred_full = generate_synthetic_raw_data(n_days=1300, seed=123, late_xlc=True)
 
@@ -143,7 +159,16 @@ def test_strict_no_lookahead_prefix_invariance():
             f"Look-ahead bias detectado en columna '{col}'"
         )
 
-    for bool_col in ("breadth_bearish_divergence", "credit_priority_buy", "tech_early_warning"):
+    for bool_col in (
+        "breadth_bearish_divergence",
+        "credit_priority_buy",
+        "credit_stress_cap_10y",
+        "tech_early_warning",
+        "euphoria_confirmed",
+        "capitulation_confirmed",
+        "tactical_washout_buy",
+        "green_union",
+    ):
         assert (scored_trunc[bool_col].fillna(False) == scored_full_prefix[bool_col].fillna(False)).all(), (
             f"Look-ahead bias detectado en flag '{bool_col}'"
         )

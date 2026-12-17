@@ -170,7 +170,10 @@ def compute_all_indicators(
     dfii10_chg_1m_bp = (dfii10 - dfii10.shift(21)) * 100.0
     dfii10_chg_3m_bp = (dfii10 - dfii10.shift(63)) * 100.0
     dfii10_max_shock_bp = pd.concat([dfii10_chg_1m_bp, dfii10_chg_3m_bp], axis=1).max(axis=1)
-    policy_spread_bp = (dgs2 - effr) * 100.0
+    if "_native_policy_spread_bp" in df.columns:
+        policy_spread_bp = _safe_col(df, "_native_policy_spread_bp")
+    else:
+        policy_spread_bp = (dgs2 - effr) * 100.0
 
     res["dfii10"] = dfii10
     res["dfii10_chg_1m_bp"] = dfii10_chg_1m_bp
@@ -197,7 +200,7 @@ def compute_all_indicators(
     res["cycle_label"] = cycle_label
 
     # ------------------------------------------------------------------
-    # Módulo 3: Crecimiento Económico, Actividad y Empleo (14%) ★ NUEVO
+    # Módulo 3: Crecimiento Económico, Actividad y Empleo (13%)
     # CFNAIMA3 (85 indicadores), INDPRO YoY, PERMIT YoY, ICSA 4S y Sahm
     # ------------------------------------------------------------------
     cfnai = _safe_col(df, "CFNAIMA3")
@@ -205,8 +208,14 @@ def compute_all_indicators(
     permit = _safe_col(df, "PERMIT")
     icsa_k = _safe_col(df, "ICSA") / 1000.0  # Miles de peticiones semanales
 
-    indpro_yoy_pct = (indpro / indpro.shift(252).replace(0.0, np.nan) - 1.0) * 100.0
-    permit_yoy_pct = (permit / permit.shift(252).replace(0.0, np.nan) - 1.0) * 100.0
+    if "_native_indpro_yoy_pct" in df.columns:
+        indpro_yoy_pct = _safe_col(df, "_native_indpro_yoy_pct")
+    else:
+        indpro_yoy_pct = (indpro / indpro.shift(252).replace(0.0, np.nan) - 1.0) * 100.0
+    if "_native_permit_yoy_pct" in df.columns:
+        permit_yoy_pct = _safe_col(df, "_native_permit_yoy_pct")
+    else:
+        permit_yoy_pct = (permit / permit.shift(252).replace(0.0, np.nan) - 1.0) * 100.0
     icsa_4w_ma = icsa_k.rolling(window=20, min_periods=5).mean()
     icsa_52w_min = icsa_4w_ma.rolling(window=252, min_periods=63).min()
     icsa_vs_52w_min_pct = (icsa_4w_ma / icsa_52w_min.replace(0.0, np.nan) - 1.0) * 100.0
@@ -219,7 +228,7 @@ def compute_all_indicators(
     res["icsa_vs_52w_min_pct"] = icsa_vs_52w_min_pct
 
     # ------------------------------------------------------------------
-    # Módulo 4: Inflación y Expectativas de Precios (10%) ★ NUEVO
+    # Módulo 4: Inflación y Expectativas de Precios (9%)
     # Core PCE (YoY + 3M anualizada), Core CPI YoY, breakevens T5YIE/T10YIE/T5YIFR
     # ------------------------------------------------------------------
     pce = _safe_col(df, "PCEPILFE")
@@ -228,14 +237,23 @@ def compute_all_indicators(
     t10yie = _safe_col(df, "T10YIE")
     t5yifr = _safe_col(df, "T5YIFR")
 
-    core_pce_yoy_pct = (pce / pce.shift(252).replace(0.0, np.nan) - 1.0) * 100.0
-    pce_3m_ratio = pce / pce.shift(63).replace(0.0, np.nan)
-    core_pce_3m_ann_pct = pd.Series(
-        np.where(pce_3m_ratio > 0.0, (np.power(pce_3m_ratio, 4.0) - 1.0) * 100.0, np.nan),
-        index=df.index,
-        dtype=float,
-    )
-    core_cpi_yoy_pct = (cpi / cpi.shift(252).replace(0.0, np.nan) - 1.0) * 100.0
+    if "_native_core_pce_yoy_pct" in df.columns:
+        core_pce_yoy_pct = _safe_col(df, "_native_core_pce_yoy_pct")
+    else:
+        core_pce_yoy_pct = (pce / pce.shift(252).replace(0.0, np.nan) - 1.0) * 100.0
+    if "_native_core_pce_3m_ann_pct" in df.columns:
+        core_pce_3m_ann_pct = _safe_col(df, "_native_core_pce_3m_ann_pct")
+    else:
+        pce_3m_ratio = pce / pce.shift(63).replace(0.0, np.nan)
+        core_pce_3m_ann_pct = pd.Series(
+            np.where(pce_3m_ratio > 0.0, (np.power(pce_3m_ratio, 4.0) - 1.0) * 100.0, np.nan),
+            index=df.index,
+            dtype=float,
+        )
+    if "_native_core_cpi_yoy_pct" in df.columns:
+        core_cpi_yoy_pct = _safe_col(df, "_native_core_cpi_yoy_pct")
+    else:
+        core_cpi_yoy_pct = (cpi / cpi.shift(252).replace(0.0, np.nan) - 1.0) * 100.0
     t5yie_chg_3m_bp = (t5yie - t5yie.shift(63)) * 100.0
 
     res["core_pce_yoy_pct"] = core_pce_yoy_pct
@@ -247,8 +265,9 @@ def compute_all_indicators(
     res["t5yie_chg_3m_bp"] = t5yie_chg_3m_bp
 
     # ------------------------------------------------------------------
-    # Módulo 5: Estrés Crediticio y Financiero — "The Price of Risk" (12%)
-    # HY OAS, BBB OAS, CCC OAS (x100 pb), STLFSI4, SLOOS (DRTSCILM) y BofA Credit ETFs
+    # Módulo 5: Estrés Crediticio y Financiero — "The Price of Risk" (13%)
+    # Scoring continuo 10A: STLFSI4, SLOOS y drawdowns 126d de ETFs de crédito
+    # OAS (HY/BBB/CCC) preservados como KPIs informativos
     # ------------------------------------------------------------------
     hy_bp = _safe_col(df, "BAMLH0A0HYM2") * 100.0
     bbb_bp = _safe_col(df, "BAMLC0A4CBBB") * 100.0
@@ -277,7 +296,7 @@ def compute_all_indicators(
     res["stlfsi4"] = stlfsi4
     res["sloos_ci"] = sloos_ci
 
-    # BofA Chart 2: Credit Market Technicals (crédito relativo a US Treasuries IEF)
+    # Credit Market Technicals (crédito relativo a US Treasuries IEF y LQD)
     hyg = _safe_col(df, "HYG")
     lqd = _safe_col(df, "LQD")
     emb = _safe_col(df, "EMB")
@@ -286,12 +305,20 @@ def compute_all_indicators(
     hyg_ief_ratio = hyg / ief
     emb_ief_ratio = emb / ief
     lqd_ief_ratio = lqd / ief
+    hyg_lqd_ratio = hyg / lqd.replace(0.0, np.nan)
+    hi_dd126 = (hyg_ief_ratio / hyg_ief_ratio.rolling(126, min_periods=63).max().replace(0.0, np.nan) - 1.0) * 100.0
+    hl_dd126 = (hyg_lqd_ratio / hyg_lqd_ratio.rolling(126, min_periods=63).max().replace(0.0, np.nan) - 1.0) * 100.0
+    ei_dd126 = (emb_ief_ratio / emb_ief_ratio.rolling(126, min_periods=63).max().replace(0.0, np.nan) - 1.0) * 100.0
+
     res["hyg_ief_ratio"] = hyg_ief_ratio
     res["hyg_ief_2y_minmax"] = rolling_minmax_0_100(hyg_ief_ratio, window=504, min_periods=126)
     res["emb_ief_ratio"] = emb_ief_ratio
     res["emb_ief_2y_minmax"] = rolling_minmax_0_100(emb_ief_ratio, window=504, min_periods=126)
     res["lqd_ief_ratio"] = lqd_ief_ratio
     res["lqd_ief_2y_minmax"] = rolling_minmax_0_100(lqd_ief_ratio, window=504, min_periods=126)
+    res["hyg_ief_dd126_pct"] = hi_dd126
+    res["hyg_lqd_dd126_pct"] = hl_dd126
+    res["emb_ief_dd126_pct"] = ei_dd126
 
     qqq = res["price_qqq"]
     qqq_sma200 = qqq.rolling(window=200, min_periods=200).mean()
@@ -311,8 +338,10 @@ def compute_all_indicators(
         + ccc_trig.astype(int)
         + stlfsi_trig.astype(int)
     )
-    # Simétrico al amortiguador bajista de M1/M2/M4: un cruce aislado en BBB o CCC con QQQ
-    # sobre su SMA 200 refleja dispersión de crédito (ya ponderada en M5), no capitulación sistémica.
+    res["credit_stress_cap_10y"] = (
+        stlfsi_trig
+        | (hi_dd126.notna() & hl_dd126.notna() & (hi_dd126 <= -12.0) & (hl_dd126 <= -8.0))
+    ).fillna(False)
     res["credit_priority_buy"] = (
         hy_trig
         | stlfsi_trig
@@ -435,11 +464,13 @@ def compute_all_indicators(
     uup = _safe_col(df, "UUP")
     cper = _safe_col(df, "CPER")
     gld = _safe_col(df, "GLD")
+    cper_med3 = cper.rolling(window=3, min_periods=1).median()
+    gld_med3 = gld.rolling(window=3, min_periods=1).median()
     eurusd = _safe_col(df, "EURUSD=X")
 
     uup_sma200 = uup.rolling(window=200, min_periods=126).mean()
     eurusd_sma200 = eurusd.rolling(window=200, min_periods=126).mean()
-    copper_gold_ratio = cper / gld.replace(0.0, np.nan)
+    copper_gold_ratio = cper_med3 / gld_med3.replace(0.0, np.nan)
     copper_gold_sma200 = copper_gold_ratio.rolling(window=200, min_periods=126).mean()
 
     qqq_eur = qqq / eurusd.replace(0.0, np.nan)
@@ -448,7 +479,6 @@ def compute_all_indicators(
 
     smh_qqq_ratio = smh / qqq.replace(0.0, np.nan)
     smh_qqq_sma50 = smh_qqq_ratio.rolling(window=50, min_periods=30).mean()
-    hyg_lqd_ratio = hyg / lqd.replace(0.0, np.nan)
     ccc_vs_20d_min_bp = ccc_bp - ccc_bp.rolling(window=20, min_periods=5).min()
     hy_vs_20d_min_bp = hy_bp - hy_bp.rolling(window=20, min_periods=5).min()
     vxn_jump_20d_pct = (vxn / vxn.rolling(window=20, min_periods=10).min().replace(0.0, np.nan) - 1.0) * 100.0
@@ -487,9 +517,9 @@ def compute_all_indicators(
             "sectors_above_sma20_count": sec_above20,
             "pct_sectors_above_sma20": pct_sec20,
             "gld_price": gld,
-            "gld_roc_3m_pct": (gld / gld.shift(63).replace(0.0, np.nan) - 1.0) * 100.0,
+            "gld_roc_3m_pct": (gld_med3 / gld_med3.shift(63).replace(0.0, np.nan) - 1.0) * 100.0,
             "cper_price": cper,
-            "cper_roc_3m_pct": (cper / cper.shift(63).replace(0.0, np.nan) - 1.0) * 100.0,
+            "cper_roc_3m_pct": (cper_med3 / cper_med3.shift(63).replace(0.0, np.nan) - 1.0) * 100.0,
             "copper_gold_ratio": copper_gold_ratio,
             "copper_gold_sma200": copper_gold_sma200,
             "copper_gold_dist_sma200_pct": (copper_gold_ratio / copper_gold_sma200.replace(0.0, np.nan) - 1.0) * 100.0,
@@ -509,7 +539,10 @@ def compute_all_indicators(
     if mag7_avail:
         euph_cols["px_mag7"] = compute_equal_weight_index(df, mag7_avail)
     ipg = _safe_col(df, "IPG3344S")
-    euph_cols["semis_ip_yoy_pct"] = (ipg / ipg.shift(252).replace(0.0, np.nan) - 1.0) * 100.0
+    if "_native_semis_ip_yoy_pct" in df.columns:
+        euph_cols["semis_ip_yoy_pct"] = _safe_col(df, "_native_semis_ip_yoy_pct")
+    else:
+        euph_cols["semis_ip_yoy_pct"] = (ipg / ipg.shift(252).replace(0.0, np.nan) - 1.0) * 100.0
     euphoria_df = pd.DataFrame(euph_cols, index=df.index)
 
     return pd.concat([res, global_ctx, euphoria_df], axis=1)

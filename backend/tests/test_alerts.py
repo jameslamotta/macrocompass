@@ -14,8 +14,8 @@ def _sample_payload(score: float, regime_key: str, regime_label: str, ew_active:
             "bofa_scale_0_10": round(score / 10.0, 1),
             "macro_subscore": score - 2.0,
             "market_subscore": min(100.0, score + 4.0),
-            "macro_weight_pct": 70,
-            "market_weight_pct": 30,
+            "macro_weight_pct": 65,
+            "market_weight_pct": 35,
             "regime": {
                 "key": regime_key,
                 "label": regime_label,
@@ -93,8 +93,8 @@ def test_format_alert_message_and_sqlite_state(tmp_path):
     msg = format_alert_message(payload, reasons=["Cambio de régimen"])
     assert "MacroCompass" in msg
     assert "83.6 / 100" in msg
-    assert "Macro (70%)" in msg
-    assert "Mercado & Posicionamiento (30%)" in msg
+    assert "Macro (65%)" in msg
+    assert "Mercado & Posicionamiento (35%)" in msg
     assert "bofa" not in msg.lower()
     assert "ALERTA TEMPRANA TECH ACTIVA" in msg
     assert "ACCIÓN TÁCTICA" in msg
@@ -433,3 +433,99 @@ def test_confirmed_rollover_turn_and_vwashout_alert_dedup():
     assert should_dup is False
 
 
+def test_alert_state_3_day_reactivation_and_c11_score_guard(tmp_path):
+    """C12: alert_state se actualiza aunque should_send=False para permitir reactivación en día 3; C11: score >= 65 nunca dispara compra."""
+    from datetime import date
+    from app.alerts import _tactical_action
+
+    db = MacroDatabase(tmp_path / "alerts_c12.sqlite")
+
+    # C11: Con score 73.5 o 68.0 aunque v_washout estuviera activo en un payload sintético, _tactical_action no recomienda compra
+    action_73 = _tactical_action(
+        score=73.5,
+        ew_active=False,
+        sahm_caution=False,
+        cap_max=25.0,
+        euph_min=76.0,
+        prox_pts=4.0,
+        radar={"v_washout": {"active": True}, "signal_phase": {"key": "v_washout_buy"}},
+    )
+    assert "SUELO TÁCTICO EN V" not in action_73
+    assert "PREPARA VENTAS" in action_73
+
+    action_68 = _tactical_action(
+        score=68.0,
+        ew_active=False,
+        sahm_caution=False,
+        cap_max=25.0,
+        euph_min=76.0,
+        prox_pts=4.0,
+        radar={"v_washout": {"active": True}, "signal_phase": {"key": "v_washout_buy"}},
+    )
+    assert "SUELO TÁCTICO EN V" not in action_68
+    assert "CAUTELA ALCISTA" in action_68
+
+    # C12: Día 1 (Alerta Tech ON -> envía y persiste log + alert_state)
+    p1 = _sample_payload(72.0, "calentamiento", "Calentamiento", ew_active=True)
+    p1["as_of_date"] = "2026-04-06"
+    should1, _ = evaluate_alert_trigger(p1, last_alert=db.get_alert_state())
+    assert should1 is True
+    db.record_alert(
+        as_of_date=p1["as_of_date"],
+        score=72.0,
+        regime_key="calentamiento",
+        regime_label="Calentamiento",
+        tech_early_warning=True,
+        tech_conditions_met=3,
+        channels=["local_log_only"],
+        message="msg1",
+    )
+    db.upsert_alert_state(
+        as_of_date=p1["as_of_date"],
+        score=72.0,
+        regime_key="calentamiento",
+        regime_label="Calentamiento",
+        tech_early_warning=True,
+        tech_conditions_met=3,
+    )
+
+    # Día 2 (Alerta Tech OFF en el mismo régimen -> should_send=False, pero upsert_alert_state guarda OFF)
+    p2 = _sample_payload(70.5, "calentamiento", "Calentamiento", ew_active=False)
+    p2["as_of_date"] = "2026-04-07"
+    should2, _ = evaluate_alert_trigger(p2, last_alert=db.get_alert_state())
+    assert should2 is False
+    db.upsert_alert_state(
+        as_of_date=p2["as_of_date"],
+        score=70.5,
+        regime_key="calentamiento",
+        regime_label="Calentamiento",
+        tech_early_warning=False,
+        tech_conditions_met=1,
+    )
+
+    # Día 3 (Alerta Tech vuelve a ON en el mismo régimen -> debe volver a disparar)
+    p3 = _sample_payload(72.5, "calentamiento", "Calentamiento", ew_active=True)
+    p3["as_of_date"] = "2026-04-08"
+    should3, reasons3 = evaluate_alert_trigger(p3, last_alert=db.get_alert_state())
+    assert should3 is True
+    assert any("Alerta Temprana Tech" in r for r in reasons3)
+
+    # Viernes siguiente con weekly_summary=True: compara last_sent_as_of_date ('2026-04-06'), así sí envía
+    p4 = _sample_payload(71.0, "calentamiento", "Calentamiento", ew_active=False)
+    p4["as_of_date"] = "2026-04-10"
+    db.upsert_alert_state(
+        as_of_date="2026-04-09",
+        score=70.5,
+        regime_key="calentamiento",
+        regime_label="Calentamiento",
+        tech_early_warning=False,
+        tech_conditions_met=1,
+    )
+    should_w, reasons_w = evaluate_alert_trigger(
+        p4,
+        last_alert=db.get_alert_state(),
+        weekly_summary=True,
+        today_utc=date(2026, 4, 10),
+    )
+    assert should_w is True
+    assert any("Resumen semanal" in r for r in reasons_w)

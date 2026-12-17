@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 app = FastAPI(
     title="MacroCompass API (Macro & Mercado y Posicionamiento)",
     version="2.0.0",
-    description="Motor de datos macroeconómicos (70% Macro / 30% Mercado & Posicionamiento), scoring 0-100, Alerta Temprana Tech y backtest de 10 años.",
+    description="Motor de datos macroeconómicos (65% Macro / 35% Mercado & Posicionamiento), scoring 0-100, Alerta Temprana Tech y backtest de 10 años.",
 )
 
 app.add_middleware(
@@ -156,21 +156,22 @@ def preview_alert() -> dict[str, Any]:
         except Exception:
             euphoria_payload = None
         repo = DataRepository()
+        prev_state = repo.db.get_alert_state()
         last_alert = repo.db.get_last_alert()
         should_send, reasons = evaluate_alert_trigger(
             payload,
-            last_alert=last_alert,
+            last_alert=prev_state,
             force=False,
             euphoria_payload=euphoria_payload,
         )
         return {
             "should_send": should_send,
             "reasons": reasons,
-            "last_alert": last_alert,
+            "last_alert": last_alert or prev_state,
             "preview_message": format_alert_message(
                 payload,
                 reasons=reasons,
-                last_alert=last_alert,
+                last_alert=last_alert or prev_state,
                 euphoria_payload=euphoria_payload,
             ),
         }

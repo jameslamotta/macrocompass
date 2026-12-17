@@ -431,3 +431,60 @@ def test_recovery_immunity_sma20_rocket_and_dual_rebuy():
     assert eq[-1] > p[-1]
 
 
+def test_series_points_zero_dropped_signals_and_backtest_causality():
+    """C8: _series_points retiene todos los días activos; C9: backtest_thresholds usa umbrales PiT y entrada causal t+1."""
+    from app.euphoria import _series_points, backtest_thresholds
+
+    n = 360
+    idx = pd.date_range("2024-01-02", periods=n, freq="B")
+    # Precios: subida lineal hasta 260, caída t=260..320 (para verificar t+1 en episodio de venta en t=200)
+    prices = np.full(n, 100.0)
+    prices[201] = 200.0  # t+1 respecto a señal en t=200
+    prices[201 + 63] = 170.0  # -15.0% exacto desde p[201] (en t=200 p[200]=100 daría +70% erróneo sin t+1)
+    prices[201 + 126] = 180.0  # -10.0% desde p[201]
+
+    e = np.full(n, 50.0)
+    th1 = np.full(n, 75.0)
+    th2 = np.full(n, 85.0)
+    th3 = np.full(n, 90.0)
+    lvl = np.full(n, "hold", dtype=object)
+
+    # Señales activas en índices no múltiplos de 5 para verificar C8 (step=5)
+    e[200] = 80.0
+    lvl[13] = "trim1"
+    lvl[14] = "trim2"
+    lvl[17] = "sell"
+    lvl[19] = "rebuy"
+
+    frame = pd.DataFrame(
+        {
+            "price": prices,
+            "sma200": np.full(n, 95.0),
+            "chandelier_stop": np.full(n, 92.0),
+            "euphoria": e,
+            "th_trim1": th1,
+            "th_trim2": th2,
+            "th_sell": th3,
+            "level": lvl,
+        },
+        index=idx,
+    )
+
+    pts = _series_points(frame, years=2, step=5)
+    pt_dates = {p["date"] for p in pts}
+    for sig_i in (13, 14, 17, 19):
+        assert idx[sig_i].strftime("%Y-%m-%d") in pt_dates
+
+    bt_base = backtest_thresholds(frame, years=2)
+    r1_base = bt_base["by_threshold"][0]
+    assert r1_base["episodes"] == 1
+    assert r1_base["avg_3m_pct"] == pytest.approx(-15.0, abs=0.2)
+
+    # Cambiar el umbral futuro en el último día NO debe reescribir episodios pasados (invarianza causal PiT C9)
+    frame_shifted = frame.copy()
+    frame_shifted.iloc[-1, frame_shifted.columns.get_loc("th_trim1")] = 84.0
+    bt_shifted = backtest_thresholds(frame_shifted, years=2)
+    assert bt_shifted["by_threshold"][0]["episodes"] == 1
+    assert bt_shifted["by_threshold"][0]["avg_3m_pct"] == pytest.approx(-15.0, abs=0.2)
+    assert bt_shifted["by_threshold"][0]["threshold"] == 84
+

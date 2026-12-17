@@ -86,9 +86,9 @@ function topRiskBadgeClasses(score?: number | null): string {
   if (score === null || score === undefined) {
     return "bg-slate-700 text-white dark:bg-slate-700 dark:text-slate-100";
   }
-  if (score >= 70) return "bg-red-600 text-white";
+  if (score >= 65) return "bg-red-600 text-white";
   if (score >= 50) return "bg-amber-600 text-white";
-  if (score >= 30) return "bg-blue-600 text-white";
+  if (score >= 35) return "bg-blue-600 text-white";
   return "bg-emerald-600 text-white";
 }
 
@@ -183,10 +183,10 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
     score_1w_delta,
     score_1m_delta,
     macro_subscore,
-    macro_weight_pct = 70,
+    macro_weight_pct = 65,
     macro_sentiment,
     market_subscore,
-    market_weight_pct = 30,
+    market_weight_pct = 35,
     market_sentiment,
     macro_market_divergence,
     historical_anchors = [],
@@ -380,6 +380,30 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
                 Fase: {guide.phaseLabel}
               </span>
             </div>
+            {summary.active_signal_state &&
+              summary.active_signal_state.signal !== "none" && (
+                <div className="mt-2">
+                  <span
+                    id="canonical-signal-badge"
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                      (
+                        REGIME_STYLES[summary.active_signal_state.tone] ||
+                        REGIME_STYLES.slate
+                      ).badge
+                    }`}
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        (
+                          REGIME_STYLES[summary.active_signal_state.tone] ||
+                          REGIME_STYLES.slate
+                        ).accent
+                      }`}
+                    />
+                    {summary.active_signal_state.label}
+                  </span>
+                </div>
+              )}
             <p
               id="playbook-text"
               className="mt-2.5 text-[14px] leading-relaxed font-semibold text-slate-900 dark:text-slate-50"
@@ -503,9 +527,9 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
                     : " · filtrada por régimen")}
               </span>
               <span className="hidden text-[11px] text-slate-400 sm:inline dark:text-slate-500">
-                · Filtro Score ≥ {early_warning_tech.min_score ?? 67.5} y (Mercado ≥{" "}
-                {early_warning_tech.min_market_score ?? 77} o Macro ≥{" "}
-                {early_warning_tech.min_macro_score ?? 72})
+                · Filtro Score ≥ {early_warning_tech.min_score ?? 70} · Mercado ≥{" "}
+                {early_warning_tech.min_market_score ?? 70} · persist.{" "}
+                {early_warning_tech.persist_days ?? 2} ses.
               </span>
             </div>
 

@@ -34,10 +34,24 @@ export interface EarlyWarningTech {
   min_score?: number;
   min_macro_score?: number;
   min_market_score?: number;
+  persist_days?: number;
+  post_cap_cooldown_days?: number;
   cycle_mature?: boolean;
   regime_gate_met?: boolean;
   badge_label: string;
   conditions: EarlyWarningCondition[];
+}
+
+export interface ActiveSignalState {
+  signal: "red" | "amber" | "green" | "none" | string;
+  subtype: string;
+  label: string;
+  tone: string;
+  red_active?: boolean;
+  amber_active?: boolean;
+  green_active?: boolean;
+  capitulation_confirmed?: boolean;
+  tactical_washout_buy?: boolean;
 }
 
 export interface CreditHistoryMeta {
@@ -292,6 +306,7 @@ export interface TacticalRadar {
   cycle_mature?: boolean;
   euphoria_confirmed?: boolean;
   capitulation_confirmed?: boolean;
+  active_signal_state?: ActiveSignalState;
   v_washout?: { active: boolean; label: string; summary: string };
   signal_phase: TacticalSignalPhase;
   monetary_headwind: MonetaryHeadwind;
@@ -393,6 +408,7 @@ export interface DashboardSummary {
   historical_anchors?: HistoricalAnchor[];
   regime: RegimeInfo;
   early_warning_tech: EarlyWarningTech;
+  active_signal_state?: ActiveSignalState;
   credit_priority_buy: boolean;
   credit_priority_triggers?: string[];
   sahm: number | null;
@@ -413,6 +429,7 @@ export interface BaseModule {
   weight: number;
   score: number | null;
   score_1m_delta?: number | null;
+  expz_contribution?: number | null;
   weighted_contribution?: number | null;
   freshness?: ModuleFreshness;
   category?: "macro" | "market";
@@ -678,20 +695,36 @@ export interface DashboardPayload {
 }
 
 export interface BacktestZoneStats {
+  kind?: "buy" | "sell" | "warning" | "baseline" | string;
   days: number;
   episodes: number;
+  cap_episodes?: number;
+  tac_episodes?: number;
   avg_fwd_3m_pct: number | null;
   avg_fwd_6m_pct: number | null;
   avg_fwd_1y_pct?: number | null;
   hit_rate_3m_pct?: number | null;
   hit_rate_6m_pct?: number | null;
   hit_rate_1y_pct?: number | null;
+  dir_hit_3m_pct?: number | null;
+  false_pos_3m_pct?: number | null;
+  avoided_3m_pct?: number | null;
   avg_max_dd_3m_pct?: number | null;
+}
+
+export interface BacktestStatsBundle {
+  red_zone: BacktestZoneStats;
+  euphoria_score_only: BacktestZoneStats;
+  tech_early_warning: BacktestZoneStats;
+  green_zone: BacktestZoneStats;
+  capitulation_score_only?: BacktestZoneStats;
+  baseline: BacktestZoneStats;
 }
 
 export interface BacktestEpisode {
   id: string;
   type: "green" | "red" | "amber" | string;
+  subtype?: string;
   type_label: string;
   start_date: string;
   end_date: string;
@@ -712,6 +745,8 @@ export interface BacktestPoint {
   market_score?: number | null;
   tech_early_warning: boolean;
   signal: "red" | "amber" | "green" | null;
+  signal_subtype?: string | null;
+  signal_label?: string | null;
   red_marker: number | null;
   amber_marker?: number | null;
   green_marker: number | null;
@@ -720,17 +755,14 @@ export interface BacktestPoint {
 export interface BacktestPayload {
   ticker: "QQQ" | "SMH" | "SPY";
   years: number;
+  macro_weight_pct?: number;
+  market_weight_pct?: number;
+  signal_reference_ticker?: string;
   start_date: string;
   end_date: string;
   thresholds?: ZoneThresholds;
-  stats: {
-    red_zone: BacktestZoneStats;
-    euphoria_score_only: BacktestZoneStats;
-    tech_early_warning: BacktestZoneStats;
-    green_zone: BacktestZoneStats;
-    capitulation_score_only?: BacktestZoneStats;
-    baseline: BacktestZoneStats;
-  };
+  stats: BacktestStatsBundle;
+  window_stats?: Record<string, BacktestStatsBundle>;
   episodes?: BacktestEpisode[];
   series: BacktestPoint[];
 }

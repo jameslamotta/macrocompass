@@ -251,8 +251,8 @@ export default function MacroCompassPage() {
 
   const macroModules = dashboard.modules.filter((m) => m.category !== "market");
   const marketModules = dashboard.modules.filter((m) => m.category === "market");
-  const macroWeightPct = dashboard.summary.macro_weight_pct ?? 70;
-  const marketWeightPct = dashboard.summary.market_weight_pct ?? 30;
+  const macroWeightPct = dashboard.summary.macro_weight_pct ?? 65;
+  const marketWeightPct = dashboard.summary.market_weight_pct ?? 35;
   const capMax = dashboard.summary.zone_thresholds?.capitulation_max ?? 25;
   const euphMin = dashboard.summary.zone_thresholds?.euphoria_min ?? 76;
   const activeCanaries = dashboard.summary.tactical_radar?.top_canaries?.active_count ?? 0;

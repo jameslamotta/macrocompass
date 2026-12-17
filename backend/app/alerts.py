@@ -293,7 +293,7 @@ def _tactical_action(
     phase_key = ((radar or {}).get("signal_phase") or {}).get("key")
     headwind = bool(((radar or {}).get("monetary_headwind") or {}).get("active"))
     euph_conf = bool((radar or {}).get("euphoria_confirmed"))
-    v_wash = bool(((radar or {}).get("v_washout") or {}).get("active"))
+    v_wash = bool(((radar or {}).get("v_washout") or {}).get("active")) and (score <= 48.0)
     top_met = int(((radar or {}).get("top_confirmation") or {}).get("met_count") or 0)
     bottom = (radar or {}).get("bottom_confirmation") or {}
     b_met = bottom.get("met_count")
@@ -324,7 +324,7 @@ def _tactical_action(
             "VALORACIÓN / EXTENSIÓN TECH EXIGENTE · Alerta Temprana Tech activa: buen momento para deshacer "
             "un tramo (10–15%) en posiciones muy extendidas (ver Sección 3) y ajustar stops chandelier."
         )
-    if v_wash or phase_key == "v_washout_buy":
+    if (v_wash or phase_key == "v_washout_buy") and (score <= 48.0):
         return (
             "SUELO TÁCTICO EN V CONFIRMADO · Pánico rápido de volatilidad ya calmado con tendencia primaria alcista: "
             "ventana táctica para añadir en líderes tech/semis."
@@ -554,7 +554,7 @@ def evaluate_alert_trigger(
 
     # Resumen semanal único al cierre de viernes (o sábado si el viernes fue festivo en EE. UU.)
     as_of_str = str(payload.get("as_of_date") or "")
-    last_as_of_str = str(last_alert.get("as_of_date") or "")
+    last_as_of_str = str(last_alert.get("last_sent_as_of_date") or last_alert.get("as_of_date") or "")
     if weekly_summary and not reasons and as_of_str and as_of_str != last_as_of_str:
         try:
             as_of_dt = date.fromisoformat(as_of_str)
@@ -584,8 +584,8 @@ def format_alert_message(
     score = float(summary["growth_macro_score"])
     macro_sub = summary.get("macro_subscore")
     market_sub = summary.get("market_subscore")
-    macro_w = summary.get("macro_weight_pct", 70)
-    market_w = summary.get("market_weight_pct", 30)
+    macro_w = summary.get("macro_weight_pct", 65)
+    market_w = summary.get("market_weight_pct", 35)
     macro_sent = (summary.get("macro_sentiment") or {}).get("label")
     market_sent = (summary.get("market_sentiment") or {}).get("label")
     delta_1w = summary.get("score_1w_delta")
@@ -734,9 +734,12 @@ def format_alert_message(
 
     # Alerta Temprana Tech ordenada con condiciones cumplidas primero
     gate_parts = ""
-    if ew.get("min_score") is not None and ew.get("min_macro_score") is not None:
+    if ew.get("min_score") is not None:
         gate_state = "OK" if ew.get("regime_gate_met", True) else "bloqueado por régimen"
-        gate_parts = f" · filtro ≥{ew['min_score']:.0f}/{ew['min_macro_score']:.0f} {gate_state}"
+        persist_d = int(ew.get("persist_days") or 2)
+        min_mkt = ew.get("min_market_score")
+        mkt_txt = f" · Mercado ≥{float(min_mkt):.0f}" if min_mkt is not None else ""
+        gate_parts = f" · Score ≥{float(ew['min_score']):.0f}{mkt_txt} · persist. {persist_d} ses. ({gate_state})"
 
     lines.append("")
     if ew["active"]:
@@ -845,10 +848,11 @@ def run_alert_check(
     euph_sig = _euph_state["signature"]  # solo activos en zona de venta (asunto del email)
     _radar_toks = _radar_top_tokens((payload.get("summary") or {}).get("tactical_radar"))
     euph_full_sig = ",".join(x for x in (_euph_state["full_signature"], *_radar_toks) if x)
-    last_alert = database.get_last_alert()
+    prev_state = database.get_alert_state()
+    last_sent = database.get_last_alert()
     should_send, reasons = evaluate_alert_trigger(
         payload,
-        last_alert=last_alert,
+        last_alert=prev_state,
         force=force,
         weekly_summary=weekly_summary,
         euphoria_payload=euphoria_payload,
@@ -856,7 +860,7 @@ def run_alert_check(
     message = format_alert_message(
         payload,
         reasons=reasons,
-        last_alert=last_alert,
+        last_alert=last_sent or prev_state,
         euphoria_payload=euphoria_payload,
     )
 
@@ -910,6 +914,17 @@ def run_alert_check(
             channels=sent_channels,
             message=message,
             dry_run=False,
+            euphoria_signature=euph_full_sig,
+        )
+
+    if not dry_run:
+        database.upsert_alert_state(
+            as_of_date=payload["as_of_date"],
+            score=summary["growth_macro_score"],
+            regime_key=summary["regime"]["key"],
+            regime_label=summary["regime"]["label"],
+            tech_early_warning=bool(summary["early_warning_tech"]["active"]),
+            tech_conditions_met=int(summary["early_warning_tech"]["conditions_met"]),
             euphoria_signature=euph_full_sig,
         )
 

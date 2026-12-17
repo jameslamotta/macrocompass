@@ -45,7 +45,7 @@ def generate_synthetic_raw_data(
     wed_dates = pd.date_range(dates[0], dates[-1], freq="W-WED")
     fri_dates = pd.date_range(dates[0], dates[-1], freq="W-FRI")
     sat_dates = pd.date_range(dates[0], dates[-1], freq="W-SAT")
-    month_dates = pd.date_range(dates[0], dates[-1], freq="MS")
+    month_dates = pd.date_range(dates[0] - pd.DateOffset(months=18), dates[-1], freq="MS")
     quarter_dates = pd.date_range(dates[0], dates[-1], freq="QS")
 
     fred: dict[str, pd.Series] = {

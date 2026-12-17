@@ -1,23 +1,23 @@
 # ==============================================================================
-# MacroCompass V2 (Macro-First 70% + Metodología BofA Bull & Bear 30%)
-# Todos los módulos se normalizan en [0, 100]:
+# MacroCompass V4 (Propuesta A: 65% Macro Puro + 35% Mercado & Posicionamiento)
+# Todos los módulos se normalizan en [0, 100] con estandarización causal ExpZ:
 #   0   = Capitulación / Estrés / Estímulo (banda verde < 25)
 #   100 = Euforia / Sobrecalentamiento / Endurecimiento (banda roja >= 76)
 # ==============================================================================
 
 weights:
-  # Bloque A — Macroeconomía Pura & Política Monetaria (70%)
-  liquidity: 0.18            # M1: Liquidez Neta Fed + NFCI (18%)
-  real_rates: 0.16           # M2: Política Monetaria (DGS2-EFFR) y Tipos Reales DFII10 (16%)
-  economic_growth: 0.14      # M3: Crecimiento Económico, Actividad y Empleo (14%)
-  inflation: 0.10            # M4: Inflación (Core PCE/CPI) y Expectativas T5YIE/T5YIFR (10%)
-  price_of_risk: 0.12        # M5: Estrés Crediticio y Financiero (OAS HY/BBB/CCC, STLFSI4, SLOOS) (12%)
+  # Bloque A — Macroeconomía Pura & Política Monetaria (65%)
+  liquidity: 0.16            # M1: Liquidez Neta Fed (+2 bd, sin amortiguación por selloff) + NFCI (16%)
+  real_rates: 0.14           # M2: Política Monetaria (DGS2-EFFR +1 bd) y Tipos Reales DFII10 (14%)
+  economic_growth: 0.13      # M3: Crecimiento Económico, Actividad (INDPRO/PERMIT nativos MS) y Empleo (13%)
+  inflation: 0.09            # M4: Inflación (Core PCE nativo MS) y Expectativas T5YIE (9%)
+  price_of_risk: 0.13        # M5: Estrés Crediticio continuo 10A (STLFSI4 35%, SLOOS 20%, ETFs dd126 45%) (13%)
 
-  # Bloque B — Mercado, Posicionamiento y Técnicos · Metodología BofA (30%)
-  tech_extension: 0.10       # M6: Sobreextensión QQQ, SMH e IWF/IWD (10%)
-  market_breadth: 0.07       # M7: Amplitud US (11 sectores) + Global BofA (12 mercados) (7%)
-  volatility: 0.06           # M8: ^VXN y Estructura Temporal ^VIX/^VIX3M (6%)
-  cyclicals_defensives: 0.07 # M9: Posicionamiento Cross-Asset (SPY/TLT, EEM/SPY) y Cíclicos/Def. (7%)
+  # Bloque B — Mercado, Posicionamiento y Técnicos (35%)
+  tech_extension: 0.09       # M6: Sobreextensión QQQ, SMH e IWF/IWD (9%)
+  market_breadth: 0.08       # M7: Amplitud US (11 sectores) + Global (12 mercados) sin tope 74 (8%)
+  volatility: 0.09           # M8: ^VXN y Estructura Temporal ^VIX/^VIX3M (9%)
+  cyclicals_defensives: 0.09 # M9: Posicionamiento Cross-Asset (SPY/TLT, EEM/SPY) y Cíclicos/Def. (9%)
 
 module_groups:
   liquidity: macro
@@ -30,15 +30,23 @@ module_groups:
   volatility: market
   cyclicals_defensives: market
 
+expz_standardization:
+  mode: expz
+  gamma: 22.0
+  min_periods: 504
+  std_ddof: 0
+  mask_per_block_all_valid: true
+  hawkish_selloff_damping: 0.0
+
 # Retardos de publicación causales para evitar look-ahead bias en el backtest
 publication_lags:
   # Liquidez y condiciones financieras
   WALCL:
     unit: business_days
-    lag: 1
+    lag: 2
   WTREGEN:
     unit: business_days
-    lag: 1
+    lag: 2
   RRPONTSYD:
     unit: business_days
     lag: 0
@@ -54,36 +62,36 @@ publication_lags:
     lag: 0
   EFFR:
     unit: business_days
-    lag: 0
+    lag: 1
   DGS2:
     unit: business_days
     lag: 0
   # Crecimiento económico y empleo
   SAHMREALTIME:
     unit: calendar_days
-    lag: 35
+    lag: 38
   CFNAIMA3:
     unit: calendar_days
-    lag: 55
+    lag: 58
   INDPRO:
     unit: calendar_days
-    lag: 45
+    lag: 49
   IPG3344S:
     unit: calendar_days
-    lag: 45
+    lag: 49
   ICSA:
     unit: calendar_days
     lag: 5
   PERMIT:
     unit: calendar_days
-    lag: 48
+    lag: 52
   # Inflación y expectativas
   PCEPILFE:
     unit: calendar_days
-    lag: 58
+    lag: 62
   CPILFESL:
     unit: calendar_days
-    lag: 43
+    lag: 46
   T5YIE:
     unit: business_days
     lag: 0
@@ -93,7 +101,7 @@ publication_lags:
   T5YIFR:
     unit: business_days
     lag: 0
-  # Estrés crediticio y financiero
+  # Estrés crediticio y financiero (BAML* solo KPI informativo, 0% en M5)
   BAMLH0A0HYM2:
     unit: business_days
     lag: 0
@@ -108,7 +116,7 @@ publication_lags:
     lag: 6
   DRTSCILM:
     unit: calendar_days
-    lag: 35
+    lag: 42
 
 thresholds:
   # M2: Política monetaria y tipos reales
@@ -151,21 +159,60 @@ thresholds:
 
 early_warning_tech:
   min_conditions: 3
-  min_score: 67.5
+  min_score: 70.0
   min_macro_score: 72.0
-  min_market_score: 77.0
-  post_cap_cooldown_days: 185
+  min_market_score: 70.0
+  post_cap_cooldown_days: 63
+  persist_days: 2
   blowoff_qqq_sma200_pct: 20.0
   blowoff_smh_sma200_pct: 42.0
-  qqq_min_sma200_pct: 11.5
+  qqq_min_sma200_pct: 11.0
   qqq_sma200_pct: 16.5
   smh_sma200_pct: 26.0
   vxn_below: 17.5
   vix_term_below: 0.85
   net_liq_3m_below_pct: -2.2
-  dfii10_rise_bp: 28.0
+  dfii10_rise_bp: 30.0
   dfii10_erp_real_yield_pct: 1.95
-  iwf_iwd_above: 92.0
+  iwf_iwd_above: 90.0
+
+alerts_v4:
+  # Alerta 1A — Capitulación Estructural Confirmada
+  cap_max: 25.0
+  cap_panic_ceil: 34.0
+  cap_mkt_panic: 18.0
+  cap_vxn_panic: 32.0
+  cap_vt_panic: 1.05
+  cap_arm_window: 25
+  cap_turn_ceil: 42.0
+  sc_bounce_min: 2.5
+  mkt_bounce_min: 4.0
+  stag_sma20_days: 3
+  # Alerta 1B — Lavado Táctico en V
+  tac_score_max: 48.0
+  tac_mkt_max: 62.0
+  tac_dd15_min: -8.5
+  tac_dd_now: -3.5
+  tac_vxn_panic: 25.0
+  tac_vt_panic: 1.00
+  tac_vt_calm: 0.95
+  # Alerta 2 — Euforia Confirmada / Venta
+  euph_min: 76.0
+  red_arm_days: 2
+  red_arm_window: 30
+  post_cap_grace_days: 63
+  red_floor: 68.0
+  red_dd_floor: -5.5
+  red_sc_drop: 3.0
+  red_sc_diff5: -1.5
+  red_s20_days: 3
+  # Alerta 3 — Alerta Temprana Tech / Ámbar
+  amber_min: 70.0
+  amber_persist: 2
+  amber_qd_min: 11.0
+  amber_mkt_min: 70.0
+  amber_vxn_lift: 1.15
+  amber_dd_floor: -7.0
 
 zone_thresholds:
   capitulation_max: 25.0

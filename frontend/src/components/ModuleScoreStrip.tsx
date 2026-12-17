@@ -152,7 +152,14 @@ function ComponentTable({
                     <span className="truncate">{SHORT_NAMES[m.id] || m.title}</span>
                   </a>
                 </td>
-                <td className="hidden py-2.5 px-2 md:table-cell">
+                <td
+                  className="hidden py-2.5 px-2 md:table-cell"
+                  title={
+                    m.expz_contribution !== null && m.expz_contribution !== undefined
+                      ? `Aporte ExpZ vs neutral 50: ${formatSigned(m.expz_contribution, " pts", 2)}`
+                      : undefined
+                  }
+                >
                   <div className="flex items-center gap-2 tabular-nums">
                     <div className="h-1.5 w-14 overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
                       <div
@@ -193,8 +200,8 @@ export function ModuleScoreStrip({
   modules,
   macroSubscore,
   marketSubscore,
-  macroWeightPct = 70,
-  marketWeightPct = 30,
+  macroWeightPct = 65,
+  marketWeightPct = 35,
   topMovers1m,
 }: ModuleScoreStripProps) {
   const macroModules = modules.filter((m) => m.category !== "market");

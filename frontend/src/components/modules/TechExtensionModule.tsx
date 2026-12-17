@@ -198,7 +198,7 @@ export function TechExtensionModule({ data }: { data: TechExtensionModuleData })
         <div>
           <div className="mb-1 flex items-center justify-between text-[11.5px] text-[#6B7280]">
             <span>Ratio Growth / Value (IWF / IWD) · rango móvil 2 años (0–100)</span>
-            <span className="text-[11px] text-[#B91C1C]">alerta tech &gt; 85</span>
+            <span className="text-[11px] text-[#B91C1C]">alerta tech &gt; 90</span>
           </div>
           <div className="relative h-[220px] w-full cursor-crosshair">
             <span className="pointer-events-none absolute top-2.5 left-12 z-10 text-[10px] font-medium text-[#B91C1C]/80">

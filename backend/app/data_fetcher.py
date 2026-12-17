@@ -7,6 +7,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+import numpy as np
 import pandas as pd
 import requests
 import yfinance as yf
@@ -29,6 +30,7 @@ logger = logging.getLogger(__name__)
 
 FRED_CSV_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}"
 DEFAULT_START_DATE = "2006-01-01"
+FRED_START_DATE = "2004-01-01"
 
 
 def fetch_fred_csv(series_id: str, timeout: int = 15) -> pd.Series:
@@ -64,7 +66,7 @@ def fetch_fred_csv(series_id: str, timeout: int = 15) -> pd.Series:
 def fetch_fred_series(
     series_id: str,
     api_key: str | None = None,
-    start_date: str = DEFAULT_START_DATE,
+    start_date: str = FRED_START_DATE,
 ) -> tuple[pd.Series, str]:
     """Obtiene una serie de FRED usando fredapi si hay clave y haciendo fallback automático al CSV público."""
     if api_key:
@@ -256,6 +258,56 @@ def align_all_to_trading_calendar(
     for sid, s in fred_series.items():
         columns[sid] = align_series_to_calendar(s, calendar, lag_spec=lags.get(sid))
 
+    # Derivadas mensuales sobre malla nativa MS (sin diente de sierra ni desfase por lagunas BLS)
+    monthly_specs = (
+        ("_native_core_pce_yoy_pct", "PCEPILFE", 12, 1.0),
+        ("_native_core_pce_3m_ann_pct", "PCEPILFE", 3, 4.0),
+        ("_native_core_cpi_yoy_pct", "CPILFESL", 12, 1.0),
+        ("_native_indpro_yoy_pct", "INDPRO", 12, 1.0),
+        ("_native_permit_yoy_pct", "PERMIT", 12, 1.0),
+        ("_native_semis_ip_yoy_pct", "IPG3344S", 12, 1.0),
+    )
+    for out_col, sid, months_back, ann_pow in monthly_specs:
+        if sid not in fred_series:
+            continue
+        s = pd.to_numeric(fred_series[sid], errors="coerce").dropna().sort_index()
+        if s.empty:
+            continue
+        s.index = pd.to_datetime(s.index).to_period("M").to_timestamp()
+        s = s[~s.index.duplicated(keep="last")]
+        full_ms = pd.date_range(s.index.min(), s.index.max(), freq="MS")
+        sf = s.reindex(full_ms)
+        denom = sf.shift(months_back).replace(0.0, np.nan)
+        ratio = sf / denom
+        rate = pd.Series(
+            np.where(ratio.notna() & (ratio > 0.0), (np.power(ratio, ann_pow) - 1.0) * 100.0, np.nan),
+            index=full_ms,
+            dtype=float,
+            name=out_col,
+        )
+        columns[out_col] = align_series_to_calendar(rate.dropna(), calendar, lag_spec=lags.get(sid))
+
+    # Diferencial de política monetaria (DGS2 - EFFR) sobre intersección exacta de fechas nativas
+    if "DGS2" in fred_series and "EFFR" in fred_series:
+        dgs2_n = pd.to_numeric(fred_series["DGS2"], errors="coerce").dropna().sort_index()
+        effr_n = pd.to_numeric(fred_series["EFFR"], errors="coerce").dropna().sort_index()
+        if not dgs2_n.empty and not effr_n.empty:
+            dgs2_n.index = pd.to_datetime(dgs2_n.index).normalize()
+            effr_n.index = pd.to_datetime(effr_n.index).normalize()
+            dgs2_n = dgs2_n[~dgs2_n.index.duplicated(keep="last")]
+            effr_n = effr_n[~effr_n.index.duplicated(keep="last")]
+            common_idx = dgs2_n.index.intersection(effr_n.index)
+            if not common_idx.empty:
+                pol_nat = ((dgs2_n.loc[common_idx] - effr_n.loc[common_idx]) * 100.0).dropna()
+                pol_nat.name = "policy_spread_bp"
+                pol_lag = max(
+                    int((lags.get("DGS2") or {}).get("lag", 0)),
+                    int((lags.get("EFFR") or {}).get("lag", 0)),
+                )
+                columns["_native_policy_spread_bp"] = align_series_to_calendar(
+                    pol_nat, calendar, lag_spec={"unit": "business_days", "lag": pol_lag}
+                )
+
     df = pd.DataFrame(columns, index=calendar)
     df.index.name = "date"
     return df
@@ -295,7 +347,7 @@ class DataRepository:
                 fred_modes[sid] = meta["fetch_mode"] if meta else "cache"
                 continue
             try:
-                series, mode = fetch_fred_series(sid, api_key=api_key, start_date=DEFAULT_START_DATE)
+                series, mode = fetch_fred_series(sid, api_key=api_key, start_date=FRED_START_DATE)
                 self.db.upsert_series("fred", sid, series, fetch_mode=mode)
                 fred_modes[sid] = mode
                 refreshed_fred.append(sid)

@@ -121,7 +121,7 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
       key: "stop",
       label: "Stop dinámico (chandelier)",
       price: asset.kpis.chandelier_stop,
-      note: "Máx. 22 sesiones − 3 × rango medio",
+      note: "Máx. 22 sesiones − 3,6–4,2 × rango medio (según perfil)",
     },
     ...(pl.sma50
       ? [
@@ -533,7 +533,7 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
                   {sg.key === "sma20" && (
                     <span className="text-slate-500 dark:text-slate-400">
                       {" "}
-                      (≥ 3 de las últimas 5 sesiones bajo SMA20 {fmtPrice(asset.confirmation.sma20)})
+                      (≥ 4 de las últimas 5 sesiones bajo SMA20 {fmtPrice(asset.confirmation.sma20)})
                     </span>
                   )}
                   {sg.key === "stop" && (

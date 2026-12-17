@@ -100,17 +100,15 @@ def compute_growth_inflation_axes(df: pd.DataFrame) -> tuple[pd.Series, pd.Serie
     cfnai = _col_or_nan(df, "cfnai")
     indpro = _col_or_nan(df, "indpro_yoy_pct")
     permits = _col_or_nan(df, "permit_yoy_pct")
-    cg_roc = _col_or_nan(df, "copper_gold_roc_3m_pct")
     icsa_gap = _col_or_nan(df, "icsa_vs_52w_min_pct")
     sahm = _col_or_nan(df, "sahm")
 
     growth = _weighted_axis(
         [
-            (((cfnai + 0.15) / 0.35).clip(-2.0, 2.0), 0.40),
-            ((indpro / 2.0).clip(-2.0, 2.0), 0.20),
-            ((permits / 10.0).clip(-2.0, 2.0), 0.15),
-            ((cg_roc / 7.5).clip(-2.0, 2.0), 0.15),
-            ((1.0 - icsa_gap / 10.0).clip(-2.0, 2.0), 0.10),
+            (((cfnai + 0.15) / 0.35).clip(-2.0, 2.0), 0.40 / 0.85),
+            ((indpro / 2.0).clip(-2.0, 2.0), 0.20 / 0.85),
+            ((permits / 10.0).clip(-2.0, 2.0), 0.15 / 0.85),
+            ((1.0 - icsa_gap / 10.0).clip(-2.0, 2.0), 0.10 / 0.85),
         ],
         idx,
     )
@@ -597,9 +595,18 @@ def build_tactical_radar(
     cap_max: float = 25.0,
     euph_min: float = 76.0,
     cfg: dict[str, Any] | None = None,
+    active_signal_state: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Calcula momentum del score, proximidad a umbrales, aviso de freno monetario y checklist de tramos."""
-    th = (cfg or {}).get("thresholds", {})
+    cfg_dict = cfg or {}
+    th = cfg_dict.get("thresholds", {})
+    cfg_weights = cfg_dict.get("weights", {})
+    cfg_groups = cfg_dict.get("module_groups", {})
+    macro_weight_pct = (
+        int(round(sum(float(w) for k, w in cfg_weights.items() if cfg_groups.get(k, "macro") == "macro") * 100))
+        if cfg_weights
+        else 65
+    )
     s = scored["growth_macro_score"].dropna()
 
     # Días consecutivos en el régimen actual
@@ -650,6 +657,32 @@ def build_tactical_radar(
         if pd.notna(latest.get("bull_v_washout"))
         else False
     )
+    if active_signal_state is not None:
+        euph_conf_now = bool(active_signal_state.get("red_active", euph_conf_now))
+        cap_conf_now = bool(active_signal_state.get("capitulation_confirmed", cap_conf_now))
+        v_wash_now = bool(active_signal_state.get("tactical_washout_buy", v_wash_now))
+        active_sig_payload = dict(active_signal_state)
+    else:
+        cap_flag = cap_conf_now and score_now <= 48.0 and not euph_conf_now and not early_warning.get("active")
+        tac_flag = v_wash_now and score_now <= 48.0 and not euph_conf_now and not early_warning.get("active") and not cap_flag
+        amb_flag = bool(early_warning.get("active")) and not euph_conf_now
+        active_sig_payload = {
+            "signal": "red" if euph_conf_now else ("amber" if amb_flag else ("green" if (cap_flag or tac_flag) else "none")),
+            "subtype": "euphoria_confirmed" if euph_conf_now else ("tech_early_warning" if amb_flag else ("capitulation_confirmed" if cap_flag else ("tactical_washout_buy" if tac_flag else "none"))),
+            "label": "Euforia Confirmada · Reducir Riesgo" if euph_conf_now else ("Alerta Temprana Tech · Vigilar Techos" if amb_flag else ("Capitulación Confirmada · Compra Estructural" if cap_flag else ("Lavado Táctico en V · Recompra Escalonada" if tac_flag else f"Sin señal táctica extrema · Régimen {regime['label']}"))),
+            "tone": "red" if euph_conf_now else ("amber" if amb_flag else ("green" if (cap_flag or tac_flag) else "slate")),
+            "red_active": euph_conf_now,
+            "amber_active": amb_flag,
+            "green_active": cap_flag or tac_flag,
+            "capitulation_confirmed": cap_flag,
+            "tactical_washout_buy": tac_flag,
+        }
+
+    buy_plan_allowed = bool(
+        score_now < 40.0
+        or (score_now <= 48.0 and (cap_conf_now or v_wash_now))
+        or (credit_buy and score_now < 50.0)
+    )
 
     # Fase táctica de la señal (evitar atrapar cuchillos cayendo o vender demasiado pronto)
     if score_now < cap_max:
@@ -687,7 +720,7 @@ def build_tactical_radar(
                 "key": "post_cap_impulse",
                 "label": "Impulso temprano tras suelo (no vender pronto)",
                 "tone": "teal",
-                "guidance": "El mercado salió de zona de suelo hace menos de 9 meses: la fuerte subida es propia del arranque de un nuevo ciclo alcista. Mantener posiciones protegiendo ganancias sin precipitar ventas.",
+                "guidance": "El mercado salió de zona de suelo hace menos de ~3 meses (63 sesiones): la fuerte subida es propia del arranque de un nuevo ciclo alcista. Mantener posiciones protegiendo ganancias sin precipitar ventas.",
             }
         elif euph_conf_now or (pullback_from_high >= 2.5 and (score_5d is not None and score_5d < -0.5)):
             phase = {
@@ -934,7 +967,7 @@ def build_tactical_radar(
             f"Solo {canaries_active}/5 canarios activos: semis, crédito y volatilidad todavía no contradicen la tendencia de fondo."
         )
 
-    # --- Detector de «Trampa Goldilocks» (euforia en Mercado 30% enmascarada por Macro 70% templado) ---
+    # --- Detector de «Trampa Goldilocks» (euforia en Mercado 35% enmascarada por Macro 65% templado) ---
     trap_active = bool(
         market_sub is not None
         and macro_sub is not None
@@ -960,7 +993,7 @@ def build_tactical_radar(
             else ("Trampa Goldilocks detectada" if trap_active else "Sin Trampa Goldilocks")
         ),
         "summary": (
-            f"Mercado & Posicionamiento cotiza en euforia ({market_sub:.1f}/100) mientras Macro ({macro_sub:.1f}/100, peso 70%) "
+            f"Mercado & Posicionamiento cotiza en euforia ({market_sub:.1f}/100) mientras Macro ({macro_sub:.1f}/100, peso {macro_weight_pct}%) "
             f"mantiene el Score global diluido en {score_now:.1f} y filtra la Alerta Tech (patrón típico de techos desinflacionarios como Jul-2024 o Ene-2018)."
             if (trap_active and market_sub is not None and macro_sub is not None)
             else "Sin divergencia crítica de euforia en mercado enmascarada por un bloque macro templado."
@@ -1073,7 +1106,7 @@ def build_tactical_radar(
             ),
         }
 
-    if score_now < 40.0 or credit_buy or v_wash_now:
+    if buy_plan_allowed:
         step2_met = bool(
             v_wash_now
             or (vix_term_5d is not None and vix_term_5d <= 0.0 and vix_term_now is not None and vix_term_now <= 1.05)
@@ -1258,7 +1291,7 @@ def build_tactical_radar(
         b_text = f"Solo {bottom_met}/4 señales activas: el ajuste sigue en marcha. Limitarse a preparar niveles o a un tramo 1 pequeño y esperar confirmación antes de cargar tramos 2–3."
 
     bottom_confirmation = {
-        "relevant": bool(score_now < 40.0 or credit_buy or v_wash_now),
+        "relevant": bool(buy_plan_allowed),
         "met_count": bottom_met,
         "total": len(bottom_checks),
         "status": b_status,
@@ -1308,7 +1341,7 @@ def build_tactical_radar(
             if trap_active
             else "No añadir capital nuevo; subir stops dinámicos y dejar definida la escalera de recorte."
         )
-    elif score_now < cap_max or v_wash_now:
+    elif buy_plan_allowed and (score_now < cap_max or v_wash_now or cap_conf_now):
         if p_key == "falling_knife" or monetary_headwind_active:
             exp_band = "85–95% (desplegando Tramo 1)"
             exp_note = "Aún sin confirmación de giro o con freno monetario: desplegar solo tramo 1 y reservar 10–20% de pólvora seca para tramos 2–3."
@@ -1346,6 +1379,7 @@ def build_tactical_radar(
         "cycle_mature": cycle_mature_now,
         "euphoria_confirmed": euph_conf_now,
         "capitulation_confirmed": cap_conf_now,
+        "active_signal_state": active_sig_payload,
         "v_washout": v_washout_info,
         "signal_phase": phase,
         "monetary_headwind": monetary_headwind,
@@ -1654,9 +1688,9 @@ _MODULE_SCORE_COL: dict[str, str] = {
 _MODULE_FRESHNESS_SPEC: dict[str, tuple[str, str, str | None]] = {
     "liquidity": ("Semanal", "Balance Fed y NFCI con publicación semanal", "walcl_bn"),
     "real_rates": ("Diario", "Tipos reales TIPS y bonos actualizados a cierre diario", None),
-    "economic_growth": ("Mensual + Semanal", "CFNAI/INDPRO con retardo ~45–55d · paro ICSA semanal", "cfnai"),
-    "inflation": ("Mensual + Diario", "Core PCE mensual (~58d lag) · breakevens T5YIE diarios", "core_pce_yoy_pct"),
-    "price_of_risk": ("Diario + Semanal", "Spreads OAS diarios · STLFSI4 semanal · SLOOS trimestral", None),
+    "economic_growth": ("Mensual + Semanal", "CFNAI/INDPRO/PERMIT/Sahm con retardo ~38–58d · paro ICSA semanal", "cfnai"),
+    "inflation": ("Mensual + Diario", "Core PCE mensual (~62d lag) y Core CPI (~46d) · breakevens T5YIE diarios", "core_pce_yoy_pct"),
+    "price_of_risk": ("Diario + Semanal", "STLFSI4 semanal · SLOOS trimestral · ETFs crédito diarios (OAS informativo)", None),
     "tech_extension": ("Diario", "Precios y medias móviles al último cierre de NY", None),
     "market_breadth": ("Diario", "Sectores US y 12 mercados globales al último cierre", None),
     "volatility": ("Diario", "Volatilidad implícita ^VXN y curva VIX al cierre diario", None),
@@ -1669,12 +1703,13 @@ def enrich_modules_with_deltas_and_freshness(
     modules: list[dict[str, Any]],
     as_of_date: str,
 ) -> dict[str, list[dict[str, Any]]]:
-    """Añade score_1m_delta, weighted_contribution y freshness a cada módulo; devuelve top_movers_1m."""
+    """Añade score_1m_delta, expz_contribution, weighted_contribution y freshness a cada módulo; devuelve top_movers_1m."""
     movers: list[dict[str, Any]] = []
 
     for mod in modules:
         mod_id = str(mod["id"])
         score_col = _MODULE_SCORE_COL.get(mod_id)
+        contrib_col = f"contrib_{mod_id}"
         score_now = mod.get("score")
         weight = float(mod.get("weight", 0.0))
 
@@ -1686,13 +1721,26 @@ def enrich_modules_with_deltas_and_freshness(
             elif len(s) >= 2:
                 delta_1m = _clean_float(float(s.iloc[-1] - s.iloc[0]), 1)
 
-        weighted_pts = _clean_float(float(score_now) * weight, 1) if score_now is not None else None
-        weighted_delta_1m = _clean_float(float(delta_1m) * weight, 2) if delta_1m is not None else None
+        expz_c: float | None = None
+        weighted_pts: float | None = _clean_float(float(score_now) * weight, 1) if score_now is not None else None
+        weighted_delta_1m: float | None = _clean_float(float(delta_1m) * weight, 2) if delta_1m is not None else None
+
+        if contrib_col in scored.columns:
+            cs = pd.to_numeric(scored[contrib_col], errors="coerce").dropna()
+            if not cs.empty:
+                c_now = float(cs.iloc[-1])
+                expz_c = _clean_float(c_now, 2)
+                weighted_pts = _clean_float(50.0 * weight + c_now, 1)
+                if len(cs) >= 22:
+                    weighted_delta_1m = _clean_float(float(c_now - float(cs.iloc[-22])), 2)
+                elif len(cs) >= 2:
+                    weighted_delta_1m = _clean_float(float(c_now - float(cs.iloc[0])), 2)
 
         freq, lag_note, slow_col = _MODULE_FRESHNESS_SPEC.get(mod_id, ("Diario", "Actualizado al cierre", None))
         last_update = _last_change_date(_col_or_nan(scored, slow_col)) if slow_col else as_of_date
 
         mod["score_1m_delta"] = delta_1m
+        mod["expz_contribution"] = expz_c
         mod["weighted_contribution"] = weighted_pts
         mod["freshness"] = {
             "frequency": freq,
@@ -1746,17 +1794,20 @@ def extract_backtest_episodes(
     is_amber: pd.Series,
     is_green: pd.Series,
     gap_sessions: int = 15,
+    is_cap: pd.Series | None = None,
+    is_tac: pd.Series | None = None,
+    window_start_dt: pd.Timestamp | None = None,
 ) -> list[dict[str, Any]]:
     """Agrupa sesiones extremas contiguas en episodios discretos para tabla histórica del backtest."""
     episodes: list[dict[str, Any]] = []
     specs = (
-        ("green", "Capitulación", is_green),
-        ("red", "Euforia", is_red),
-        ("amber", "Alerta Tech", is_amber),
+        ("green", "capitulation", "Capitulación Confirmada", is_green),
+        ("red", "euphoria_confirmed", "Euforia Confirmada", is_red),
+        ("amber", "tech_early_warning", "Alerta Temprana Tech", is_amber),
     )
 
-    for ep_type, ep_label, mask in specs:
-        positions = np.flatnonzero(mask.to_numpy())
+    for ep_type, default_subtype, default_label, mask in specs:
+        positions = np.flatnonzero(mask.fillna(False).to_numpy(dtype=bool))
         if positions.size == 0:
             continue
 
@@ -1772,12 +1823,33 @@ def extract_backtest_episodes(
             start_i = grp[0]
             end_i = grp[-1]
             start_dt = window.index[start_i]
+            if window_start_dt is not None and pd.Timestamp(start_dt) < pd.Timestamp(window_start_dt):
+                continue
             end_dt = window.index[end_i]
             start_row = window.iloc[start_i]
+
+            ep_subtype = default_subtype
+            ep_label = default_label
+            if ep_type == "green":
+                if is_cap is not None and is_tac is not None:
+                    if bool(is_cap.iloc[start_i]):
+                        ep_subtype = "capitulation_confirmed"
+                        ep_label = "Capitulación Confirmada"
+                    elif bool(is_tac.iloc[start_i]):
+                        ep_subtype = "tactical_washout_buy"
+                        ep_label = "Lavado Táctico en V"
+                    else:
+                        ep_subtype = "capitulation_confirmed"
+                        ep_label = "Capitulación Confirmada"
+                else:
+                    ep_subtype = "capitulation"
+                    ep_label = "Capitulación"
+
             episodes.append(
                 {
                     "id": f"{ep_type}-{pd.Timestamp(start_dt).strftime('%Y-%m-%d')}",
                     "type": ep_type,
+                    "subtype": ep_subtype,
                     "type_label": ep_label,
                     "start_date": pd.Timestamp(start_dt).strftime("%Y-%m-%d"),
                     "end_date": pd.Timestamp(end_dt).strftime("%Y-%m-%d"),
@@ -1799,16 +1871,16 @@ def extract_backtest_episodes(
 # 7. ANÁLOGO HISTÓRICO (10A) Y CAMBIOS RECIENTES (1D / 5D) — 100% CAUSAL
 # ======================================================================
 
-_ANALOG_MODULE_COLS: tuple[tuple[str, float], ...] = (
-    ("score_liquidity", 0.14),
-    ("score_real_rates", 0.16),
-    ("score_economic_growth", 0.14),
-    ("score_inflation", 0.14),
-    ("score_price_of_risk", 0.12),
-    ("score_tech_extension", 0.08),
-    ("score_market_breadth", 0.08),
-    ("score_volatility", 0.07),
-    ("score_cyclicals_defensives", 0.07),
+_ANALOG_MODULE_DEFAULT_WEIGHTS: tuple[tuple[str, str, float], ...] = (
+    ("liquidity", "score_liquidity", 0.16),
+    ("real_rates", "score_real_rates", 0.14),
+    ("economic_growth", "score_economic_growth", 0.13),
+    ("inflation", "score_inflation", 0.09),
+    ("price_of_risk", "score_price_of_risk", 0.13),
+    ("tech_extension", "score_tech_extension", 0.09),
+    ("market_breadth", "score_market_breadth", 0.08),
+    ("volatility", "score_volatility", 0.09),
+    ("cyclicals_defensives", "score_cyclicals_defensives", 0.09),
 )
 
 
@@ -1833,7 +1905,14 @@ def compute_historical_analog(
     if cur_score is None:
         return None
 
-    available_cols = [(c, w) for c, w in _ANALOG_MODULE_COLS if c in scored.columns]
+    from app.config import load_weights_config
+
+    cfg_weights = (load_weights_config() or {}).get("weights", {})
+    analog_cols = [
+        (col, float(cfg_weights.get(mod_id, default_w)))
+        for mod_id, col, default_w in _ANALOG_MODULE_DEFAULT_WEIGHTS
+    ]
+    available_cols = [(c, w) for c, w in analog_cols if c in scored.columns and w > 0.0]
     if len(available_cols) < 5:
         return None
 

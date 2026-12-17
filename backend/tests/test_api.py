@@ -68,8 +68,9 @@ def test_fastapi_endpoints_with_synthetic_data(synthetic_aligned_df, monkeypatch
     assert 0.0 <= summary["bofa_scale_0_10"] <= 10.0
     assert 0.0 <= summary["macro_subscore"] <= 100.0
     assert 0.0 <= summary["market_subscore"] <= 100.0
-    assert summary["macro_weight_pct"] == 70
-    assert summary["market_weight_pct"] == 30
+    assert summary["macro_weight_pct"] == 65
+    assert summary["market_weight_pct"] == 35
+    assert summary["active_signal_state"]["signal"] in ("red", "amber", "green", "none")
     assert len(summary["early_warning_tech"]["conditions"]) == 4
     assert summary["zone_thresholds"]["capitulation_max"] == 25.0
     assert summary["zone_thresholds"]["euphoria_min"] == 76.0
@@ -91,7 +92,10 @@ def test_fastapi_endpoints_with_synthetic_data(synthetic_aligned_df, monkeypatch
     assert summary["tactical_radar"]["equity_exposure_guide"]["band"]
     assert len(summary["daily_briefing"]["tactical_brief"]) == 3
     assert "rising" in summary["top_movers_1m"] and "falling" in summary["top_movers_1m"]
-    assert all("freshness" in m and "weighted_contribution" in m for m in dash["modules"])
+    assert all(
+        "freshness" in m and "weighted_contribution" in m and "expz_contribution" in m
+        for m in dash["modules"]
+    )
 
     # Bloque 2: Contexto global diario (Cobre/Oro, Dólar UUP y ref. EUR/USD)
     assert summary["global_context"] is not None
@@ -111,12 +115,17 @@ def test_fastapi_endpoints_with_synthetic_data(synthetic_aligned_df, monkeypatch
         assert r_bt.status_code == 200
         bt = r_bt.json()
         assert bt["ticker"] == ticker
+        assert bt["macro_weight_pct"] == 65
+        assert bt["market_weight_pct"] == 35
+        assert bt["signal_reference_ticker"] == ("SPY" if ticker == "SPY" else "QQQ")
         assert bt["thresholds"]["capitulation_max"] == 25.0
         assert bt["thresholds"]["euphoria_min"] == 76.0
         assert len(bt["series"]) > 50
         assert "macro_score" in bt["series"][-1]
         assert "market_score" in bt["series"][-1]
         assert "amber_marker" in bt["series"][-1]
+        assert "dir_hit_3m_pct" in bt["stats"]["red_zone"]
         assert "hit_rate_6m_pct" in bt["stats"]["baseline"]
         assert "avg_max_dd_3m_pct" in bt["stats"]["baseline"]
+        assert {"3M", "6M", "1A", "2A", "5A", "Todo"}.issubset(bt["window_stats"].keys())
         assert isinstance(bt["episodes"], list)

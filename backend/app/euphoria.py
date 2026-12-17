@@ -777,16 +777,27 @@ def _episode_starts(e: pd.Series, threshold: float, lookback: int = 12, below: b
     return starts
 
 
+def _episode_starts_mask(active: pd.Series, lookback: int = 12) -> list[int]:
+    arr = active.fillna(False).to_numpy(dtype=bool)
+    starts: list[int] = []
+    for i in range(lookback, len(arr)):
+        if arr[i] and not np.any(arr[i - lookback : i]):
+            starts.append(i)
+    return starts
+
+
 def backtest_thresholds(frame: pd.DataFrame, years: int = 10) -> dict[str, Any]:
     window = frame.iloc[-252 * years :]
     p = window["price"].to_numpy(dtype=float)
     e = window["euphoria"]
     n = len(p)
 
+    # Ejecución estrictamente causal al cierre siguiente (t+1)
     def fwd(i: int, h: int) -> float | None:
-        if i + h >= n or np.isnan(p[i]) or np.isnan(p[i + h]) or p[i] <= 0:
+        exec_i = i + 1
+        if exec_i + h >= n or np.isnan(p[exec_i]) or np.isnan(p[exec_i + h]) or p[exec_i] <= 0:
             return None
-        return (p[i + h] / p[i] - 1.0) * 100.0
+        return (p[exec_i + h] / p[exec_i] - 1.0) * 100.0
 
     base6 = [fwd(i, 126) for i in range(n)]
     base6v = [x for x in base6 if x is not None]
@@ -805,16 +816,19 @@ def backtest_thresholds(frame: pd.DataFrame, years: int = 10) -> dict[str, Any]:
         r12 = [x for x in (fwd(i, 252) for i in starts) if x is not None]
         dds, ups, days = [], [], []
         for i in starts:
-            if i + 63 < n:
-                fut = p[i + 1 : i + 64]
+            exec_i = i + 1
+            if exec_i >= n or np.isnan(p[exec_i]) or p[exec_i] <= 0:
+                continue
+            if exec_i + 63 < n:
+                fut = p[exec_i + 1 : exec_i + 64]
                 fut = fut[~np.isnan(fut)]
                 if fut.size:
-                    dds.append(min(0.0, (fut.min() / p[i] - 1.0) * 100.0))
-            if i + 126 < n:
-                fut6 = p[i + 1 : i + 127]
+                    dds.append(min(0.0, (fut.min() / p[exec_i] - 1.0) * 100.0))
+            if exec_i + 126 < n:
+                fut6 = p[exec_i + 1 : exec_i + 127]
                 if np.any(~np.isnan(fut6)):
                     k = int(np.nanargmax(fut6))
-                    ups.append(max(0.0, (fut6[k] / p[i] - 1.0) * 100.0))
+                    ups.append(max(0.0, (fut6[k] / p[exec_i] - 1.0) * 100.0))
                     days.append(k + 1)
         return {
             "threshold": threshold,
@@ -837,25 +851,29 @@ def backtest_thresholds(frame: pd.DataFrame, years: int = 10) -> dict[str, Any]:
     th2_cur = int(round(float(last_valid["th_trim2"].iloc[-1]))) if ("th_trim2" in last_valid.columns and not last_valid.empty) else 85
     th3_cur = int(round(float(last_valid["th_sell"].iloc[-1]))) if ("th_sell" in last_valid.columns and not last_valid.empty) else 90
 
+    def _pit_starts(col: str, fallback_th: float) -> list[int]:
+        if col in window.columns:
+            th_s = pd.to_numeric(window[col], errors="coerce")
+            return _episode_starts_mask(e.notna() & th_s.notna() & (e >= th_s), lookback=12)
+        return _episode_starts(e, fallback_th, lookback=12)
+
     rows = [
-        _stats_for(_episode_starts(e, float(th1_cur)), th1_cur, "Recorte 1", "sell"),
-        _stats_for(_episode_starts(e, float(th2_cur)), th2_cur, "Recorte 2", "sell"),
-        _stats_for(_episode_starts(e, float(th3_cur)), th3_cur, "Venta táctica", "sell"),
+        _stats_for(_pit_starts("th_trim1", float(th1_cur)), th1_cur, "Recorte 1", "sell"),
+        _stats_for(_pit_starts("th_trim2", float(th2_cur)), th2_cur, "Recorte 2", "sell"),
+        _stats_for(_pit_starts("th_sell", float(th3_cur)), th3_cur, "Venta táctica", "sell"),
     ]
     if "level" in window.columns:
-        is_rebuy = (window["level"] == "rebuy").astype(float)
-        rebuy_starts = _episode_starts(is_rebuy, 0.5, lookback=12)
+        rebuy_starts = _episode_starts_mask(window["level"] == "rebuy", lookback=12)
         if not rebuy_starts:
             rebuy_starts = _episode_starts(e, 22.0, below=True)
     else:
         rebuy_starts = _episode_starts(e, 22.0, below=True)
     rebuy_stats = _stats_for(rebuy_starts, 22, "Zona recompra (≤22)", "rebuy")
 
-    # Episodios reales de Venta táctica confirmada (ventana armada + ≥ 3 de 6 señales de techo)
+    # Episodios reales de Venta táctica confirmada (ventana armada + ≥ 3 señales de techo)
     confirmed_sell_stats = None
     if "level" in window.columns:
-        is_sell = (window["level"] == "sell").astype(float)
-        sell_starts = _episode_starts(is_sell, 0.5, lookback=12)
+        sell_starts = _episode_starts_mask(window["level"] == "sell", lookback=12)
         confirmed_sell_stats = _stats_for(sell_starts, th3_cur, f"Venta táctica confirmada (≥{CONFIRM_MIN}/6)", "sell_confirmed")
 
     return {
@@ -1464,16 +1482,20 @@ def _series_points(frame: pd.DataFrame, years: int = 5, step: int = 5) -> list[d
     w = w[w["price"].notna()]
     if w.empty:
         return []
-    pos = list(range(0, len(w), step))
-    if pos[-1] != len(w) - 1:
-        pos.append(len(w) - 1)
+    keep = np.zeros(len(w), dtype=bool)
+    keep[::step] = True
+    keep[0] = True
+    keep[-1] = True
+    lvl_s = w["level"].fillna("") if "level" in w.columns else pd.Series("", index=w.index)
+    keep |= (lvl_s != lvl_s.shift(1)).to_numpy(dtype=bool)
+    keep |= lvl_s.isin(["trim1", "trim2", "sell", "rebuy"]).to_numpy(dtype=bool)
     pts = []
-    for i in pos:
-        r = w.iloc[i]
+    for i in np.flatnonzero(keep):
+        r = w.iloc[int(i)]
         lvl = r["level"]
         pts.append(
             {
-                "date": w.index[i].strftime("%Y-%m-%d"),
+                "date": w.index[int(i)].strftime("%Y-%m-%d"),
                 "price": _f(r["price"], 2),
                 "sma200": _f(r["sma200"], 2),
                 "chandelier_stop": _f(r.get("chandelier_stop"), 2),
