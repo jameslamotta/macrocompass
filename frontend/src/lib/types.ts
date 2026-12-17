@@ -165,6 +165,19 @@ export interface SectionAnalysis {
   history_label: string;
 }
 
+export interface FinancialConditionsLens {
+  status: "stress" | "caution" | "supportive" | "neutral" | string;
+  label: string;
+  tone: "red" | "amber" | "green" | "slate" | string;
+  stress_active: boolean;
+  copper_cooling: boolean;
+  copper_heating: boolean;
+  dollar_tight: boolean;
+  copper_divergence: boolean;
+  metrics: string;
+  note: string;
+}
+
 export interface MacroQuadrant {
   key: "goldilocks" | "reflation" | "stagflation" | "disinflation" | string;
   label: string;
@@ -179,6 +192,8 @@ export interface MacroQuadrant {
   growth_metrics: string;
   inflation_metrics: string;
   growth_axis?: number | null;
+  growth_monthly_axis?: number | null;
+  copper_axis?: number | null;
   inflation_axis?: number | null;
   confidence?: { key: "alta" | "media" | "baja" | string; label: string; score: number; text: string } | null;
   frontier?: { active: boolean; label: string | null; other_key?: string; text: string | null } | null;
@@ -191,6 +206,8 @@ export interface MacroQuadrant {
     text: string;
   } | null;
   position?: { x: number; y: number } | null;
+  position_3m?: { x: number; y: number } | null;
+  financial_lens?: FinancialConditionsLens | null;
 }
 
 export interface AssetBias {
@@ -201,6 +218,10 @@ export interface AssetBias {
   stance_label: string;
   rationale: string;
   adjusted_by?: string | null;
+  base_weight_pct?: number;
+  delta_pct?: number;
+  target_weight_pct?: number;
+  target_band?: string;
 }
 
 export interface TacticalSignalPhase {
@@ -208,6 +229,29 @@ export interface TacticalSignalPhase {
   label: string;
   tone: string;
   guidance: string;
+}
+
+export interface DecisionVerdict {
+  action_key: string;
+  action_label: string;
+  tone: "green" | "teal" | "slate" | "amber" | "red" | string;
+  headline: string;
+  pace: string;
+  blockers: string[];
+  catalysts: string[];
+  next_trigger: string;
+}
+
+export interface V4Gates {
+  cap_armed: boolean;
+  bear_exhaustion_armed: boolean;
+  hike_wall: boolean;
+  deep_gen_washout: boolean;
+  stag_bear: boolean;
+  bounce_ok: boolean;
+  turn_ok: boolean;
+  euph_armed: boolean;
+  cycle_mature: boolean;
 }
 
 export interface MonetaryHeadwind {
@@ -261,11 +305,18 @@ export interface BottomConfirmation {
 export interface TacticalKeyLevel {
   ticker: string;
   price: number;
+  sma15?: number | null;
+  sma20?: number | null;
   sma50: number | null;
   sma200: number | null;
+  low_52w?: number | null;
   dist_sma200_pct: number | null;
   drawdown_52w_pct: number | null;
   deep_buy_zone: number | null;
+  deep_buy_label?: string | null;
+  v4_trigger_label?: string | null;
+  v4_trigger_price?: number | null;
+  v4_trigger_dist_pct?: number | null;
   trim_zone: number | null;
 }
 
@@ -307,6 +358,8 @@ export interface TacticalRadar {
   euphoria_confirmed?: boolean;
   capitulation_confirmed?: boolean;
   active_signal_state?: ActiveSignalState;
+  decision_verdict?: DecisionVerdict;
+  v4_gates?: V4Gates;
   v_washout?: { active: boolean; label: string; summary: string };
   signal_phase: TacticalSignalPhase;
   monetary_headwind: MonetaryHeadwind;

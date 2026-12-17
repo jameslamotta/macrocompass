@@ -410,6 +410,15 @@ def compute_ticker_signals(
         & (px >= sma200)
     ).fillna(False)
 
+    sc_min15 = sc.rolling(15, min_periods=1).min()
+    mkt_min15 = mkt.rolling(15, min_periods=1).min()
+    sc_ma3 = sc.rolling(3, min_periods=1).mean()
+    bounce_ok = (
+        (sc >= sc_min15 + float(p["sc_bounce_min"]))
+        & (sc >= sc_ma3)
+        & (mkt >= mkt_min15 + float(p["mkt_bounce_min"]))
+    ).fillna(False)
+
     return {
         "green_union": final_green,
         "capitulation_confirmed": final_cap,
@@ -421,6 +430,17 @@ def compute_ticker_signals(
         "amber_unmasked": amber_raw.astype(bool),
         "mature_63d": mature_63d.astype(bool),
         "cap_armed": cap_armed.astype(bool),
+        "cap_armed_panic": cap_armed_panic.astype(bool),
+        "bear_exhaustion_armed": bear_exhaustion_armed.astype(bool),
+        "hike_wall": hike_wall.astype(bool),
+        "deep_gen_washout": deep_gen_washout.astype(bool),
+        "stag_bear": stag_bear.astype(bool),
+        "fresh_pullback_ok": fresh_pullback_ok.astype(bool),
+        "turn_ok": turn_ok.astype(bool),
+        "bounce_ok": bounce_ok.astype(bool),
+        "sc_min15": sc_min15,
+        "mkt_min15": mkt_min15,
+        "sc_ma3": sc_ma3,
         "euph_armed": (mature_63d & euph_armed).fillna(False).astype(bool),
         "c_ext": c_ext.astype(bool),
         "mom_stall": mom_stall.astype(bool),
@@ -428,6 +448,9 @@ def compute_ticker_signals(
         "c_frag": c_frag.astype(bool),
         "amber_regime_gate": amber_regime_gate.astype(bool),
         "dd63": dd63,
+        "sma10": sma10,
+        "sma15": sma15,
+        "sma20": sma20,
         "sma200": sma200,
         "signal_reference_ticker": ref_ticker,
         "beta_dd": beta_dd,
@@ -1082,6 +1105,21 @@ def compute_module_scores_and_composite(
     scored["bull_v_washout"] = qqq_sig["tactical_washout_buy"]
     scored["tactical_washout_buy"] = qqq_sig["tactical_washout_buy"]
     scored["green_union"] = qqq_sig["green_union"]
+
+    # Puertas diagnósticas causales V4.1 para Sección 1 (sin look-ahead)
+    scored["v4_cap_armed_panic"] = qqq_sig["cap_armed_panic"]
+    scored["v4_bear_exhaustion_armed"] = qqq_sig["bear_exhaustion_armed"]
+    scored["v4_hike_wall"] = qqq_sig["hike_wall"]
+    scored["v4_deep_gen_washout"] = qqq_sig["deep_gen_washout"]
+    scored["v4_stag_bear"] = qqq_sig["stag_bear"]
+    scored["v4_fresh_pullback_ok"] = qqq_sig["fresh_pullback_ok"]
+    scored["v4_turn_ok"] = qqq_sig["turn_ok"]
+    scored["v4_bounce_ok"] = qqq_sig["bounce_ok"]
+    scored["v4_sc_min15"] = qqq_sig["sc_min15"]
+    scored["v4_mkt_min15"] = qqq_sig["mkt_min15"]
+    scored["v4_sc_ma3"] = qqq_sig["sc_ma3"]
+    scored["qqq_sma10"] = qqq_sig["sma10"]
+    scored["qqq_sma15"] = qqq_sig["sma15"]
 
     return scored
 
@@ -2522,6 +2560,8 @@ def build_dashboard_payload(
         cfg=cfg,
         active_signal_state=active_signal_state,
     )
+    fin_lens = macro_quadrant.get("financial_lens") or {}
+    v4_gates = tactical_radar.get("v4_gates") or {}
     asset_biases = build_asset_allocation_biases(
         score_now=score_now,
         macro_sub=macro_sub_now,
@@ -2538,6 +2578,12 @@ def build_dashboard_payload(
         monetary_headwind=bool(tactical_radar["monetary_headwind"]["active"]),
         goldilocks_trap=bool((tactical_radar.get("goldilocks_trap") or {}).get("active")),
         top_canaries_count=int((tactical_radar.get("top_canaries") or {}).get("active_count", 0)),
+        cap_confirmed=bool(tactical_radar.get("capitulation_confirmed")),
+        v_washout=bool((tactical_radar.get("v_washout") or {}).get("active")),
+        euph_confirmed=bool(tactical_radar.get("euphoria_confirmed")),
+        hike_wall=bool(v4_gates.get("hike_wall")),
+        financial_stress=bool(fin_lens.get("stress_active")),
+        copper_cooling=bool(fin_lens.get("copper_cooling")),
     )
     global_context = build_global_context(scored, latest)
     historical_analog = compute_historical_analog(

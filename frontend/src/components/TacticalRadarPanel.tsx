@@ -2,22 +2,35 @@
 
 import {
   Activity,
+  ArrowRight,
   CheckCircle2,
   Circle,
   Crosshair,
+  Flame,
+  Globe,
+  History,
   ShieldAlert,
+  Sparkles,
 } from "lucide-react";
 import { formatSigned } from "@/lib/api";
-import type { TacticalRadar } from "@/lib/types";
+import type {
+  EuphoriaPayload,
+  GlobalContext,
+  HistoricalAnalog,
+  TacticalRadar,
+} from "@/lib/types";
 
 interface TacticalRadarPanelProps {
   score: number;
   capMax?: number;
   euphMin?: number;
   radar: TacticalRadar;
+  globalContext?: GlobalContext | null;
+  euphoria?: EuphoriaPayload | null;
+  historicalAnalog?: HistoricalAnalog | null;
 }
 
-function phaseBadgeClass(tone: string): string {
+function toneBadgeClass(tone: string): string {
   switch (tone) {
     case "green":
       return "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300";
@@ -32,17 +45,37 @@ function phaseBadgeClass(tone: string): string {
   }
 }
 
+function verdictSurfaceClass(tone: string): string {
+  switch (tone) {
+    case "green":
+      return "border-emerald-200/90 bg-emerald-50/55 dark:border-emerald-800/70 dark:bg-emerald-950/30";
+    case "teal":
+      return "border-teal-200/90 bg-teal-50/50 dark:border-teal-800/70 dark:bg-teal-950/25";
+    case "amber":
+      return "border-amber-200/90 bg-amber-50/55 dark:border-amber-800/70 dark:bg-amber-950/30";
+    case "red":
+      return "border-red-200/90 bg-red-50/55 dark:border-red-800/70 dark:bg-red-950/30";
+    default:
+      return "border-slate-200 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-950/50";
+  }
+}
+
 export function TacticalRadarPanel({
   score,
   capMax = 25,
   euphMin = 76,
   radar,
+  globalContext,
+  euphoria,
+  historicalAnalog,
 }: TacticalRadarPanelProps) {
   const {
     consecutive_days_in_regime,
     score_5d_delta,
     score_1m_delta,
     signal_phase,
+    decision_verdict,
+    v4_gates,
     monetary_headwind,
     top_canaries,
     top_confirmation,
@@ -54,35 +87,51 @@ export function TacticalRadarPanel({
   } = radar;
 
   const clampedScore = Math.max(0, Math.min(100, score));
+  const eurSig = globalContext?.eurusd_signal;
+  const eurSpot = globalContext?.kpis?.eurusd_price;
+  const creditTriggers = proximity.credit_triggers ?? [];
+
+  // Puente accionable con Sección 3 (activos en recompra en miedo; recortes/armados en calor)
+  const isBuyMode = tranche_plan.mode === "buy" || score < 40;
+  const rebuyAssets = (euphoria?.assets ?? []).filter((a) => a.level === "rebuy");
+  const sellAssets = (euphoria?.assets ?? []).filter(
+    (a) =>
+      a.level === "trim1" ||
+      a.level === "trim2" ||
+      a.level === "sell" ||
+      Boolean(a.confirmation?.confirmed)
+  );
+  const oversoldTop = euphoria?.summary?.most_oversold ?? [];
+  const hasSec3Bridge = Boolean(
+    euphoria &&
+      (isBuyMode
+        ? rebuyAssets.length > 0 || oversoldTop.length > 0
+        : sellAssets.length > 0 || (euphoria.summary.top?.length ?? 0) > 0)
+  );
 
   return (
     <section
       id="tactical-radar-panel"
-      aria-label="Radar táctico: momentum de señal, proximidad a umbrales y hoja de ruta por tramos"
+      aria-label="Centro táctico V5: veredicto operativo, puertas V4.1, plan por tramos y niveles de ejecución"
       className="scroll-mt-28 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-900"
     >
-      {/* Cabecera + Momentum de señal */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-blue-600 text-white">
-              <Crosshair className="h-3.5 w-3.5" />
-            </span>
-            <span className="text-[11px] font-bold tracking-[0.07em] text-slate-700 uppercase dark:text-slate-300">
-              Táctica · Proximidad y Ejecución por Tramos
-            </span>
-            <span
-              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${phaseBadgeClass(
-                signal_phase.tone
-              )}`}
-            >
-              <Activity className="h-3 w-3" />
-              {signal_phase.label}
-            </span>
-          </div>
-          <p className="text-[13px] leading-snug text-slate-600 dark:text-slate-300">
-            {signal_phase.guidance}
-          </p>
+      {/* Cabecera compacta + métricas de momentum */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-blue-600 text-white">
+            <Crosshair className="h-3.5 w-3.5" />
+          </span>
+          <span className="text-[11px] font-bold tracking-[0.07em] text-slate-700 uppercase dark:text-slate-300">
+            Táctica · Veredicto y Puertas V4.1
+          </span>
+          <span
+            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${toneBadgeClass(
+              decision_verdict?.tone ?? signal_phase.tone
+            )}`}
+          >
+            <Activity className="h-3 w-3" />
+            {decision_verdict?.action_label ?? signal_phase.label}
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-slate-600 tabular-nums dark:text-slate-300">
@@ -117,10 +166,77 @@ export function TacticalRadarPanel({
         </div>
       </div>
 
-      {/* Aviso de Freno Monetario / Estanflación */}
-      {monetary_headwind.active && (
-        <div className="mt-3.5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800 dark:border-red-800/70 dark:bg-red-950/45 dark:text-red-200">
-          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
+      {/* CAPA 1 · TARJETA DE VEREDICTO ÚNICO ("¿Qué hacer HOY?") */}
+      {decision_verdict ? (
+        <div
+          id="tactical-verdict-card"
+          className={`mt-3.5 rounded-xl border px-4 py-3.5 ${verdictSurfaceClass(
+            decision_verdict.tone
+          )}`}
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="text-[13.5px] leading-snug font-semibold text-slate-900 dark:text-slate-50">
+              {decision_verdict.headline}
+            </p>
+            <span className="shrink-0 rounded-md border border-slate-200/80 bg-white/80 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-200">
+              Ritmo: {decision_verdict.pace}
+            </span>
+          </div>
+
+          {(decision_verdict.blockers.length > 0 ||
+            decision_verdict.catalysts.length > 0 ||
+            (eurSig && eurSig.hedging_stance !== "neutral")) && (
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+              {decision_verdict.blockers.map((blk) => (
+                <span
+                  key={blk}
+                  className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 font-semibold text-red-800 dark:border-red-800/70 dark:bg-red-950/60 dark:text-red-300"
+                >
+                  <ShieldAlert className="h-3 w-3 shrink-0" />
+                  {blk}
+                </span>
+              ))}
+              {decision_verdict.catalysts.map((cat) => (
+                <span
+                  key={cat}
+                  className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-800 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300"
+                >
+                  <Sparkles className="h-3 w-3 shrink-0" />
+                  {cat}
+                </span>
+              ))}
+              {eurSig && eurSig.hedging_stance !== "neutral" && (
+                <a
+                  href="#global-context-panel"
+                  title={eurSig.action_note}
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-semibold hover:underline ${toneBadgeClass(
+                    eurSig.tone
+                  )}`}
+                >
+                  <Globe className="h-3 w-3 shrink-0" />
+                  EUR/USD {eurSpot != null ? eurSpot.toFixed(3) : ""} · {eurSig.label}
+                </a>
+              )}
+            </div>
+          )}
+
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-900/10 pt-2 text-[12px] text-slate-700 dark:border-white/10 dark:text-slate-300">
+            <span>
+              <strong className="text-slate-900 dark:text-slate-100">Próximo gatillo:</strong>{" "}
+              {decision_verdict.next_trigger}
+            </span>
+          </div>
+        </div>
+      ) : (
+        <p className="mt-2 text-[13px] leading-snug text-slate-600 dark:text-slate-300">
+          {signal_phase.guidance}
+        </p>
+      )}
+
+      {/* Aviso de Freno Monetario (si no está ya resumido en el Muro de Subidas del veredicto) */}
+      {monetary_headwind.active && !v4_gates?.hike_wall && (
+        <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/75 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
           <div>
             <span className="font-bold">{monetary_headwind.label}: </span>
             <span>{monetary_headwind.reason}</span>
@@ -128,9 +244,9 @@ export function TacticalRadarPanel({
         </div>
       )}
 
-      {/* Aviso de Suelo Táctico en V (washout rápido de volatilidad estabilizado en tendencia alcista) */}
+      {/* Aviso de Suelo Táctico en V */}
       {radar.v_washout?.active && (
-        <div className="mt-3.5 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-900 dark:border-emerald-800/70 dark:bg-emerald-950/45 dark:text-emerald-200">
+        <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-900 dark:border-emerald-800/70 dark:bg-emerald-950/45 dark:text-emerald-200">
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
           <div>
             <span className="font-bold">{radar.v_washout.label}: </span>
@@ -139,7 +255,7 @@ export function TacticalRadarPanel({
         </div>
       )}
 
-      {/* Barra visual de proximidad a umbrales */}
+      {/* Barra visual de proximidad a umbrales (incluyendo credit_triggers reales) */}
       <div className="mt-4 rounded-xl border border-slate-200/80 bg-slate-50/70 px-4 py-3 dark:border-slate-800 dark:bg-slate-950/50">
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
           <span className="font-semibold text-slate-900 dark:text-slate-100">
@@ -183,15 +299,21 @@ export function TacticalRadarPanel({
               ? "ACTIVA"
               : `a ${proximity.to_capitulation_pts.toFixed(1)} pts`}
           </span>
-          {proximity.hy_to_alert_bp !== null && (
-            <span>
-              <strong className="text-slate-700 dark:text-slate-300">
-                Crédito HY (&gt;{proximity.hy_alert_threshold_bp.toFixed(0)} pb):
-              </strong>{" "}
-              {proximity.hy_to_alert_bp === 0
-                ? "ACTIVA"
-                : `a ${proximity.hy_to_alert_bp.toFixed(0)} pb`}
+          {creditTriggers.length > 0 ? (
+            <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+              <strong>Alerta crédito ACTIVA:</strong> {creditTriggers.join(" · ")}
             </span>
+          ) : (
+            proximity.hy_to_alert_bp !== null && (
+              <span>
+                <strong className="text-slate-700 dark:text-slate-300">
+                  Crédito HY (&gt;{proximity.hy_alert_threshold_bp.toFixed(0)} pb):
+                </strong>{" "}
+                {proximity.hy_to_alert_bp === 0
+                  ? "ACTIVA"
+                  : `a ${proximity.hy_to_alert_bp.toFixed(0)} pb`}
+              </span>
+            )
           )}
           <span>
             <strong className="text-slate-700 dark:text-slate-300">Alerta Tech:</strong>{" "}
@@ -206,14 +328,75 @@ export function TacticalRadarPanel({
         </div>
       </div>
 
-      {/* Checklist accionable por tramos */}
+      {/* CAPA 2A · EMBUDO DE 4 PUERTAS REALES DE COMPRA V4.1 (espejo 1:1 del Backtest 10A) */}
+      {bottom_confirmation && bottom_confirmation.relevant && (
+        <div
+          id="bottom-confirmation-panel"
+          className="mt-4 rounded-xl border border-blue-200/80 bg-blue-50/35 p-3.5 dark:border-blue-900/60 dark:bg-blue-950/20"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11.5px] font-bold tracking-wide text-slate-800 uppercase dark:text-slate-200">
+                Puertas de Disparo V4.1 · Compra ({bottom_confirmation.met_count}/
+                {bottom_confirmation.total})
+              </span>
+              <span
+                className={`rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${toneBadgeClass(
+                  bottom_confirmation.tone
+                )}`}
+              >
+                {bottom_confirmation.status}
+              </span>
+            </div>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              Mismas reglas causales que disparan los puntos verdes del Backtest 10A
+            </span>
+          </div>
+          <p className="mt-1.5 text-[12px] leading-snug text-slate-700 dark:text-slate-200">
+            {bottom_confirmation.summary}
+          </p>
+          <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {bottom_confirmation.checks.map((chk) => {
+              const isBlockedWall = chk.id === "b_macro_gate" && !chk.met;
+              return (
+                <div
+                  key={chk.id}
+                  className={`flex items-start gap-2 rounded-lg border px-2.5 py-2 text-[11.5px] ${
+                    chk.met
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-950 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-200"
+                      : isBlockedWall
+                      ? "border-red-200 bg-red-50/80 text-red-900 dark:border-red-800/70 dark:bg-red-950/45 dark:text-red-200"
+                      : "border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
+                  }`}
+                >
+                  {chk.met ? (
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  ) : isBlockedWall ? (
+                    <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-600 dark:text-red-400" />
+                  ) : (
+                    <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-300 dark:text-slate-600" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="font-semibold leading-snug">{chk.label}</div>
+                    <div className="mt-0.5 font-mono text-[10.5px] opacity-85 tabular-nums">
+                      {chk.reading}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* CAPA 2B · CHECKLIST SECUENCIAL POR TRAMOS */}
       <div className="mt-4">
         <div className="mb-2 flex items-center justify-between gap-2">
           <h3 className="text-[12px] font-bold tracking-wide text-slate-900 uppercase dark:text-slate-100">
             {tranche_plan.title}
           </h3>
           <span className="text-[11px] text-slate-500 dark:text-slate-400">
-            Checklist de ejecución
+            Checklist secuencial de ejecución
           </span>
         </div>
 
@@ -226,7 +409,7 @@ export function TacticalRadarPanel({
             const metTone =
               tranche_plan.mode === "buy"
                 ? step.id === "t4"
-                  ? "border-red-200 bg-red-50/75 text-red-900 dark:border-red-800/70 dark:bg-red-950/45 dark:text-red-200"
+                  ? "border-amber-200 bg-amber-50/80 text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/45 dark:text-amber-200"
                   : "border-emerald-200 bg-emerald-50/75 text-emerald-950 dark:border-emerald-800/70 dark:bg-emerald-950/45 dark:text-emerald-200"
                 : tranche_plan.mode === "sell"
                 ? "border-amber-200 bg-amber-50/80 text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/45 dark:text-amber-200"
@@ -242,7 +425,11 @@ export function TacticalRadarPanel({
                 }`}
               >
                 {step.met ? (
-                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  step.id === "t4" ? (
+                    <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  ) : (
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  )
                 ) : (
                   <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-300 dark:text-slate-600" />
                 )}
@@ -261,7 +448,7 @@ export function TacticalRadarPanel({
         </div>
       </div>
 
-      {/* Panel de Canarios de Techo */}
+      {/* Panel de Canarios de Techo (solo cuando relevante) */}
       {top_canaries && top_canaries.relevant && (
         <div
           id="top-canaries-panel"
@@ -273,7 +460,7 @@ export function TacticalRadarPanel({
                 Canarios de Techo ({top_canaries.active_count}/{top_canaries.total})
               </span>
               <span
-                className={`rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${phaseBadgeClass(
+                className={`rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${toneBadgeClass(
                   top_canaries.tone
                 )}`}
               >
@@ -314,7 +501,7 @@ export function TacticalRadarPanel({
         </div>
       )}
 
-      {/* Checklist espejo de Confirmación de Giro de Techo */}
+      {/* Checklist de Confirmación de Giro de Techo (solo cuando relevante) */}
       {top_confirmation && top_confirmation.relevant && (
         <div
           id="top-confirmation-panel"
@@ -323,10 +510,11 @@ export function TacticalRadarPanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[11.5px] font-bold tracking-wide text-red-800 uppercase dark:text-red-300">
-                Confirmación de Giro de Techo ({top_confirmation.met_count}/{top_confirmation.total})
+                Confirmación de Giro de Techo ({top_confirmation.met_count}/
+                {top_confirmation.total})
               </span>
               <span
-                className={`rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${phaseBadgeClass(
+                className={`rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${toneBadgeClass(
                   top_confirmation.tone
                 )}`}
               >
@@ -367,100 +555,56 @@ export function TacticalRadarPanel({
         </div>
       )}
 
-      {/* Checklist de Confirmación de Suelo */}
-      {bottom_confirmation && bottom_confirmation.relevant && (
-        <div
-          id="bottom-confirmation-panel"
-          className="mt-4 rounded-xl border border-blue-200/80 bg-blue-50/40 p-3.5 dark:border-blue-900/60 dark:bg-blue-950/25"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11.5px] font-bold tracking-wide text-slate-800 uppercase dark:text-slate-200">
-                Confirmación de Giro de Suelo ({bottom_confirmation.met_count}/{bottom_confirmation.total})
-              </span>
-              <span
-                className={`rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${phaseBadgeClass(
-                  bottom_confirmation.tone
-                )}`}
-              >
-                {bottom_confirmation.status}
-              </span>
-            </div>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              Señal práctica para no atrapar cuchillos cayendo
-            </span>
-          </div>
-          <p className="mt-1.5 text-[12px] leading-snug text-slate-700 dark:text-slate-200">
-            {bottom_confirmation.summary}
-          </p>
-          <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            {bottom_confirmation.checks.map((chk) => (
-              <div
-                key={chk.id}
-                className={`flex items-start gap-2 rounded-lg border px-2.5 py-2 text-[11.5px] ${
-                  chk.met
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-950 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-200"
-                    : "border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
-                }`}
-              >
-                {chk.met ? (
-                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                ) : (
-                  <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-300 dark:text-slate-600" />
-                )}
-                <div className="min-w-0">
-                  <div className="font-semibold leading-snug">{chk.label}</div>
-                  <div className="mt-0.5 font-mono text-[10.5px] opacity-80 tabular-nums">
-                    {chk.reading}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Niveles clave de precio tácticos (QQQ y SMH) */}
+      {/* CAPA 4A · NIVELES CLAVE DINÁMICOS (QQQ · SMH · SPY) con disparador V4.1 */}
       {key_levels && key_levels.length > 0 && (
         <div className="mt-4 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3.5 py-3 dark:border-slate-800 dark:bg-slate-950/40">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] font-bold tracking-wide text-slate-700 uppercase dark:text-slate-300">
-              Niveles de Referencia (QQQ · SMH)
+              Niveles Operativos ({key_levels.map((l) => l.ticker).join(" · ")})
             </span>
             <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              Soportes de compra y zonas de recorte
+              Gatillo V4.1, siguiente soporte real bajo precio y zona de recorte
             </span>
           </div>
-          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+          <div
+            className={`grid grid-cols-1 gap-2.5 ${
+              key_levels.length >= 3 ? "lg:grid-cols-3" : "md:grid-cols-2"
+            }`}
+          >
             {key_levels.map((lv) => (
               <div
                 key={lv.ticker}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-white px-3 py-2 text-[11.5px] tabular-nums dark:border-slate-800 dark:bg-slate-900"
+                className="rounded-lg border border-slate-200/80 bg-white px-3 py-2.5 text-[11.5px] tabular-nums dark:border-slate-800 dark:bg-slate-900"
               >
-                <div>
-                  <span className="font-bold text-slate-900 dark:text-slate-50">{lv.ticker}</span>{" "}
-                  <span className="font-bold text-blue-700 dark:text-blue-400">
-                    ${lv.price.toFixed(2)}
-                  </span>
-                  <span className="ml-1.5 text-[10.5px] text-slate-500 dark:text-slate-400">
-                    ({formatSigned(lv.dist_sma200_pct, "%", 1)} vs SMA200 ·{" "}
-                    {formatSigned(lv.drawdown_52w_pct, "%", 1)} máx. 52s)
+                <div className="flex items-baseline justify-between gap-2">
+                  <div>
+                    <span className="font-bold text-slate-900 dark:text-slate-50">
+                      {lv.ticker}
+                    </span>{" "}
+                    <span className="font-bold text-blue-700 dark:text-blue-400">
+                      ${lv.price.toFixed(2)}
+                    </span>
+                  </div>
+                  <span className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                    {formatSigned(lv.dist_sma200_pct, "%", 1)} SMA200 ·{" "}
+                    {formatSigned(lv.drawdown_52w_pct, "%", 1)} máx.52s
                   </span>
                 </div>
-                <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-600 dark:text-slate-300">
-                  {lv.deep_buy_zone !== null && (
-                    <span className="text-emerald-700 dark:text-emerald-400">
-                      <strong>−20% máx.:</strong> ${lv.deep_buy_zone.toFixed(0)}
-                      {lv.price <= lv.deep_buy_zone && (
-                        <span className="ml-1 rounded bg-emerald-100 px-1 py-0.5 text-[9.5px] font-bold dark:bg-emerald-950/80">
-                          en zona
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600 dark:text-slate-300">
+                  {lv.v4_trigger_price != null && (
+                    <span className="font-semibold text-blue-700 dark:text-blue-400">
+                      {lv.v4_trigger_label || "Giro V4.1"}: ${lv.v4_trigger_price.toFixed(0)}
+                      {lv.v4_trigger_dist_pct != null && (
+                        <span className="ml-1 text-[10px] opacity-85">
+                          ({formatSigned(lv.v4_trigger_dist_pct, "%", 1)})
                         </span>
                       )}
                     </span>
                   )}
-                  {lv.sma50 !== null && (
-                    <span>
-                      <strong>SMA50:</strong> ${lv.sma50.toFixed(0)}
+                  {lv.deep_buy_zone !== null && (
+                    <span className="text-emerald-700 dark:text-emerald-400">
+                      <strong>{lv.deep_buy_label || "−20% máx."}:</strong> $
+                      {lv.deep_buy_zone.toFixed(0)}
                     </span>
                   )}
                   {lv.sma200 !== null && (
@@ -471,11 +615,6 @@ export function TacticalRadarPanel({
                   {lv.trim_zone !== null && (
                     <span className="text-amber-700 dark:text-amber-400">
                       <strong>Recorte:</strong> ${lv.trim_zone.toFixed(0)}
-                      {lv.price >= lv.trim_zone && (
-                        <span className="ml-1 rounded bg-amber-100 px-1 py-0.5 text-[9.5px] font-bold dark:bg-amber-950/80">
-                          en zona
-                        </span>
-                      )}
                     </span>
                   )}
                 </div>
@@ -484,7 +623,169 @@ export function TacticalRadarPanel({
           </div>
         </div>
       )}
+
+      {/* CAPA 4B · PUENTE DIRECTO SECCIÓN 3 (ACTIVOS HOY) + ANÁLOGO HISTÓRICO 10A */}
+      {(hasSec3Bridge || historicalAnalog) && (
+        <div
+          className={`mt-4 grid grid-cols-1 gap-3 ${
+            hasSec3Bridge && historicalAnalog ? "lg:grid-cols-12" : ""
+          }`}
+        >
+          {hasSec3Bridge && euphoria && (
+            <div
+              id="sec1-to-sec3-bridge"
+              className={`rounded-xl border border-slate-200/90 bg-slate-50/70 px-3.5 py-3 dark:border-slate-800 dark:bg-slate-950/50 ${
+                historicalAnalog ? "lg:col-span-6" : ""
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-slate-800 uppercase dark:text-slate-200">
+                  <Flame className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                  {isBuyMode
+                    ? "Activos en Zona de Recompra (Sección 3)"
+                    : "Activos en Recorte / Vigilancia (Sección 3)"}
+                </span>
+                <a
+                  href="#section-3-euphoria"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 hover:underline dark:text-blue-400"
+                >
+                  Abrir escalera <ArrowRight className="h-3 w-3" />
+                </a>
+              </div>
+
+              {isBuyMode ? (
+                <div className="mt-2 space-y-2">
+                  {rebuyAssets.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 tabular-nums">
+                      {rebuyAssets.slice(0, 6).map((a) => (
+                        <a
+                          key={a.ticker}
+                          href="#section-3-euphoria"
+                          className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 hover:underline dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300"
+                        >
+                          <span>{a.ticker}</span>
+                          {a.kpis?.dist_sma200_pct != null && (
+                            <span className="font-mono text-[10px] font-semibold opacity-80">
+                              {formatSigned(a.kpis.dist_sma200_pct, "%", 0)}
+                            </span>
+                          )}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                  {oversoldTop.length > 0 && (
+                    <div className="text-[11px] text-slate-600 tabular-nums dark:text-slate-300">
+                      <strong className="text-slate-800 dark:text-slate-100">
+                        Más castigados (vs SMA200):
+                      </strong>{" "}
+                      {oversoldTop
+                        .map(
+                          (o) =>
+                            `${o.ticker} (${formatSigned(o.dist_sma200_pct, "%", 0)})`
+                        )
+                        .join(" · ")}
+                    </div>
+                  )}
+                  <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                    Preparar lista prioritaria; escalonar entradas según las puertas V4.1 de arriba.
+                  </p>
+                </div>
+              ) : (
+                <div className="mt-2 space-y-2">
+                  {sellAssets.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5 tabular-nums">
+                      {sellAssets.slice(0, 6).map((a) => (
+                        <a
+                          key={a.ticker}
+                          href="#section-3-euphoria"
+                          className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-800 hover:underline dark:border-red-800/70 dark:bg-red-950/60 dark:text-red-300"
+                        >
+                          <span>{a.ticker}</span>
+                          <span className="font-mono text-[10px] opacity-80">
+                            {a.level_label}
+                          </span>
+                        </a>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5 tabular-nums">
+                      {(euphoria.summary.top ?? []).slice(0, 4).map((t) => (
+                        <a
+                          key={t.ticker}
+                          href="#section-3-euphoria"
+                          className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900 hover:underline dark:border-amber-800/70 dark:bg-amber-950/60 dark:text-amber-300"
+                        >
+                          <span>{t.ticker}</span>
+                          {t.euphoria_score != null && (
+                            <span className="font-mono text-[10px] opacity-80">
+                              {t.euphoria_score.toFixed(0)}/100
+                            </span>
+                          )}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                  <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                    {euphoria.summary.headline}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {historicalAnalog && (
+            <div
+              id="historical-analog-card"
+              className={`rounded-xl border border-slate-200/90 bg-slate-50/70 px-3.5 py-3 dark:border-slate-800 dark:bg-slate-950/50 ${
+                hasSec3Bridge ? "lg:col-span-6" : ""
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-slate-800 uppercase dark:text-slate-200">
+                  <History className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                  Análogo Histórico 10A (M1–M9)
+                </span>
+                <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10.5px] font-bold text-blue-800 tabular-nums dark:border-blue-800/70 dark:bg-blue-950/60 dark:text-blue-300">
+                  {historicalAnalog.date_es} · {historicalAnalog.similarity_pct}% similitud
+                </span>
+              </div>
+              <div className="mt-1.5 text-[11.5px] text-slate-600 tabular-nums dark:text-slate-300">
+                Score entonces:{" "}
+                <strong className="text-slate-900 dark:text-slate-100">
+                  {historicalAnalog.analog_score?.toFixed(1) ?? "—"}
+                </strong>{" "}
+                ({historicalAnalog.analog_regime}
+                {historicalAnalog.analog_macro_subscore != null &&
+                historicalAnalog.analog_market_subscore != null
+                  ? ` · Macro ${historicalAnalog.analog_macro_subscore.toFixed(0)} / Mkt ${historicalAnalog.analog_market_subscore.toFixed(0)}`
+                  : ""}
+                )
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] tabular-nums">
+                <div className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 dark:border-slate-800 dark:bg-slate-900">
+                  <div className="font-bold text-slate-800 dark:text-slate-100">QQQ tras fecha</div>
+                  <div className="mt-0.5 text-slate-600 dark:text-slate-300">
+                    3M <strong>{formatSigned(historicalAnalog.qqq_fwd_3m_pct, "%", 1)}</strong> · 6M{" "}
+                    <strong>{formatSigned(historicalAnalog.qqq_fwd_6m_pct, "%", 1)}</strong> · 1A{" "}
+                    <strong>{formatSigned(historicalAnalog.qqq_fwd_1y_pct, "%", 1)}</strong>
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 dark:border-slate-800 dark:bg-slate-900">
+                  <div className="font-bold text-slate-800 dark:text-slate-100">SMH tras fecha</div>
+                  <div className="mt-0.5 text-slate-600 dark:text-slate-300">
+                    3M <strong>{formatSigned(historicalAnalog.smh_fwd_3m_pct, "%", 1)}</strong> · 6M{" "}
+                    <strong>{formatSigned(historicalAnalog.smh_fwd_6m_pct, "%", 1)}</strong> · 1A{" "}
+                    <strong>{formatSigned(historicalAnalog.smh_fwd_1y_pct, "%", 1)}</strong>
+                  </div>
+                </div>
+              </div>
+              <p className="mt-1.5 text-[10.5px] text-slate-500 dark:text-slate-400">
+                Referencia estadística causal (excluye últimos 3 meses); retornos pasados no garantizan resultados futuros.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }
-

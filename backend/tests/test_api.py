@@ -79,16 +79,23 @@ def test_fastapi_endpoints_with_synthetic_data(synthetic_aligned_df, monkeypatch
     assert "bofa" not in summary["daily_briefing"]["headline"].lower()
     assert all("bofa" not in p.lower() for p in summary["daily_briefing"]["paragraphs"])
 
-    # Bloque 1: Cuadrante macro, sesgos estratégicos, radar táctico y motores 1M
+    # Bloque 1: Cuadrante macro 3D (con Cobre), sesgos balanceados, radar táctico V5 y motores 1M
     assert summary["macro_quadrant"]["key"] in ("goldilocks", "reflation", "stagflation", "disinflation")
+    assert "financial_lens" in summary["macro_quadrant"]
+    assert "copper_axis" in summary["macro_quadrant"]
     assert len(summary["asset_allocation_biases"]) == 5
+    assert sum(b["delta_pct"] for b in summary["asset_allocation_biases"]) == 0
+    assert sum(b["target_weight_pct"] for b in summary["asset_allocation_biases"]) == 100
     assert summary["tactical_radar"]["consecutive_days_in_regime"] >= 1
+    assert summary["tactical_radar"]["decision_verdict"]["action_label"]
+    assert "hike_wall" in summary["tactical_radar"]["v4_gates"]
     assert len(summary["tactical_radar"]["tranche_plan"]["steps"]) >= 3
     assert len(summary["tactical_radar"]["bottom_confirmation"]["checks"]) == 4
     assert len(summary["tactical_radar"]["top_confirmation"]["checks"]) == 4
     assert len(summary["tactical_radar"]["top_canaries"]["items"]) == 5
     assert "active" in summary["tactical_radar"]["goldilocks_trap"]
-    assert len(summary["tactical_radar"]["key_levels"]) == 2
+    assert len(summary["tactical_radar"]["key_levels"]) == 3
+    assert all(lv["deep_buy_zone"] < lv["price"] for lv in summary["tactical_radar"]["key_levels"] if lv["deep_buy_zone"] is not None)
     assert summary["tactical_radar"]["equity_exposure_guide"]["band"]
     assert len(summary["daily_briefing"]["tactical_brief"]) == 3
     assert "rising" in summary["top_movers_1m"] and "falling" in summary["top_movers_1m"]

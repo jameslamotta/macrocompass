@@ -104,13 +104,36 @@ def test_euphoria_score_has_no_lookahead():
 
 def test_macro_quadrant_exposes_confidence_frontier_drift(scored_synthetic):
     q = build_macro_quadrant(scored_synthetic, scored_synthetic.iloc[-1])
-    for key in ("growth_axis", "inflation_axis", "confidence", "frontier", "drift", "position"):
+    for key in (
+        "growth_axis",
+        "growth_monthly_axis",
+        "copper_axis",
+        "inflation_axis",
+        "confidence",
+        "frontier",
+        "drift",
+        "position",
+        "position_3m",
+        "financial_lens",
+    ):
         assert key in q
     assert q["confidence"]["key"] in ("alta", "media", "baja")
     assert -2.0 <= q["position"]["x"] <= 2.0 and -2.0 <= q["position"]["y"] <= 2.0
+    assert q["financial_lens"]["status"] in ("stress", "caution", "supportive", "neutral")
     # El cuadrante debe ser coherente con el signo de los ejes
     assert q["growth_up"] == (q["growth_axis"] >= 0)
     assert q["inflation_up"] == (q["inflation_axis"] >= 0)
+
+    # Deriva nunca debe afirmar 'se consolida' si un eje erosiona >= 0.10 hacia cero
+    if q["drift"] and q["drift"]["consolidating"]:
+        g_now = q["growth_axis"]
+        i_now = q["inflation_axis"]
+        dg = q["drift"]["growth_3m_delta"]
+        di = q["drift"]["inflation_3m_delta"]
+        assert not (g_now >= 0 and dg <= -0.10)
+        assert not (g_now < 0 and dg >= 0.10)
+        assert not (i_now >= 0 and di <= -0.10)
+        assert not (i_now < 0 and di >= 0.10)
 
 
 def _biases(**kw):
@@ -138,12 +161,114 @@ def test_capitulation_falling_knife_keeps_cash_and_real_yield_rule():
     assert "tramo 1" in b["tech"]["rationale"]
     # Tipos reales ≥ 2,5% con Score < 40 → bonos sobreponderar (TIPS/IEF), nunca infraponderar
     assert b["bonds"]["stance"] == "sobreponderar"
+    # Presupuesto estrictamente balanceado (suma 100%, delta neto 0%)
+    assert sum(v["delta_pct"] for v in b.values()) == 0
+    assert sum(v["target_weight_pct"] for v in b.values()) == 100
 
     b2 = _biases(phase_key="turning_up", monetary_headwind=False)
     assert b2["cash"]["stance"] == "infraponderar"
+    assert sum(v["delta_pct"] for v in b2.values()) == 0
 
     b3 = _biases(score_now=55.0, phase_key="neutral_drift", dfii10_now=2.6)
     assert b3["bonds"]["stance"] != "infraponderar"
+    assert sum(v["delta_pct"] for v in b3.values()) == 0
+
+
+def test_v5_section1_v41_sync_hike_wall_and_copper_budget():
+    from app.insights import build_tactical_radar
+
+    # 1) Señal Verde V4.1 en Estanflación (patrón 06/01/2023): Tech DEBE ser Sobreponderar y presupuesto balanceado
+    b_jan23 = _biases(
+        score_now=29.5,
+        macro_sub=31.4,
+        market_sub=26.2,
+        quadrant={"key": "stagflation", "growth_up": False},
+        cap_confirmed=True,
+        monetary_headwind=True,
+        dfii10_now=1.5,
+        pce_yoy_now=4.6,
+    )
+    assert b_jan23["tech"]["stance"] == "sobreponderar"
+    assert b_jan23["broad_equity"]["stance"] == "sobreponderar"
+    assert sum(v["delta_pct"] for v in b_jan23.values()) == 0
+    assert sum(v["target_weight_pct"] for v in b_jan23.values()) == 100
+
+    # 2) Muro de Subidas con Score >= 25 + Cobre débil (patrón 16/12/2026): pausa táctica, nunca 3 OW / 0 UW
+    b_wall = _biases(
+        score_now=26.7,
+        macro_sub=33.7,
+        market_sub=13.8,
+        quadrant={"key": "reflation", "growth_up": True},
+        credit_buy=True,
+        hike_wall=True,
+        financial_stress=True,
+        copper_cooling=True,
+        monetary_headwind=True,
+        dfii10_now=2.77,
+        pce_yoy_now=3.26,
+    )
+    assert b_wall["tech"]["stance"] == "neutral"
+    assert b_wall["broad_equity"]["stance"] == "infraponderar"
+    assert b_wall["bonds"]["stance"] == "sobreponderar"
+    assert b_wall["cash"]["stance"] == "sobreponderar"
+    assert sum(v["delta_pct"] for v in b_wall.values()) == 0
+    assert sum(v["target_weight_pct"] for v in b_wall.values()) == 100
+
+    # 3) Radar V5 con Muro de Subidas y caída profunda de SMH (-35%): T1 en espera, deep_buy_zone < spot
+    idx = pd.bdate_range("2026-01-02", periods=60)
+    df = pd.DataFrame(
+        {
+            "growth_macro_score": np.linspace(38.0, 26.7, 60),
+            "macro_subscore": np.linspace(45.0, 33.7, 60),
+            "market_subscore": np.linspace(30.0, 13.8, 60),
+            "price_qqq": np.full(60, 638.94),
+            "qqq_sma15": np.full(60, 644.0),
+            "qqq_sma20": np.full(60, 646.3),
+            "qqq_sma50": np.full(60, 681.3),
+            "qqq_sma200": np.full(60, 685.7),
+            "qqq_52w_high": np.full(60, 759.7),
+            "qqq_dist_sma200_pct": np.full(60, -6.8),
+            "price_smh": np.full(60, 432.29),
+            "smh_sma20": np.full(60, 435.9),
+            "smh_sma50": np.full(60, 493.6),
+            "smh_sma200": np.full(60, 527.4),
+            "smh_52w_high": np.full(60, 668.9),
+            "price_spy": np.full(60, 696.15),
+            "core_pce_yoy_pct": np.full(60, 3.26),
+            "policy_spread_bp": np.full(60, 53.0),
+            "hy_oas_bp": np.linspace(360.0, 391.0, 60),
+            "vix_term_ratio": np.linspace(0.93, 0.97, 60),
+            "vxn": np.full(60, 30.5),
+            "pct_sectors_above_sma200": np.full(60, 27.0),
+            "pct_sectors_above_sma20": np.full(60, 18.0),
+            "sectors_above_sma20_count": np.full(60, 2.0),
+            "sahm": np.full(60, -0.03),
+            "capitulation_armed": np.full(60, True),
+            "v4_hike_wall": np.full(60, True),
+            "v4_stag_bear": np.full(60, True),
+            "v4_bounce_ok": np.full(60, False),
+            "v4_turn_ok": np.full(60, False),
+        },
+        index=idx,
+    )
+    radar = build_tactical_radar(
+        scored=df,
+        latest=df.iloc[-1],
+        score_now=26.7,
+        regime={"key": "miedo_estres", "label": "Miedo / Estrés", "playbook": ""},
+        early_warning={"active": False, "conditions_met": 2, "required": 2},
+        credit_buy=True,
+        credit_triggers=["US CCC OAS 1370 pb (>1200)"],
+    )
+    assert radar["decision_verdict"]["action_key"] == "wait_prepare"
+    assert radar["v4_gates"]["hike_wall"] is True
+    assert radar["tranche_plan"]["steps"][0]["met"] is False
+    assert radar["bottom_confirmation"]["met_count"] == 1
+    smh_lvl = next(l for l in radar["key_levels"] if l["ticker"] == "SMH")
+    assert smh_lvl["deep_buy_zone"] < smh_lvl["price"]
+    assert smh_lvl["deep_buy_label"] == "−40% máx."
+    assert smh_lvl["v4_trigger_price"] is not None
+
 
 
 def test_top_signals_checklist_and_confirmation_contract(scored_synthetic):

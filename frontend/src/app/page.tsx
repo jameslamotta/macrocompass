@@ -60,7 +60,7 @@ export default function MacroCompassPage() {
   const [euphoria, setEuphoria] = useState<EuphoriaPayload | null>(null);
   const [ticker, setTicker] = useState<"QQQ" | "SMH" | "SPY">("QQQ");
   const [filter, setFilter] = useState<ModuleFilter>("all");
-  const [section1Open, setSection1Open] = useState(true);
+  const [section1Open, setSection1Open] = useState(false);
   const [section2Open, setSection2Open] = useState(false);
   const [section3Open, setSection3Open] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -255,7 +255,20 @@ export default function MacroCompassPage() {
   const marketWeightPct = dashboard.summary.market_weight_pct ?? 35;
   const capMax = dashboard.summary.zone_thresholds?.capitulation_max ?? 25;
   const euphMin = dashboard.summary.zone_thresholds?.euphoria_min ?? 76;
-  const activeCanaries = dashboard.summary.tactical_radar?.top_canaries?.active_count ?? 0;
+  const activeCanaries = dashboard.summary.tactical_radar?.top_canaries?.relevant
+    ? (dashboard.summary.tactical_radar.top_canaries.active_count ?? 0)
+    : 0;
+  const sec1Verdict = dashboard.summary.tactical_radar?.decision_verdict;
+  const sec1VerdictToneClass =
+    sec1Verdict?.tone === "green"
+      ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300"
+      : sec1Verdict?.tone === "red"
+      ? "border-red-200 bg-red-50 text-red-700 dark:border-red-800/70 dark:bg-red-950/60 dark:text-red-300"
+      : sec1Verdict?.tone === "amber"
+      ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/60 dark:text-amber-300"
+      : sec1Verdict?.tone === "teal"
+      ? "border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-800/70 dark:bg-teal-950/60 dark:text-teal-300"
+      : "border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200";
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
@@ -304,7 +317,7 @@ export default function MacroCompassPage() {
         </section>
 
         {/* ================================================================
-            SECCIÓN 1 · TÁCTICA, ESTRATEGIA Y RESUMEN (DESPLEGABLE · ABIERTA POR DEFECTO)
+            SECCIÓN 1 · TÁCTICA, ESTRATEGIA Y RESUMEN (DESPLEGABLE · MINIMIZADA POR DEFECTO)
            ================================================================ */}
         <CollapsibleSection
           id="section-1-overview"
@@ -313,11 +326,18 @@ export default function MacroCompassPage() {
           sectionNumber={1}
           eyebrow="Sección 1 · Ejecución y Posicionamiento"
           title="Táctica, Estrategia y Resumen de Módulos"
-          description="Hoja de ruta por tramos, canarios de techo, confirmación de giro, matriz de 4 cuadrantes, sesgos por clase de activo y tabla resumen de los 9 módulos."
+          description="Veredicto operativo único, puertas exactas V4.1, plan secuencial por tramos, matriz macro 3D con señal de cobre y trayectoria 3M, cartera balanceada (delta neto 0%), puente a Sección 3 y tabla de los 9 módulos."
           isOpen={section1Open}
           onToggle={() => setSection1Open((prev) => !prev)}
           badges={
             <>
+              {sec1Verdict && (
+                <span
+                  className={`rounded-lg border px-2.5 py-1 text-xs font-bold ${sec1VerdictToneClass}`}
+                >
+                  {sec1Verdict.action_label}
+                </span>
+              )}
               {dashboard.summary.macro_quadrant && (
                 <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
                   {dashboard.summary.macro_quadrant.label}
@@ -337,6 +357,9 @@ export default function MacroCompassPage() {
               capMax={capMax}
               euphMin={euphMin}
               radar={dashboard.summary.tactical_radar}
+              globalContext={dashboard.summary.global_context}
+              euphoria={euphoria}
+              historicalAnalog={dashboard.summary.daily_briefing?.historical_analog}
             />
           )}
 

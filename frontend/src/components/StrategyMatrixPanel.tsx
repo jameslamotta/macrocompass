@@ -1,6 +1,15 @@
 "use client";
 
-import { ArrowDownRight, ArrowUpRight, Compass, Minus, PieChart } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowDownRight,
+  ArrowUpRight,
+  CheckCircle2,
+  Compass,
+  Globe,
+  Minus,
+  PieChart,
+} from "lucide-react";
 import { formatSigned } from "@/lib/api";
 import type { AssetBias, GlobalContext, MacroQuadrant } from "@/lib/types";
 
@@ -64,6 +73,19 @@ function stanceClasses(stance: string): { badge: string; icon: React.ReactNode }
   }
 }
 
+function lensBoxClass(tone?: string): string {
+  switch (tone) {
+    case "red":
+      return "border-red-200 bg-red-50/75 text-red-900 dark:border-red-800/70 dark:bg-red-950/45 dark:text-red-200";
+    case "amber":
+      return "border-amber-200 bg-amber-50/75 text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/45 dark:text-amber-200";
+    case "green":
+      return "border-emerald-200 bg-emerald-50/75 text-emerald-950 dark:border-emerald-800/70 dark:bg-emerald-950/45 dark:text-emerald-200";
+    default:
+      return "border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-300";
+  }
+}
+
 export function StrategyMatrixPanel({
   quadrant,
   biases = [],
@@ -71,13 +93,34 @@ export function StrategyMatrixPanel({
 }: StrategyMatrixPanelProps) {
   if (!quadrant && biases.length === 0) return null;
 
+  const hasWeights = biases.some((b) => b.target_weight_pct !== undefined);
+  const totalTarget = hasWeights
+    ? biases.reduce((acc, b) => acc + (b.target_weight_pct ?? 0), 0)
+    : 100;
+  const netDelta = hasWeights
+    ? biases.reduce((acc, b) => acc + (b.delta_pct ?? 0), 0)
+    : 0;
+
+  const posNow = quadrant?.position;
+  const posPrev = quadrant?.position_3m;
+  const xNow = posNow ? ((posNow.x + 2) / 4) * 100 : null;
+  const yNow = posNow ? ((2 - posNow.y) / 4) * 100 : null;
+  const xPrev = posPrev ? ((posPrev.x + 2) / 4) * 100 : null;
+  const yPrev = posPrev ? ((2 - posPrev.y) / 4) * 100 : null;
+  const showTrajectory =
+    xNow !== null &&
+    yNow !== null &&
+    xPrev !== null &&
+    yPrev !== null &&
+    Math.hypot(xNow - xPrev, yNow - yPrev) >= 2.0;
+
   return (
     <section
       id="strategy-matrix-panel"
-      aria-label="Estrategia: Matriz de 4 regímenes macro y mapa de sesgos por clase de activo"
+      aria-label="Estrategia: Matriz macro 3D con Cobre y presupuesto balanceado de cartera"
       className="scroll-mt-28 grid grid-cols-1 gap-4 lg:grid-cols-12"
     >
-      {/* Izquierda: Cuadrante Macro (Crecimiento × Inflación) */}
+      {/* Izquierda: Cuadrante Macro 3D (Crecimiento + Cobre × Inflación + 3er Eje Financiero) */}
       {quadrant && (
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] lg:col-span-5 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -86,7 +129,7 @@ export function StrategyMatrixPanel({
                 <Compass className="h-3.5 w-3.5" />
               </span>
               <span className="text-[11px] font-bold tracking-[0.07em] text-slate-700 uppercase dark:text-slate-300">
-                Estrategia · 4 Cuadrantes
+                Estrategia · Cuadrante 3D (con Cobre)
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -97,8 +140,8 @@ export function StrategyMatrixPanel({
                     quadrant.confidence.key === "alta"
                       ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300"
                       : quadrant.confidence.key === "media"
-                        ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/60 dark:text-amber-300"
-                        : "border-red-200 bg-red-50 text-red-700 dark:border-red-800/70 dark:bg-red-950/60 dark:text-red-300"
+                      ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/60 dark:text-amber-300"
+                      : "border-red-200 bg-red-50 text-red-700 dark:border-red-800/70 dark:bg-red-950/60 dark:text-red-300"
                   }`}
                 >
                   {quadrant.confidence.label}
@@ -110,7 +153,7 @@ export function StrategyMatrixPanel({
             </div>
           </div>
 
-          {/* Matriz visual 2x2 */}
+          {/* Matriz visual 2x2 con vector de trayectoria 3M */}
           <div className="mt-3.5">
             <div className="mb-1 flex items-center justify-between text-[10px] font-semibold text-slate-500 uppercase dark:text-slate-400">
               <span>← Crecimiento débil</span>
@@ -124,7 +167,7 @@ export function StrategyMatrixPanel({
                 return (
                   <div
                     key={q.key}
-                    className={`flex min-h-[86px] flex-col rounded-xl border px-3 py-2.5 transition ${
+                    className={`flex min-h-[88px] flex-col rounded-xl border px-3 py-2.5 transition ${
                       isTopRow ? "justify-start" : "justify-end"
                     } ${
                       isActive
@@ -148,28 +191,125 @@ export function StrategyMatrixPanel({
                   </div>
                 );
               })}
-              {quadrant.position && (
+
+              {/* Overlay SVG de trayectoria 3M -> Hoy */}
+              {showTrajectory && xNow !== null && yNow !== null && xPrev !== null && yPrev !== null && (
+                <svg
+                  viewBox="0 0 100 100"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+                >
+                  <defs>
+                    <marker
+                      id="quad-arrow"
+                      viewBox="0 0 8 8"
+                      refX="6"
+                      refY="4"
+                      markerWidth="5"
+                      markerHeight="5"
+                      orient="auto-start-reverse"
+                    >
+                      <path d="M 0 1 L 7 4 L 0 7 z" fill="#2563EB" />
+                    </marker>
+                  </defs>
+                  <line
+                    x1={xPrev}
+                    y1={yPrev}
+                    x2={xNow}
+                    y2={yNow}
+                    stroke="#2563EB"
+                    strokeWidth="1.25"
+                    strokeDasharray="2.5 1.8"
+                    strokeOpacity="0.85"
+                    markerEnd="url(#quad-arrow)"
+                  />
+                  <circle
+                    cx={xPrev}
+                    cy={yPrev}
+                    r="2.1"
+                    fill="#94A3B8"
+                    stroke="#FFFFFF"
+                    strokeWidth="0.7"
+                  />
+                </svg>
+              )}
+
+              {xNow !== null && yNow !== null && posNow && (
                 <span
-                  aria-label={`Posición actual: crecimiento ${quadrant.position.x.toFixed(2)}, inflación ${quadrant.position.y.toFixed(2)}`}
-                  title={`Eje Crecimiento ${quadrant.position.x >= 0 ? "+" : ""}${quadrant.position.x.toFixed(2)} · Eje Inflación ${quadrant.position.y >= 0 ? "+" : ""}${quadrant.position.y.toFixed(2)} (escala −2 a +2)`}
-                  className="pointer-events-auto absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-blue-600 shadow-[0_0_0_2px_rgba(37,99,235,0.35)] dark:border-slate-900 dark:bg-blue-400"
+                  aria-label={`Posición actual: crecimiento ${posNow.x.toFixed(2)}, inflación ${posNow.y.toFixed(2)}`}
+                  title={`Hoy: Crecimiento ${posNow.x >= 0 ? "+" : ""}${posNow.x.toFixed(2)} · Inflación ${posNow.y >= 0 ? "+" : ""}${posNow.y.toFixed(2)}${
+                    posPrev
+                      ? ` | Hace 3M: (${posPrev.x >= 0 ? "+" : ""}${posPrev.x.toFixed(2)}, ${posPrev.y >= 0 ? "+" : ""}${posPrev.y.toFixed(2)})`
+                      : ""
+                  }`}
+                  className="pointer-events-auto absolute h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-blue-600 shadow-[0_0_0_2px_rgba(37,99,235,0.35)] dark:border-slate-900 dark:bg-blue-400"
                   style={{
-                    left: `${((quadrant.position.x + 2) / 4) * 100}%`,
-                    top: `${((2 - quadrant.position.y) / 4) * 100}%`,
+                    left: `${xNow}%`,
+                    top: `${yNow}%`,
                   }}
                 />
               )}
             </div>
-            {quadrant.position && (
-              <div className="mt-1.5 text-[10px] text-slate-500 tabular-nums dark:text-slate-400">
-                Posición continua: Crecimiento {quadrant.position.x >= 0 ? "+" : ""}
-                {quadrant.position.x.toFixed(2)} · Inflación {quadrant.position.y >= 0 ? "+" : ""}
-                {quadrant.position.y.toFixed(2)} (escala −2 a +2)
+
+            {posNow && (
+              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10px] text-slate-500 tabular-nums dark:text-slate-400">
+                <span>
+                  Crecimiento{" "}
+                  <strong className="text-slate-700 dark:text-slate-200">
+                    {posNow.x >= 0 ? "+" : ""}
+                    {posNow.x.toFixed(2)}
+                  </strong>
+                  {quadrant.growth_monthly_axis != null && quadrant.copper_axis != null && (
+                    <span>
+                      {" "}
+                      (Mensual {quadrant.growth_monthly_axis >= 0 ? "+" : ""}
+                      {quadrant.growth_monthly_axis.toFixed(2)} · Cobre{" "}
+                      {quadrant.copper_axis >= 0 ? "+" : ""}
+                      {quadrant.copper_axis.toFixed(2)})
+                    </span>
+                  )}{" "}
+                  · Inflación{" "}
+                  <strong className="text-slate-700 dark:text-slate-200">
+                    {posNow.y >= 0 ? "+" : ""}
+                    {posNow.y.toFixed(2)}
+                  </strong>
+                </span>
+                {showTrajectory && (
+                  <span className="inline-flex items-center gap-1 text-blue-700 dark:text-blue-400">
+                    ● 3M → Hoy
+                  </span>
+                )}
               </div>
             )}
           </div>
 
-          <p className="mt-3 text-[12.5px] leading-relaxed text-slate-600 dark:text-slate-300">
+          {/* 3er Eje: Lente de Condiciones Financieras (Crédito M5 + Cobre/Oro + Dólar) */}
+          {quadrant.financial_lens && (
+            <div
+              id="quadrant-financial-lens"
+              className={`mt-3 rounded-xl border px-3 py-2.5 text-[11.5px] leading-snug ${lensBoxClass(
+                quadrant.financial_lens.tone
+              )}`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <span className="inline-flex items-center gap-1.5 font-bold">
+                  {quadrant.financial_lens.stress_active ? (
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  ) : (
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  {quadrant.financial_lens.label}
+                </span>
+              </div>
+              <div className="mt-0.5 font-mono text-[10.5px] opacity-85 tabular-nums">
+                {quadrant.financial_lens.metrics}
+              </div>
+              <p className="mt-1 opacity-95">{quadrant.financial_lens.note}</p>
+            </div>
+          )}
+
+          <p className="mt-2.5 text-[12px] leading-relaxed text-slate-600 dark:text-slate-300">
             {quadrant.summary}
           </p>
 
@@ -194,7 +334,7 @@ export function StrategyMatrixPanel({
           <div className="mt-3 space-y-1.5 border-t border-slate-100 pt-2.5 text-[11.5px] dark:border-slate-800">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                Suelen liderar:
+                Favorecidos hoy:
               </span>
               <span className="text-slate-700 dark:text-slate-300">
                 {quadrant.leaders.join(" · ")}
@@ -202,7 +342,7 @@ export function StrategyMatrixPanel({
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="font-semibold text-red-700 dark:text-red-400">
-                Suelen sufrir:
+                Vulnerables hoy:
               </span>
               <span className="text-slate-600 dark:text-slate-400">
                 {quadrant.laggards.join(" · ")}
@@ -212,7 +352,7 @@ export function StrategyMatrixPanel({
 
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg bg-slate-50 px-3 py-1.5 text-[10.5px] text-slate-500 tabular-nums dark:bg-slate-950/60 dark:text-slate-400">
             <span>
-              <strong className="text-slate-700 dark:text-slate-200">Crecimiento:</strong>{" "}
+              <strong className="text-slate-700 dark:text-slate-200">Crecimiento + Cobre:</strong>{" "}
               {quadrant.growth_metrics}
             </span>
             <span>
@@ -223,7 +363,7 @@ export function StrategyMatrixPanel({
         </div>
       )}
 
-      {/* Derecha: Mapa de Sesgos Estratégicos por Clase de Activo */}
+      {/* Derecha: Presupuesto Estratégico de Cartera Balanceado (Delta neto 0%) */}
       {biases.length > 0 && (
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] lg:col-span-7 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -232,17 +372,25 @@ export function StrategyMatrixPanel({
                 <PieChart className="h-3.5 w-3.5" />
               </span>
               <span className="text-[11px] font-bold tracking-[0.07em] text-slate-700 uppercase dark:text-slate-300">
-                Sesgos Estratégicos de Cartera
+                Presupuesto Estratégico de Cartera
               </span>
             </div>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              Cruce de Score 0–100 + Cuadrante Macro
-            </span>
+            <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] tabular-nums">
+              {hasWeights && (
+                <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-bold text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300">
+                  Suma {totalTarget}% · Δ neto {netDelta >= 0 ? `+${netDelta}` : netDelta}%
+                </span>
+              )}
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                V4.1 + Cuadrante 3D
+              </span>
+            </div>
           </div>
 
           <div className="mt-3.5 divide-y divide-slate-100 dark:divide-slate-800">
             {biases.map((row) => {
               const st = stanceClasses(row.stance);
+              const deltaVal = row.delta_pct ?? 0;
               return (
                 <div
                   key={row.id}
@@ -252,8 +400,13 @@ export function StrategyMatrixPanel({
                     <div className="text-[13px] font-bold text-slate-900 dark:text-slate-100">
                       {row.asset}
                     </div>
-                    <div className="font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
-                      {row.tickers}
+                    <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
+                      <span>{row.tickers}</span>
+                      {row.base_weight_pct !== undefined && (
+                        <span className="text-slate-400 dark:text-slate-500">
+                          · base {row.base_weight_pct}%
+                        </span>
+                      )}
                     </div>
                   </div>
                   <div className="sm:col-span-3">
@@ -263,9 +416,25 @@ export function StrategyMatrixPanel({
                       {st.icon}
                       {row.stance_label}
                     </span>
+                    {row.target_weight_pct !== undefined && (
+                      <div className="mt-1 font-mono text-[10.5px] font-semibold text-slate-700 tabular-nums dark:text-slate-300">
+                        Obj. {row.target_weight_pct}%{" "}
+                        <span
+                          className={
+                            deltaVal > 0
+                              ? "text-emerald-700 dark:text-emerald-400"
+                              : deltaVal < 0
+                              ? "text-red-700 dark:text-red-400"
+                              : "text-slate-400 dark:text-slate-500"
+                          }
+                        >
+                          ({deltaVal === 0 ? "en base" : `${deltaVal > 0 ? "+" : ""}${deltaVal}%`})
+                        </span>
+                      </div>
+                    )}
                     {row.adjusted_by && (
-                      <span className="mt-1 block text-[10px] font-semibold text-blue-700 dark:text-blue-400">
-                        ↻ Ajustado por: {row.adjusted_by}
+                      <span className="mt-0.5 block text-[10px] font-semibold text-blue-700 dark:text-blue-400">
+                        ↻ {row.adjusted_by}
                       </span>
                     )}
                   </div>
@@ -330,6 +499,21 @@ export function StrategyMatrixPanel({
                   {globalContext.copper_gold_signal.action_note}
                 </p>
               )}
+              {globalContext.eurusd_signal &&
+                globalContext.eurusd_signal.hedging_stance !== "neutral" && (
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2 text-[11px] text-slate-600 dark:border-slate-800 dark:text-slate-300">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Globe className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                      <strong className="text-slate-800 dark:text-slate-100">
+                        Lente divisa EUR:
+                      </strong>{" "}
+                      {globalContext.eurusd_signal.summary}{" "}
+                      <span className="font-semibold text-amber-800 dark:text-amber-300">
+                        ({globalContext.eurusd_signal.label})
+                      </span>
+                    </span>
+                  </div>
+                )}
             </div>
           )}
         </div>
@@ -337,4 +521,3 @@ export function StrategyMatrixPanel({
     </section>
   );
 }
-
