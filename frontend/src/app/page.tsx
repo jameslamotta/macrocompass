@@ -326,7 +326,7 @@ export default function MacroCompassPage() {
           sectionNumber={1}
           eyebrow="Sección 1 · Ejecución y Posicionamiento"
           title="Táctica, Estrategia y Resumen de Módulos"
-          description="Veredicto operativo único, puertas exactas V4.1, plan secuencial por tramos, matriz macro 3D con señal de cobre y trayectoria 3M, cartera balanceada (delta neto 0%), puente a Sección 3 y tabla de los 9 módulos."
+          description="Veredicto operativo único, puertas de confirmación de giro, plan secuencial por tramos, matriz macro 3D con señal de cobre y trayectoria 3M, cartera balanceada (delta neto 0%), puente a Sección 3 y tabla de los 9 módulos."
           isOpen={section1Open}
           onToggle={() => setSection1Open((prev) => !prev)}
           badges={

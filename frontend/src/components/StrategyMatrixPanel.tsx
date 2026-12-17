@@ -382,7 +382,7 @@ export function StrategyMatrixPanel({
                 </span>
               )}
               <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                V4.1 + Cuadrante 3D
+                Señales tácticas + Cuadrante 3D
               </span>
             </div>
           </div>

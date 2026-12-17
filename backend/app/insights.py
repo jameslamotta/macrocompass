@@ -281,9 +281,9 @@ def build_macro_quadrant(scored: pd.DataFrame, latest: pd.Series) -> dict[str, A
         fin_label = "3er eje · Estrés financiero y cobre débil"
         fin_note = (
             "Los datos mensuales aún lucen más benignos, pero el mercado diario (Crédito M5, Cobre y Dólar fuerte) "
-            "marca tensión de liquidez: no perseguir beta cíclica ni semiconductores hasta confirmación V4.1."
+            "marca tensión de liquidez: no perseguir beta cíclica ni semiconductores hasta confirmación de giro."
             if (growth_up or copper_div_monthly)
-            else "Crédito, Cobre y liquidez confirman tensión financiera: priorizar preservación, bonos reales (TIPS/IEF) y compras solo tras giro V4.1."
+            else "Crédito, Cobre y liquidez confirman tensión financiera: priorizar preservación, bonos reales (TIPS/IEF) y compras solo tras confirmación de giro."
         )
     elif caution_active:
         fin_status, fin_tone = "caution", "amber"
@@ -328,7 +328,7 @@ def build_macro_quadrant(scored: pd.DataFrame, latest: pd.Series) -> dict[str, A
             "para activos de crecimiento, tecnología y expansión de múltiplos."
         )
         leaders = (
-            ["Bonos reales / Calidad (TIPS, IEF)", "Liquidez táctica esperando giro V4.1"]
+            ["Bonos reales / Calidad (TIPS, IEF)", "Liquidez táctica esperando confirmación de giro"]
             if stress_active
             else ["Tech y Semiconductores (QQQ, SMH)", "Bolsa EE. UU. (SPY)", "Crédito Corporativo"]
         )
@@ -349,12 +349,12 @@ def build_macro_quadrant(scored: pd.DataFrame, latest: pd.Series) -> dict[str, A
             "lo que favorece rotación cíclica y penaliza la duración larga en bonos."
         )
         leaders = (
-            ["Bonos reales / Duración media (TIPS, IEF)", "Liquidez remunerada (T-Bills)", "Calidad defensiva hasta giro V4.1"]
+            ["Bonos reales / Duración media (TIPS, IEF)", "Liquidez remunerada (T-Bills)", "Calidad defensiva hasta confirmar giro"]
             if stress_active
             else ["Cíclicos e Industria (XLI, XLF)", "Semiconductores / Energía", "Activos reales / Materias primas"]
         )
         laggards = (
-            ["Cíclicos y Semis en caída sin suelo V4.1", "Bonos largos (TLT)"]
+            ["Cíclicos y Semis en caída sin suelo confirmado", "Bonos largos (TLT)"]
             if stress_active
             else ["Bonos largos del Tesoro (TLT)", "Growth muy caro en múltiplos"]
         )
@@ -376,7 +376,7 @@ def build_macro_quadrant(scored: pd.DataFrame, latest: pd.Series) -> dict[str, A
             "La actividad se enfría mientras la inflación cede: la Fed recupera capacidad para recortar tipos. "
             "Los bonos del Tesoro vuelven a actuar como cobertura y conviene preparar compras escalonadas en calidad tech."
         )
-        leaders = ["Bonos del Tesoro (IEF, TLT)", "Calidad defensiva (XLV, XLU)", "Compras escalonadas en QQQ si giro V4.1"]
+        leaders = ["Bonos del Tesoro (IEF, TLT)", "Calidad defensiva (XLV, XLU)", "Compras escalonadas en QQQ si se confirma giro"]
         laggards = ["Cíclicos sensibles al crédito", "Small caps apalancadas"]
 
     g_parts = []
@@ -656,7 +656,7 @@ def build_asset_allocation_biases(
     elif green_confirmed:
         tech_stance = "sobreponderar"
         tech_why = (
-            "Señal V4.1 de compra confirmada (Capitulación o Lavado en V): ventana de alta convicción para acumular líderes tech"
+            "Señal de compra confirmada (Capitulación o Lavado en V): ventana de alta convicción para acumular líderes tech"
             + (" espaciando tramos por freno monetario/recesión." if (monetary_headwind or sahm_alert) else " en tramos disciplinados.")
         )
     elif score_now < cap_max or credit_buy:
@@ -675,7 +675,7 @@ def build_asset_allocation_biases(
         tech_why = "Cuadrante Goldilocks sin sobrecompra extrema ni estrés financiero: viento de cola estructural para crecimiento y semiconductores."
     else:
         tech_stance = "neutral"
-        tech_why = "Mantener posición núcleo sin perseguir subidas; reservar liquidez para retrocesos o confirmación V4.1."
+        tech_why = "Mantener posición núcleo sin perseguir subidas; reservar liquidez para retrocesos o confirmación de giro."
 
     # 2) Renta Variable Amplia y Cíclicos (SPY / RSP / XLI)
     if euph_confirmed or score_now >= euph_min:
@@ -684,9 +684,9 @@ def build_asset_allocation_biases(
     elif green_confirmed:
         eq_stance = "neutral" if sahm_alert else "sobreponderar"
         eq_why = (
-            "Señal V4.1 de compra activa con cautela Sahm: construir exposición amplia (SPY/RSP) gradualmente priorizando calidad."
+            "Señal de compra activa con cautela Sahm: construir exposición amplia (SPY/RSP) gradualmente priorizando calidad."
             if sahm_alert
-            else "Señal V4.1 de compra confirmada: construir exposición amplia (SPY/RSP) acompañando el giro del ciclo."
+            else "Señal de compra confirmada: construir exposición amplia (SPY/RSP) acompañando el giro del ciclo."
         )
     elif score_now < cap_max:
         eq_stance = "sobreponderar"
@@ -696,7 +696,7 @@ def build_asset_allocation_biases(
             eq_stance = "infraponderar" if (fin_stress and score_now < 40.0) else "neutral"
             eq_why = (
                 "Datos mensuales aún en expansión, pero el 3er eje (Crédito M5 y caída del Cobre) marca estrés: "
-                "evitar beta cíclica hasta confirmación de suelo V4.1."
+                "evitar beta cíclica hasta confirmación de suelo."
             )
         else:
             eq_stance = "sobreponderar" if div <= 10 else "neutral"
@@ -716,10 +716,10 @@ def build_asset_allocation_biases(
         def_why = "Refugio útil ante valoraciones tensas, alerta tech o desaceleración con inflación pegajosa."
     elif (green_confirmed or score_now < cap_max) and q_key != "stagflation":
         def_stance = "infraponderar"
-        def_why = "En zonas de capitulación o giro V4.1 conviene rotar progresivamente desde defensivos hacia activos de mayor recuperación."
+        def_why = "En zonas de capitulación o giro confirmado conviene rotar progresivamente desde defensivos hacia activos de mayor recuperación."
     elif green_confirmed and q_key == "stagflation":
         def_stance = "infraponderar" if monetary_headwind else "neutral"
-        def_why = "Giro V4.1 activo en entorno estanflacionario: rotar parcialmente desde defensivos hacia líderes de calidad manteniendo caja prudente."
+        def_why = "Giro de compra activo en entorno estanflacionario: rotar parcialmente desde defensivos hacia líderes de calidad manteniendo caja prudente."
     else:
         def_stance = "neutral"
         def_why = "Conservar un bloque estable de calidad/salud como amortiguador natural de volatilidad."
@@ -747,10 +747,10 @@ def build_asset_allocation_biases(
     elif green_confirmed:
         if monetary_headwind or sahm_alert:
             cash_stance = "neutral"
-            cash_why = "Señal V4.1 activa pero con freno monetario/recesivo: desplegar por tramos conservando reserva táctica para el siguiente escalón."
+            cash_why = "Señal de compra activa pero con freno monetario/recesivo: desplegar por tramos conservando reserva táctica para el siguiente escalón."
         else:
             cash_stance = "infraponderar"
-            cash_why = "Señal V4.1 de compra confirmada sin freno monetario: desplegar liquidez acumulada hacia renta variable de calidad."
+            cash_why = "Señal de compra confirmada sin freno monetario: desplegar liquidez acumulada hacia renta variable de calidad."
     elif score_now >= 65.0 or q_key == "stagflation":
         cash_stance = "sobreponderar"
         cash_why = "No desplegar capital nuevo todavía; mantener colchón táctico remunerado esperando mejores precios."
@@ -761,36 +761,36 @@ def build_asset_allocation_biases(
         cash_stance = "neutral"
         cash_why = "Conservar reserva táctica habitual para oportunidades puntuales o retrocesos hacia <25."
 
-    # --- Ajustes de coherencia con V4.1, Muro de Subidas, Cobre/Crédito y Regla de Tipos Reales ---
+    # --- Ajustes de coherencia con señal confirmada, Muro de Subidas, Cobre/Crédito y Regla de Tipos Reales ---
     tech_adj = eq_adj = def_adj = bond_adj = cash_adj = None
 
     if green_confirmed and (q_key == "stagflation" or score_now >= cap_max):
-        tech_adj = "Señal V4.1 Compra"
+        tech_adj = "Señal de compra"
         if eq_stance == "sobreponderar":
-            eq_adj = "Señal V4.1 Compra"
+            eq_adj = "Señal de compra"
         if monetary_headwind and cash_stance == "neutral":
             cash_adj = "Freno monetario"
 
     if (fin_stress or cu_cool) and q_key in ("goldilocks", "reflation") and score_now < 45.0 and not green_confirmed and score_now >= cap_max:
         eq_adj = "Cobre / Crédito M5"
 
-    # Muro de Subidas activo con Score >= 25 y sin confirmación V4.1: evitar compras prematuras (ej. crédito CCC tenso pero Fed subiendo)
+    # Muro de Subidas activo con Score >= 25 y sin confirmación de giro: evitar compras prematuras (ej. crédito CCC tenso pero Fed subiendo)
     if hike_wall and not green_confirmed and score_now >= cap_max:
         tech_stance = "neutral"
         tech_why = (
             "Muro de Subidas activo (tipos restrictivos + inflación alta bajo SMA200): pese a la tensión de crédito, "
-            "esperar perforación <25 o confirmación de giro V4.1 antes de sobreponderar Tech."
+            "esperar perforación <25 o confirmación de giro antes de sobreponderar Tech."
         )
         tech_adj = "Muro de Subidas"
         eq_stance = "infraponderar"
         eq_why = (
-            "Muro de Subidas con estrés financiero/cobre: evitar beta cíclica y financiar liquidez/bonos reales hasta ver suelo V4.1."
+            "Muro de Subidas con estrés financiero/cobre: evitar beta cíclica y financiar liquidez/bonos reales hasta confirmar suelo."
             if (fin_stress or cu_cool)
-            else "Muro de Subidas activo bajo SMA200: infraponderar cíclicos hasta confirmación de suelo V4.1."
+            else "Muro de Subidas activo bajo SMA200: infraponderar cíclicos hasta confirmación de suelo."
         )
         eq_adj = "Muro de Subidas / Cobre" if (fin_stress or cu_cool) else "Muro de Subidas"
         cash_stance = "sobreponderar"
-        cash_why = "Con Muro de Subidas bloqueando compras plenas, preservar caja remunerada lista para desplegar en el giro V4.1."
+        cash_why = "Con Muro de Subidas bloqueando compras plenas, preservar caja remunerada lista para desplegar cuando se confirme el giro."
         cash_adj = "Muro de Subidas"
 
     cautious_cap = (score_now < cap_max) and (phase_key == "falling_knife" or monetary_headwind or hike_wall)
@@ -1497,9 +1497,9 @@ def build_tactical_radar(
     ]
     top_met = sum(1 for c in top_checks if c["met"])
     if euph_conf_now:
-        t_status, t_tone = "Euforia V4.1 confirmada", "red"
+        t_status, t_tone = "Euforia confirmada", "red"
         t_text = (
-            f"Señal Roja V4.1 activa ({top_met}/4 señales auxiliares): giro de techo confirmado en ciclo maduro. "
+            f"Señal de Euforia activa ({top_met}/4 señales auxiliares): giro de techo confirmado en ciclo maduro. "
             "Ventana prioritaria para ejecutar Recorte 2 y Venta táctica (+20%) en los activos armados de la Sección 3."
         )
     elif top_met >= 3:
@@ -1710,10 +1710,10 @@ def build_tactical_radar(
     ]
     bottom_met = sum(1 for c in bottom_checks if c["met"])
     if green_confirmed_now:
-        b_status = "Señal Verde V4.1 Confirmada"
+        b_status = "Señal de Compra Confirmada"
         b_tone = "green"
         b_text = (
-            f"Las puertas del motor V4.1 están confirmadas ({bottom_met}/4): "
+            f"Todas las puertas de compra están confirmadas ({bottom_met}/4): "
             + ("Capitulación Estructural activa" if cap_conf_now else "Lavado Táctico en V activo")
             + ". Ventana de alta convicción para desplegar tramos de compra"
             + (" espaciando cada entrada por freno monetario." if monetary_headwind_active else ".")
@@ -1722,21 +1722,21 @@ def build_tactical_radar(
         b_status = "Armado · Frenado por Muro de Subidas"
         b_tone = "amber"
         b_text = (
-            f"{bottom_met}/4 puertas V4.1: el miedo ya está armado, pero el Muro de Subidas (tipos restrictivos + inflación alta bajo SMA200) "
+            f"{bottom_met}/4 condiciones activas: el miedo ya está armado, pero el Muro de Subidas (tipos restrictivos + inflación alta bajo SMA200) "
             "bloquea la señal verde para evitar compras prematuras tipo 2022. Preparar niveles y esperar liberación o lavado profundo."
         )
     elif bottom_met >= 3:
-        b_status = "A punto de confirmar giro V4.1"
+        b_status = "A punto de confirmar giro"
         b_tone = "teal"
-        b_text = f"{bottom_met}/4 puertas V4.1 activas: solo falta la última confirmación de precio/rebote para disparar señal verde en el Backtest."
+        b_text = f"{bottom_met}/4 condiciones activas: solo falta la última confirmación de precio/rebote para activar señal de compra."
     elif bottom_met == 2:
-        b_status = "Estabilización inicial (faltan puertas V4.1)"
+        b_status = "Estabilización inicial (falta confirmación)"
         b_tone = "teal"
-        b_text = "2/4 puertas V4.1 activas: el estrés empieza a frenar, pero todavía falta confirmación de rebote y precio antes de cargar tramos 2–3."
+        b_text = "2/4 condiciones activas: el estrés empieza a frenar, pero todavía falta confirmación de rebote y precio antes de cargar tramos 2–3."
     else:
         b_status = "Suelo aún sin confirmar"
         b_tone = "amber"
-        b_text = f"Solo {bottom_met}/4 puertas V4.1 activas: el ajuste sigue en marcha. Limitarse a preparar liquidez y niveles límite."
+        b_text = f"Solo {bottom_met}/4 condiciones activas: el ajuste sigue en marcha. Limitarse a preparar liquidez y niveles límite."
 
     bottom_confirmation = {
         "relevant": bool(buy_plan_allowed or cap_armed_now),
@@ -1748,7 +1748,7 @@ def build_tactical_radar(
         "checks": bottom_checks,
     }
 
-    # --- Plan táctico por tramos (secuencial y 100% coherente con V4.1) ---
+    # --- Plan táctico por tramos (secuencial y 100% coherente con las puertas de confirmación) ---
     if buy_plan_allowed or cap_armed_now:
         t1_blocked_by_wall = bool(hike_wall_now and score_now >= cap_max and not green_confirmed_now)
         t1_met = bool(
@@ -1776,13 +1776,13 @@ def build_tactical_radar(
         elif credit_triggers and credit_buy:
             t1_reading = f"ACTIVO ({credit_triggers[0]}) · Score {score_now:.1f}"
         elif green_confirmed_now:
-            t1_reading = f"ACTIVO (Señal V4.1) · Score {score_now:.1f}"
+            t1_reading = f"ACTIVO (Señal de compra) · Score {score_now:.1f}"
         else:
             t1_reading = f"Score {score_now:.1f} · Sectores US {pct_sec:.0f}%" if pct_sec is not None else f"Score {score_now:.1f}"
 
         tranche_plan = {
             "mode": "buy",
-            "title": "Plan táctico de compras escalonadas (secuencial V4.1)",
+            "title": "Plan táctico de compras escalonadas",
             "steps": [
                 {
                     "id": "t1",
@@ -1808,13 +1808,13 @@ def build_tactical_radar(
                 },
                 {
                     "id": "t3",
-                    "title": "Tramo 3 (45%): Señal Verde V4.1 Confirmada",
+                    "title": "Tramo 3 (45%): Compra Confirmada",
                     "detail": "Sincronizado 1:1 con el Backtest 10A (Capitulación Confirmada o Lavado Táctico en V).",
                     "met": t3_met,
                     "reading": (
-                        "ACTIVO · " + ("Capitulación V4.1" if cap_conf_now else "Lavado en V")
+                        "ACTIVO · " + ("Capitulación confirmada" if cap_conf_now else "Lavado en V")
                         if t3_met
-                        else f"Puertas V4.1: {bottom_met}/4 · Score +{sc_bounce_15d:.1f} (15d)"
+                        else f"Confirmación: {bottom_met}/4 · Score +{sc_bounce_15d:.1f} (15d)"
                     ),
                 },
                 {
@@ -1862,10 +1862,10 @@ def build_tactical_radar(
                 {
                     "id": "s3",
                     "title": "Paso 3: Tramo táctico final / liquidez (+20%, núcleo 55%)",
-                    "detail": "Solo cuando se confirma giro de techo V4.1 (Señal Roja o ≥ 3/4 grietas en ciclo maduro).",
+                    "detail": "Solo cuando se confirma giro de techo (Euforia confirmada o ≥ 3/4 grietas en ciclo maduro).",
                     "met": step3_sell_met,
                     "reading": (
-                        "ACTIVO · Señal Roja V4.1"
+                        "ACTIVO · Euforia confirmada"
                         if euph_conf_now
                         else (f"Confirmación techo {top_met}/4 · ^VXN {vxn_now:.1f}" if vxn_now is not None else f"Confirmación techo {top_met}/4")
                     ),
@@ -1949,13 +1949,13 @@ def build_tactical_radar(
                 deep_zone = round(px * 0.90, 2)
                 deep_label = "−10% spot"
 
-        # Disparador real V4.1 según modo (compra: recuperación SMA20/SMA15; techo: pérdida SMA20)
+        # Disparador de giro según modo (compra: recuperación SMA20/SMA15; techo: pérdida SMA20)
         if buy_plan_allowed or cap_armed_now or (s200 is not None and px < s200):
             trig_px = s20 if stag_bear_now else (s15 or s20)
-            trig_lbl = "Giro V4.1 (SMA20)" if stag_bear_now else "Giro V4.1 (SMA15)"
+            trig_lbl = "Giro alcista (SMA20)" if stag_bear_now else "Giro alcista (SMA15)"
         else:
             trig_px = s20
-            trig_lbl = "Ruptura V4.1 (SMA20)"
+            trig_lbl = "Ruptura bajista (SMA20)"
         trig_dist = round((trig_px / px - 1.0) * 100.0, 1) if (trig_px and px > 0) else None
 
         return {
@@ -2003,14 +2003,14 @@ def build_tactical_radar(
         )
     elif green_confirmed_now:
         if monetary_headwind_active or (sahm_now is not None and sahm_now >= 0.50):
-            exp_band = "95–105% (compra V4.1 escalonada)"
-            exp_note = "Señal Verde V4.1 confirmada con freno monetario/Sahm: desplegar tramos de compra espaciados 3–4 semanas."
+            exp_band = "95–105% (compra escalonada)"
+            exp_note = "Señal de compra confirmada con freno monetario/Sahm: desplegar tramos de compra espaciados 3–4 semanas."
         else:
-            exp_band = "100–110% (compra V4.1 confirmada)"
-            exp_note = "Señal Verde V4.1 confirmada sin freno monetario: desplegar la caja reservada hacia líderes tech y bolsa amplia."
+            exp_band = "100–110% (compra confirmada)"
+            exp_note = "Señal de compra confirmada sin freno monetario: desplegar la caja reservada hacia líderes tech y bolsa amplia."
     elif hike_wall_now and score_now >= cap_max:
         exp_band = "85–95% (pausa por Muro de Subidas)"
-        exp_note = "Muro de Subidas bloqueando compras plenas: no vender por pánico, preservar liquidez y esperar <25 o giro V4.1."
+        exp_note = "Muro de Subidas bloqueando compras plenas: no vender por pánico, preservar liquidez y esperar <25 o giro confirmado."
     elif (buy_plan_allowed or cap_armed_now) and score_now < cap_max:
         if p_key == "falling_knife" or monetary_headwind_active or hike_wall_now:
             exp_band = "85–95% (desplegando Tramo 1)"
@@ -2020,7 +2020,7 @@ def build_tactical_radar(
             exp_note = "Suelo estabilizado en capitulación: desplegar progresivamente la caja reservada hacia líderes tech y bolsa amplia."
     elif score_now < 40.0:
         exp_band = "90–100% (preparando liquidez)"
-        exp_note = "Mantener núcleo invertido sin vender por pánico; reservar caja táctica esperando confirmación V4.1."
+        exp_note = "Mantener núcleo invertido sin vender por pánico; reservar caja táctica esperando confirmación de giro."
     else:
         exp_band = "95–100% (cartera núcleo)"
         exp_note = "Régimen equilibrado: mantener tu asignación estratégica sin sobreoperar."
@@ -2059,8 +2059,8 @@ def build_tactical_radar(
         verdict_catalysts.append(f"Canarios de techo: {canaries_active}/5 activos")
 
     if cycle_mature_now and euph_conf_now:
-        v_key, v_label, v_tone = "tactical_sell", "Venta táctica V4.1 · Reducir riesgo", "red"
-        v_head = "Euforia V4.1 confirmada: ejecutar recortes escalonados (15–30%) en posiciones extendidas y aparcar en liquidez remunerada."
+        v_key, v_label, v_tone = "tactical_sell", "Venta táctica · Reducir riesgo", "red"
+        v_head = "Euforia confirmada: ejecutar recortes escalonados (15–30%) en posiciones extendidas y aparcar en liquidez remunerada."
         v_pace = "Escalonar ventas en activos armados de Sección 3"
         v_next = "Vigilar estabilización de QQQ sobre SMA50 o caída de Top Risk antes de recomprar."
     elif early_warning.get("active") or (trap_active and canaries_active >= 3):
@@ -2070,10 +2070,10 @@ def build_tactical_radar(
         v_next = "Confirmación de venta adicional si QQQ pierde SMA20 × 2d o SMA50 con score ≥ 68."
     elif green_confirmed_now:
         v_key = "buy_confirmed"
-        v_label = "Compra V4.1 Confirmada · Desplegar tramos"
+        v_label = "Compra Confirmada · Desplegar tramos"
         v_tone = "green"
         v_head = (
-            "Capitulación Estructural V4.1 confirmada: ventana de alta convicción para comprar líderes de calidad"
+            "Capitulación estructural confirmada: ventana de alta convicción para comprar líderes de calidad"
             if cap_conf_now
             else "Lavado Táctico en V confirmado: corrección rápida calmada dentro de tendencia alcista primaria"
         ) + (" espaciando cada tramo 3–4 semanas." if monetary_headwind_active else " en tramos disciplinados.")
@@ -2083,37 +2083,37 @@ def build_tactical_radar(
         v_key, v_label, v_tone = "wait_prepare", "Pausa táctica · Muro de Subidas", "amber"
         v_head = (
             "Estrés elevado con suelo armado, pero el Muro de Subidas bloquea compras plenas para evitar trampas bajistas: "
-            "no vender por pánico, mantener caja/bonos reales y esperar señal verde V4.1."
+            "no vender por pánico, mantener caja/bonos reales y esperar señal de compra confirmada."
         )
         v_pace = "Sin prisa · preparar lista y órdenes límite"
         v_next = (
             f"Desbloquear Muro (Policy < +{hike_pol_th:.0f} pb o lavado <18) y cierre QQQ > {target_sma_lbl} (${target_sma_px:.0f})."
             if target_sma_px is not None
-            else f"Desbloquear Muro (Policy < +{hike_pol_th:.0f} pb) y confirmación de rebote V4.1."
+            else f"Desbloquear Muro (Policy < +{hike_pol_th:.0f} pb) y confirmación de rebote."
         )
     elif score_now < cap_max:
-        v_key, v_label, v_tone = "cautious_tranche_1", "Tramo 1 cauteloso · Esperar giro V4.1", "teal"
+        v_key, v_label, v_tone = "cautious_tranche_1", "Tramo 1 cauteloso · Esperar confirmación", "teal"
         v_head = (
-            f"Score en zona de capitulación ({score_now:.1f} < {cap_max:.0f}), pero con {bottom_met}/4 puertas V4.1: "
+            f"Score en zona de capitulación ({score_now:.1f} < {cap_max:.0f}), pero con {bottom_met}/4 condiciones confirmadas: "
             "solo primer tramo pequeño (20–25%) y guardar pólvora seca hasta confirmación."
         )
-        v_pace = "Espaciar tramos 3–4 sem. (freno monetario/caída)" if (monetary_headwind_active or hike_wall_now) else "Tramo 1 ahora · tramos 2–3 al giro V4.1"
+        v_pace = "Espaciar tramos 3–4 sem. (freno monetario/caída)" if (monetary_headwind_active or hike_wall_now) else "Tramo 1 ahora · tramos 2–3 al confirmar giro"
         v_next = (
-            f"Confirmación V4.1 al superar QQQ {target_sma_lbl} (${target_sma_px:.0f}) con rebote de Score (+{sc_bounce_min:.0f}) y Mercado (+{mkt_bounce_min:.0f})."
+            f"Confirmación al superar QQQ {target_sma_lbl} (${target_sma_px:.0f}) con rebote de Score (+{sc_bounce_min:.0f}) y Mercado (+{mkt_bounce_min:.0f})."
             if target_sma_px is not None
             else "Confirmación de rebote en Score, Mercado y precio para liberar Tramo 3."
         )
     elif score_now < 40.0 or cap_armed_now:
-        v_key, v_label, v_tone = "wait_prepare", "Preparar liquidez · Vigilar puertas V4.1", "teal"
+        v_key, v_label, v_tone = "wait_prepare", "Preparar liquidez · Vigilar confirmación", "teal"
         v_head = (
-            f"Entorno de miedo/estrés ({score_now:.1f}/100) con {bottom_met}/4 puertas V4.1 activas: "
+            f"Entorno de miedo/estrés ({score_now:.1f}/100) con {bottom_met}/4 condiciones activas: "
             "mantener núcleo sin vender por pánico y preparar liquidez para el giro confirmado."
         )
         v_pace = "Preparación · sin compras agresivas todavía"
         v_next = (
-            f"Perforar <{cap_max:.0f} (a {to_cap:.1f} pts) o confirmar giro V4.1 sobre {target_sma_lbl} (${target_sma_px:.0f})."
+            f"Perforar <{cap_max:.0f} (a {to_cap:.1f} pts) o confirmar giro sobre {target_sma_lbl} (${target_sma_px:.0f})."
             if target_sma_px is not None
-            else f"Perforar <{cap_max:.0f} (a {to_cap:.1f} pts) o confirmar rebote V4.1."
+            else f"Perforar <{cap_max:.0f} (a {to_cap:.1f} pts) o confirmar rebote."
         )
     elif score_now >= 65.0 or trap_active:
         v_key, v_label, v_tone = "watch_top", "Frenar FOMO · Subir stops", "amber"

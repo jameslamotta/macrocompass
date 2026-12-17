@@ -112,7 +112,7 @@ export function TacticalRadarPanel({
   return (
     <section
       id="tactical-radar-panel"
-      aria-label="Centro táctico V5: veredicto operativo, puertas V4.1, plan por tramos y niveles de ejecución"
+      aria-label="Centro táctico: veredicto operativo, puertas de confirmación, plan por tramos y niveles de ejecución"
       className="scroll-mt-28 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-900"
     >
       {/* Cabecera compacta + métricas de momentum */}
@@ -122,7 +122,7 @@ export function TacticalRadarPanel({
             <Crosshair className="h-3.5 w-3.5" />
           </span>
           <span className="text-[11px] font-bold tracking-[0.07em] text-slate-700 uppercase dark:text-slate-300">
-            Táctica · Veredicto y Puertas V4.1
+            Táctica · Veredicto y Confirmación
           </span>
           <span
             className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${toneBadgeClass(
@@ -328,7 +328,7 @@ export function TacticalRadarPanel({
         </div>
       </div>
 
-      {/* CAPA 2A · EMBUDO DE 4 PUERTAS REALES DE COMPRA V4.1 (espejo 1:1 del Backtest 10A) */}
+      {/* CAPA 2A · EMBUDO DE 4 PUERTAS DE CONFIRMACIÓN DE COMPRA (espejo 1:1 del Backtest 10A) */}
       {bottom_confirmation && bottom_confirmation.relevant && (
         <div
           id="bottom-confirmation-panel"
@@ -337,7 +337,7 @@ export function TacticalRadarPanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[11.5px] font-bold tracking-wide text-slate-800 uppercase dark:text-slate-200">
-                Puertas de Disparo V4.1 · Compra ({bottom_confirmation.met_count}/
+                Puertas de Confirmación · Compra ({bottom_confirmation.met_count}/
                 {bottom_confirmation.total})
               </span>
               <span
@@ -555,7 +555,7 @@ export function TacticalRadarPanel({
         </div>
       )}
 
-      {/* CAPA 4A · NIVELES CLAVE DINÁMICOS (QQQ · SMH · SPY) con disparador V4.1 */}
+      {/* CAPA 4A · NIVELES CLAVE DINÁMICOS (QQQ · SMH · SPY) con disparador de giro y soporte siempre bajo precio */}
       {key_levels && key_levels.length > 0 && (
         <div className="mt-4 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3.5 py-3 dark:border-slate-800 dark:bg-slate-950/40">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -563,7 +563,7 @@ export function TacticalRadarPanel({
               Niveles Operativos ({key_levels.map((l) => l.ticker).join(" · ")})
             </span>
             <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              Gatillo V4.1, siguiente soporte real bajo precio y zona de recorte
+              Nivel de giro, siguiente soporte bajo precio y zona de recorte
             </span>
           </div>
           <div
@@ -593,7 +593,7 @@ export function TacticalRadarPanel({
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600 dark:text-slate-300">
                   {lv.v4_trigger_price != null && (
                     <span className="font-semibold text-blue-700 dark:text-blue-400">
-                      {lv.v4_trigger_label || "Giro V4.1"}: ${lv.v4_trigger_price.toFixed(0)}
+                      {lv.v4_trigger_label || "Nivel de giro"}: ${lv.v4_trigger_price.toFixed(0)}
                       {lv.v4_trigger_dist_pct != null && (
                         <span className="ml-1 text-[10px] opacity-85">
                           ({formatSigned(lv.v4_trigger_dist_pct, "%", 1)})
@@ -687,7 +687,7 @@ export function TacticalRadarPanel({
                     </div>
                   )}
                   <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400">
-                    Preparar lista prioritaria; escalonar entradas según las puertas V4.1 de arriba.
+                    Preparar lista prioritaria; escalonar entradas según las puertas de confirmación de arriba.
                   </p>
                 </div>
               ) : (
