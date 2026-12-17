@@ -159,14 +159,20 @@ export function HeaderBar({
             href="#hero-overview"
             className="rounded-lg px-2.5 py-1 font-semibold text-slate-600 transition hover:bg-white hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
           >
-            Contexto y Temperatura
+            Temperatura y Contexto
+          </a>
+          <a
+            href="#backtest-section"
+            className="rounded-lg px-2.5 py-1 font-semibold text-slate-600 transition hover:bg-white hover:text-blue-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-blue-400"
+          >
+            Backtest 10A
           </a>
           <span className="text-slate-300 dark:text-slate-700">·</span>
           <a
             href="#section-1-overview"
             className="rounded-lg px-2.5 py-1 font-semibold text-slate-700 transition hover:bg-white hover:text-blue-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-blue-400"
           >
-            1. Táctica, Estrategia y Backtest
+            1. Táctica y Estrategia
           </a>
           <a
             href="#section-2-indicators"

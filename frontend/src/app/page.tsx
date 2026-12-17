@@ -74,13 +74,13 @@ export default function MacroCompassPage() {
     const isHero =
       id === "hero-overview" ||
       id === "macro-briefing-card" ||
-      id === "playbook-banner";
+      id === "playbook-banner" ||
+      id === "backtest-section";
     const isSec1 =
       id === "section-1-overview" ||
       id === "tactical-radar-panel" ||
       id === "strategy-matrix-panel" ||
-      id === "components-summary-table" ||
-      id === "backtest-section";
+      id === "components-summary-table";
     const isSec2 =
       id === "section-2-indicators" ||
       id === "section-macro" ||
@@ -278,11 +278,11 @@ export default function MacroCompassPage() {
         )}
 
         {/* ================================================================
-            BLOQUE SUPERIOR SIEMPRE VISIBLE · TEMPERATURA Y CONTEXTO
+            BLOQUE SUPERIOR SIEMPRE VISIBLE · TEMPERATURA, CONTEXTO Y BACKTEST 10A
            ================================================================ */}
         <section
           id="hero-overview"
-          aria-label="Temperatura del mercado y contexto diario"
+          aria-label="Temperatura del mercado, contexto diario y backtest histórico 10A"
           className="scroll-mt-28 space-y-4"
         >
           <PlaybookBanner summary={dashboard.summary} euphoria={euphoria} />
@@ -293,19 +293,27 @@ export default function MacroCompassPage() {
               briefing={dashboard.summary.daily_briefing}
             />
           )}
+
+          {/* Backtest Histórico de Alertas (10 años) */}
+          <BacktestPanel
+            data={backtest}
+            ticker={ticker}
+            loading={btLoading}
+            onSelectTicker={handleSelectTicker}
+          />
         </section>
 
         {/* ================================================================
-            SECCIÓN 1 · TÁCTICA, ESTRATEGIA, RESUMEN Y BACKTEST 10A (DESPLEGABLE · ABIERTA POR DEFECTO)
+            SECCIÓN 1 · TÁCTICA, ESTRATEGIA Y RESUMEN (DESPLEGABLE · ABIERTA POR DEFECTO)
            ================================================================ */}
         <CollapsibleSection
           id="section-1-overview"
           toggleId="toggle-section-1"
           contentId="section-1-content"
           sectionNumber={1}
-          eyebrow="Sección 1 · Ejecución, Posicionamiento y Evidencia Histórica"
-          title="Táctica, Estrategia, Resumen y Backtest 10A"
-          description="Hoja de ruta por tramos, canarios de techo, confirmación de giro, matriz de 4 cuadrantes, sesgos por clase de activo, tabla resumen de los 9 módulos y validación histórica 10A (QQQ, SMH y SPY)."
+          eyebrow="Sección 1 · Ejecución y Posicionamiento"
+          title="Táctica, Estrategia y Resumen de Módulos"
+          description="Hoja de ruta por tramos, canarios de techo, confirmación de giro, matriz de 4 cuadrantes, sesgos por clase de activo y tabla resumen de los 9 módulos."
           isOpen={section1Open}
           onToggle={() => setSection1Open((prev) => !prev)}
           badges={
@@ -349,14 +357,6 @@ export default function MacroCompassPage() {
             macroWeightPct={macroWeightPct}
             marketWeightPct={marketWeightPct}
             topMovers1m={dashboard.summary.top_movers_1m}
-          />
-
-          {/* Backtest Histórico de Alertas (10 años) */}
-          <BacktestPanel
-            data={backtest}
-            ticker={ticker}
-            loading={btLoading}
-            onSelectTicker={handleSelectTicker}
           />
         </CollapsibleSection>
 
