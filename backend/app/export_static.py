@@ -28,6 +28,7 @@ from app.data_fetcher import DataRepository
 from app.euphoria import build_euphoria_payload
 from app.indicators import compute_all_indicators
 from app.llm_briefing import (
+    DEFAULT_GEMINI_MODEL,
     apply_cached_briefing,
     build_briefing_cache_snapshot,
     enrich_daily_briefing_with_gemini,
@@ -66,7 +67,7 @@ def resolve_daily_briefing(
     if mode == "off" or not isinstance(base_briefing, dict):
         return base_briefing if isinstance(base_briefing, dict) else {}
 
-    expected_model = (model or get_env_settings().get("gemini_model") or "gemini-4-hydrogen").strip()
+    expected_model = (model or get_env_settings().get("gemini_model") or DEFAULT_GEMINI_MODEL).strip()
     local_snapshot = load_briefing_cache(briefing_cache_path)
     previous_snapshot = local_snapshot
 

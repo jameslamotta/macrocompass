@@ -1,13 +1,13 @@
-"""Enriquecimiento editorial del briefing diario con Gemini 4 Hydrogen (REST API + fallback determinista).
+"""Enriquecimiento editorial del briefing diario con Gemini Helium (REST API + fallback determinista).
 
 Diseño:
   - Recibe el payload cuantitativo ya calculado (Score 0–100, M1–M9, cuadrante, confirmación de suelo,
     pulso industrial Cobre/Oro, dólar UUP, análogo histórico 10A, cambios 1D/5D y resumen Big Tech/Semis).
-  - Llama a `gemini-4-hydrogen` (por defecto) mediante REST `v1beta/models/{model}:generateContent`
-    con cabecera `x-goog-api-key`, `thinkingConfig.thinkingLevel`, JSON estructurado (`responseJsonSchema`)
-    y Google Search Grounding opcional para incorporar el catalizador macro/tech real de la sesión.
-  - Respeta las reglas de la familia Gemini 4: NO envía `temperature`, `top_p`, `top_k` ni `candidateCount`,
-    y no impone un `maxOutputTokens` bajo que pueda truncar tokens de pensamiento.
+  - Llama a `gemini-helium` (por defecto) mediante REST `v1beta/models/{model}:generateContent`
+    con cabecera `x-goog-api-key`, `thinkingConfig.thinkingLevel`, JSON estructurado (`responseMimeType`)
+    y Google Search Grounding opcional/condicional para incorporar el catalizador macro/tech real de la sesión.
+  - Respeta las reglas de la familia Gemini 4 / Helium: NO envía `temperature`, `top_p`, `top_k` ni
+    `candidateCount`, y no impone un `maxOutputTokens` bajo que pueda truncar tokens de pensamiento.
   - Valida estrictamente la salida (2–4 párrafos, 3 tarjetas tácticas, cero menciones a BofA/BoA), aplica
     reintentos con backoff exponencial ante picos transitorios 5xx/503 y hace fallback transparente al
     briefing determinista ante cualquier fallo persistente o si falta `GEMINI_API_KEY`.
@@ -30,7 +30,14 @@ from app.config import get_env_settings
 logger = logging.getLogger(__name__)
 
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
-VALID_THINKING_LEVELS = {"LOW", "MEDIUM", "HIGH", "XHIGH"}
+DEFAULT_GEMINI_MODEL = "gemini-helium"
+VALID_THINKING_LEVELS = {"MINIMAL", "LOW", "MEDIUM", "HIGH", "XHIGH"}
+_MODEL_LABELS: dict[str, str] = {
+    "gemini-helium": "Gemini Helium",
+    "gemini-4-hydrogen": "Gemini 4 Hydrogen",
+    "gemini-4-neon": "Gemini 4 Neon",
+    "gemini-4-carbon": "Gemini 4 Carbon",
+}
 BRIEFING_CACHE_SCORE_TOLERANCE = 1.5
 _CACHED_EDITORIAL_KEYS: tuple[str, ...] = (
     "headline",
@@ -113,7 +120,7 @@ def _compact_facts_for_llm(
     dashboard: dict[str, Any],
     euphoria: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Construye un resumen JSON compacto y 100% factual para enviar a Gemini 4 Hydrogen."""
+    """Construye un resumen JSON compacto y 100% factual para enviar a Gemini Helium."""
     summary = dashboard.get("summary") or {}
     radar = summary.get("tactical_radar") or {}
     quad = summary.get("macro_quadrant") or {}
@@ -767,7 +774,7 @@ def enrich_daily_briefing_with_gemini(
     timeout_sec: float = 90.0,
     retry_delays: tuple[float, ...] = (5.0, 12.0, 25.0),
 ) -> dict[str, Any]:
-    """Enriquece in-place `dashboard['summary']['daily_briefing']` con Gemini 4 Hydrogen.
+    """Enriquece in-place `dashboard['summary']['daily_briefing']` con Gemini Helium.
 
     Devuelve el dict `daily_briefing` final. Si falta `GEMINI_API_KEY` o cualquier paso falla,
     preserva íntegro el briefing determinista con `source='deterministic'`.
@@ -779,7 +786,7 @@ def enrich_daily_briefing_with_gemini(
 
     env = get_env_settings()
     key = (api_key if api_key is not None else env.get("gemini_api_key")) or ""
-    model_id = (model or env.get("gemini_model") or "gemini-4-hydrogen").strip()
+    model_id = (model or env.get("gemini_model") or DEFAULT_GEMINI_MODEL).strip()
     think_lvl = (thinking_level or env.get("gemini_thinking_level") or "MEDIUM").strip().upper()
     grounding, grounding_reasons = _resolve_grounding_setting(
         enable_grounding,
@@ -810,7 +817,7 @@ def enrich_daily_briefing_with_gemini(
     if grounding:
         attempts.append((False, True, think_lvl))
     attempts.append((False, False, think_lvl))
-    if think_lvl != "LOW":
+    if think_lvl not in ("MINIMAL", "LOW"):
         attempts.append((False, False, "LOW"))
 
     max_retries = len(retry_delays)
@@ -843,7 +850,7 @@ def enrich_daily_briefing_with_gemini(
                     exc,
                 )
                 # Si falla por timeout con grounding, json_mode o thinking alto, pasar rápido al siguiente fallback
-                if use_g or use_jm or cur_think != "LOW":
+                if use_g or use_jm or cur_think not in ("MINIMAL", "LOW"):
                     break
                 if retry_idx < max_retries:
                     delay = retry_delays[retry_idx]
@@ -963,7 +970,7 @@ def enrich_daily_briefing_with_gemini(
             enriched.update(validated)
             enriched["source"] = "gemini"
             enriched["model"] = model_id
-            enriched["model_label"] = "Gemini 4 Hydrogen" if model_id == "gemini-4-hydrogen" else model_id
+            enriched["model_label"] = _MODEL_LABELS.get(model_id, model_id)
             enriched["grounded"] = bool(use_g and (sources or validated.get("market_catalyst")))
             enriched["cached"] = False
             if sources:

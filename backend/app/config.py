@@ -160,7 +160,7 @@ def get_env_settings() -> dict[str, Any]:
         "db_path": Path(os.getenv("MACROCOMPASS_DB_PATH", str(DEFAULT_DB_PATH))),
         "dashboard_url": os.getenv("DASHBOARD_URL", "").strip() or None,
         "gemini_api_key": os.getenv("GEMINI_API_KEY", "").strip() or None,
-        "gemini_model": os.getenv("GEMINI_MODEL", "gemini-4-hydrogen").strip() or "gemini-4-hydrogen",
+        "gemini_model": os.getenv("GEMINI_MODEL", "gemini-helium").strip() or "gemini-helium",
         "gemini_thinking_level": os.getenv("GEMINI_THINKING_LEVEL", "MEDIUM").strip().upper() or "MEDIUM",
         "gemini_enable_grounding": grounding_mode == "always",
         "gemini_grounding_mode": grounding_mode,

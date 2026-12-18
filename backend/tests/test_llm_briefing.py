@@ -1,4 +1,4 @@
-"""Tests para el análogo histórico 10A, pulso reciente 1D/5D y enriquecimiento con Gemini 4 Hydrogen."""
+"""Tests para el análogo histórico 10A, pulso reciente 1D/5D y enriquecimiento con Gemini Helium."""
 
 from __future__ import annotations
 
@@ -77,7 +77,7 @@ def test_gemini_enrichment_falls_back_cleanly_without_api_key(monkeypatch):
     assert result["headline"] == orig_headline
 
 
-def test_gemini_4_hydrogen_request_contract_grounding_and_validation(monkeypatch):
+def test_gemini_helium_request_contract_grounding_and_validation(monkeypatch):
     _, dash = _build_synthetic_dashboard()
     captured: list[dict[str, Any]] = []
 
@@ -120,20 +120,20 @@ def test_gemini_4_hydrogen_request_contract_grounding_and_validation(monkeypatch
     res = enrich_daily_briefing_with_gemini(
         dash,
         api_key="test-key-123",
-        model="gemini-4-hydrogen",
+        model="gemini-helium",
         thinking_level="MEDIUM",
         enable_grounding=True,
     )
 
     assert len(captured) == 1
     req = captured[0]
-    assert req["url"].endswith("/models/gemini-4-hydrogen:generateContent")
+    assert req["url"].endswith("/models/gemini-helium:generateContent")
     assert req["headers"]["x-goog-api-key"] == "test-key-123"
     gen_cfg = req["body"]["generationConfig"]
     assert gen_cfg["thinkingConfig"] == {"thinkingLevel": "MEDIUM"}
     assert gen_cfg["responseMimeType"] == "application/json"
     assert "responseJsonSchema" not in gen_cfg
-    # Reglas oficiales Gemini 4: no enviar temperature/top_p/top_k/candidateCount
+    # Reglas oficiales Gemini 4 / Helium: no enviar temperature/top_p/top_k/candidateCount
     for forbidden in ("temperature", "topP", "top_p", "topK", "top_k", "candidateCount"):
         assert forbidden not in gen_cfg
     assert req["body"]["tools"] == [{"google_search": {}}]
@@ -142,8 +142,8 @@ def test_gemini_4_hydrogen_request_contract_grounding_and_validation(monkeypatch
     assert "eurusd" not in user_prompt
 
     assert res["source"] == "gemini"
-    assert res["model"] == "gemini-4-hydrogen"
-    assert res["model_label"] == "Gemini 4 Hydrogen"
+    assert res["model"] == "gemini-helium"
+    assert res["model_label"] == "Gemini Helium"
     assert res["grounded"] is True
     assert 2 <= len(res["paragraphs"]) <= 4
     assert len(res["tactical_brief"]) == 3
@@ -225,7 +225,7 @@ def test_gemini_retries_without_grounding_on_429_and_succeeds(monkeypatch):
     res = enrich_daily_briefing_with_gemini(dash, api_key="test-key", enable_grounding=True)
     assert calls == [True, False]
     assert res["source"] == "gemini"
-    assert res["model"] == "gemini-4-hydrogen"
+    assert res["model"] == "gemini-helium"
     assert res["grounded"] is False
 
 
@@ -267,7 +267,7 @@ def test_gemini_retries_on_transient_503_and_succeeds(monkeypatch):
     )
     assert n_calls == 3
     assert res["source"] == "gemini"
-    assert res["model"] == "gemini-4-hydrogen"
+    assert res["model"] == "gemini-helium"
 
 
 def test_gemini_falls_back_cleanly_after_503_exhausted(monkeypatch):
@@ -334,7 +334,7 @@ def test_gemini_falls_back_to_plain_mode_on_json_mode_timeout(monkeypatch):
     )
     assert modes_called == [(True, "MEDIUM"), (False, "MEDIUM")]
     assert res["source"] == "gemini"
-    assert res["model"] == "gemini-4-hydrogen"
+    assert res["model"] == "gemini-helium"
 
 
 def test_gemini_euphoria_mode_activates_in_uptrend_and_suppresses_in_correction(monkeypatch):
@@ -561,7 +561,7 @@ def test_briefing_cache_reuse_invalidation_and_cache_only_mode(tmp_path, monkeyp
         )
 
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
-    monkeypatch.setenv("GEMINI_MODEL", "gemini-4-hydrogen")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-helium")
     monkeypatch.setenv("GEMINI_ENABLE_GROUNDING", "conditional")
     monkeypatch.setattr("app.llm_briefing.requests.post", fake_post)
 
@@ -570,6 +570,8 @@ def test_briefing_cache_reuse_invalidation_and_cache_only_mode(tmp_path, monkeyp
     res1 = resolve_daily_briefing(dash1, llm_mode="auto", briefing_cache_path=cache_file)
     assert api_calls == 1
     assert res1["source"] == "gemini"
+    assert res1["model"] == "gemini-helium"
+    assert res1["model_label"] == "Gemini Helium"
     assert res1["cached"] is False
     assert cache_file.is_file()
 
@@ -611,8 +613,8 @@ def test_briefing_cache_hydrates_from_published_dashboard_url(tmp_path, monkeypa
     published_dash = _calm_tuesday_dashboard()
     published_dash["summary"]["daily_briefing"].update(_valid_gemini_briefing_json())
     published_dash["summary"]["daily_briefing"]["source"] = "gemini"
-    published_dash["summary"]["daily_briefing"]["model"] = "gemini-4-hydrogen"
-    published_dash["summary"]["daily_briefing"]["model_label"] = "Gemini 4 Hydrogen"
+    published_dash["summary"]["daily_briefing"]["model"] = "gemini-helium"
+    published_dash["summary"]["daily_briefing"]["model_label"] = "Gemini Helium"
     published_dash["summary"]["daily_briefing"]["grounded"] = False
 
     def fake_get(url: str, timeout: float):
@@ -622,7 +624,7 @@ def test_briefing_cache_hydrates_from_published_dashboard_url(tmp_path, monkeypa
         raise AssertionError("No debería llamar a Gemini API cuando existe briefing publicado válido")
 
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
-    monkeypatch.setenv("GEMINI_MODEL", "gemini-4-hydrogen")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-helium")
     monkeypatch.setattr("app.llm_briefing.requests.get", fake_get)
     monkeypatch.setattr("app.llm_briefing.requests.post", fail_post)
 
@@ -640,14 +642,53 @@ def test_briefing_cache_hydrates_from_published_dashboard_url(tmp_path, monkeypa
     saved = load_briefing_cache(cache_file)
     assert saved is not None and saved["as_of_date"] == "2026-12-15"
 
-    # Verifica invalidación por deriva fuerte de score (>= 1.5 pts)
+    # Verifica invalidación por deriva fuerte de score (>= 1.5 pts) y por cambio de modelo
     drifted = _calm_tuesday_dashboard()
     drifted["summary"]["growth_macro_score"] = 54.0
-    ok, reason = is_cached_briefing_reusable(saved, drifted, model="gemini-4-hydrogen")
+    ok, reason = is_cached_briefing_reusable(saved, drifted, model="gemini-helium")
     assert ok is False
     assert reason.startswith("score_drifted:")
+
+    ok_model, reason_model = is_cached_briefing_reusable(saved, _calm_tuesday_dashboard(), model="gemini-4-hydrogen")
+    assert ok_model is False
+    assert reason_model == "model_mismatch:gemini-helium!=gemini-4-hydrogen"
+
     assert build_briefing_cache_snapshot(published_dash) is not None
     save_briefing_cache(cache_file, saved)
+
+
+def test_gemini_helium_supports_minimal_thinking_level(monkeypatch):
+    captured_levels: list[str] = []
+
+    def fake_post(url: str, headers: dict[str, str], json: dict[str, Any], timeout: float):
+        lvl = (json.get("generationConfig", {}).get("thinkingConfig") or {}).get("thinkingLevel", "")
+        captured_levels.append(lvl)
+        return _FakeResponse(
+            200,
+            {
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [{"text": __import__("json").dumps(_valid_gemini_briefing_json(), ensure_ascii=False)}]
+                        }
+                    }
+                ]
+            },
+        )
+
+    monkeypatch.setattr("app.llm_briefing.requests.post", fake_post)
+    res = enrich_daily_briefing_with_gemini(
+        _calm_tuesday_dashboard(),
+        api_key="test-key",
+        model="gemini-helium",
+        thinking_level="MINIMAL",
+        enable_grounding=False,
+    )
+    assert captured_levels == ["MINIMAL"]
+    assert res["source"] == "gemini"
+    assert res["model"] == "gemini-helium"
+    assert res["model_label"] == "Gemini Helium"
+
 
 
 
