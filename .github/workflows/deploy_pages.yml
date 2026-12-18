@@ -2,15 +2,17 @@ name: Deploy MacroCompass Dashboard (GitHub Pages)
 
 on:
   schedule:
-    # 1) 22:23 UTC lun-vie (tras cierre de NY y datos FRED diarios)
-    - cron: "23 22 * * 1-5"
-    # 2) 04:17 UTC mar-sáb (respaldo nocturno tras datos tardíos de FRED)
-    - cron: "17 4 * * 2-6"
-    # 3) 06:13 UTC mar-sáb (respaldo antes de las 07:30 CET)
-    - cron: "13 6 * * 2-6"
+    # Único respaldo diario tras la tarea programada de las 07:15 CET (reutiliza caché por as_of_date -> 0 llamadas extra a Gemini)
+    - cron: "47 6 * * 2-6"
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      force_llm:
+        description: "Forzar nueva llamada a Gemini ignorando la caché del briefing"
+        type: boolean
+        required: false
+        default: false
   repository_dispatch:
     types: [daily-refresh, deploy-pages]
 
@@ -41,6 +43,14 @@ jobs:
       - name: Install backend dependencies
         run: pip install -r backend/requirements.txt
 
+      - name: Restore Gemini briefing cache
+        uses: actions/cache@v4
+        with:
+          path: backend/data/briefing_cache.json
+          key: macrocompass-briefing-${{ github.run_id }}
+          restore-keys: |
+            macrocompass-briefing-
+
       - name: Export latest FRED & Yahoo Finance data to static JSON
         working-directory: backend
         env:
@@ -48,11 +58,22 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: "gemini-4-hydrogen"
           GEMINI_THINKING_LEVEL: "MEDIUM"
-          GEMINI_ENABLE_GROUNDING: "true"
+          GEMINI_ENABLE_GROUNDING: "conditional"
           CACHE_TTL_HOURS: "0"
         run: |
-          python -m app.export_static --out ../frontend/public/data --force-refresh
-          python -c "import json; d=json.load(open('../frontend/public/data/dashboard.json')); e=json.load(open('../frontend/public/data/euphoria.json')); b=d['summary'].get('daily_briefing') or {}; src=b.get('model_label') or b.get('source','deterministic'); print('### MacroCompass Export\n- Cierre: **' + str(d['as_of_date']) + '**\n- Score: **' + str(d['summary']['growth_macro_score']) + '/100** (' + str(d['summary']['regime']['label']) + ')\n- Briefing: **' + str(src) + '**\n- Big Tech/Semis: ' + str(len(e['assets'])) + ' activos · ' + str(e['summary']['headline']))" >> "$GITHUB_STEP_SUMMARY"
+          LLM_MODE="auto"
+          if [ "${{ github.event_name }}" = "push" ]; then
+            LLM_MODE="cache-only"
+          elif [ "${{ inputs.force_llm }}" = "true" ] || [ "${{ github.event.client_payload.force_llm }}" = "true" ]; then
+            LLM_MODE="force"
+          fi
+          python -m app.export_static \
+            --out ../frontend/public/data \
+            --force-refresh \
+            --llm-mode "$LLM_MODE" \
+            --briefing-cache data/briefing_cache.json \
+            --published-dashboard-url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data/dashboard.json"
+          python -c "import json; d=json.load(open('../frontend/public/data/dashboard.json')); e=json.load(open('../frontend/public/data/euphoria.json')); b=d['summary'].get('daily_briefing') or {}; src=b.get('model_label') or b.get('source','deterministic'); origin=('caché · 0 llamadas API' if b.get('cached') else ('API · grounding=' + ('sí' if b.get('grounded') else 'no'))) if b.get('source')=='gemini' else 'determinista'; print('### MacroCompass Export\n- Cierre: **' + str(d['as_of_date']) + '**\n- Score: **' + str(d['summary']['growth_macro_score']) + '/100** (' + str(d['summary']['regime']['label']) + ')\n- Briefing: **' + str(src) + '** (' + origin + ')\n- Big Tech/Semis: ' + str(len(e['assets'])) + ' activos · ' + str(e['summary']['headline']))" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v4

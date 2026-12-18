@@ -9,9 +9,17 @@ import pandas as pd
 
 from app.config import load_weights_config
 from app.data_fetcher import align_all_to_trading_calendar
+from app.export_static import resolve_daily_briefing
 from app.indicators import compute_all_indicators
 from app.insights import compute_historical_analog, compute_recent_shifts
-from app.llm_briefing import enrich_daily_briefing_with_gemini
+from app.llm_briefing import (
+    build_briefing_cache_snapshot,
+    enrich_daily_briefing_with_gemini,
+    is_cached_briefing_reusable,
+    load_briefing_cache,
+    save_briefing_cache,
+    should_enable_grounding,
+)
 from app.scoring import build_dashboard_payload, compute_module_scores_and_composite
 from tests.conftest import generate_synthetic_raw_data
 
@@ -425,6 +433,222 @@ def test_gemini_euphoria_mode_activates_in_uptrend_and_suppresses_in_correction(
     usr_cold = captured[-1]["contents"][0]["parts"][0]["text"]
     assert "MODO EUFORIA / VIGILANCIA DE TECHO ACTIVO" not in usr_cold
     assert '"euphoria_mode_active":false' in usr_cold
+
+
+def _calm_tuesday_dashboard() -> dict[str, Any]:
+    return {
+        "as_of_date": "2026-12-15",  # Martes
+        "summary": {
+            "growth_macro_score": 52.0,
+            "regime": {"key": "neutral", "label": "Neutral"},
+            "zone_thresholds": {"capitulation_max": 25.0, "euphoria_min": 76.0},
+            "early_warning_tech": {"active": False},
+            "credit_priority_buy": False,
+            "tactical_radar": {
+                "goldilocks_trap": {"active": False},
+                "euphoria_confirmed": False,
+                "capitulation_confirmed": False,
+                "v_washout": {"active": False},
+            },
+            "daily_briefing": {
+                "headline": "Escenario neutral determinista",
+                "paragraphs": ["Párrafo determinista 1.", "Párrafo determinista 2."],
+                "source": "deterministic",
+                "recent_shifts": {
+                    "score_1d_delta": 0.4,
+                    "spy_1d_pct": 0.3,
+                    "qqq_1d_pct": 0.5,
+                    "smh_1d_pct": 0.8,
+                },
+                "historical_analog": {"date": "2019-06-10", "similarity_pct": 81},
+            },
+        },
+        "modules": [],
+    }
+
+
+def _valid_gemini_briefing_json() -> dict[str, Any]:
+    return {
+        "headline": "Ciclo en equilibrio: disciplina táctica sin extremos ni prisas",
+        "paragraphs": [
+            "Al cierre de la sesión, MacroCompass se mantiene en territorio neutral con el bloque Macro y Mercado & Posicionamiento equilibrados, sin tensiones extremas en crédito ni volatilidad.",
+            "Con tipos reales moderados y amplitud constructiva, el plan prioriza mantener la exposición estructural y esperar señales claras en extremos o alertas tecnológicas antes de mover tramos tácticos.",
+        ],
+        "tactical_brief": [
+            {"label": "Escenario", "text": "Régimen neutral sin señales de capitulación ni euforia."},
+            {"label": "Vigilancia", "text": "Seguir amplitud sobre SMA50, crédito HY y pulso Cobre/Oro."},
+            {"label": "Plan táctico", "text": "Mantener cartera estructural y conservar pólvora seca."},
+        ],
+        "market_catalyst": "",
+        "watch_next": "Próximo dato de inflación PCE y cierre semanal de QQQ y SMH.",
+    }
+
+
+def test_conditional_grounding_triggers_only_on_relevant_events(monkeypatch):
+    calm = _calm_tuesday_dashboard()
+    enabled, reasons = should_enable_grounding(calm)
+    assert enabled is False
+    assert reasons == []
+
+    # 1) Cierre semanal (viernes 2026-12-18)
+    friday = json.loads(json.dumps(calm))
+    friday["as_of_date"] = "2026-12-18"
+    en_fri, r_fri = should_enable_grounding(friday)
+    assert en_fri is True
+    assert "weekly_close_friday" in r_fri
+
+    # 2) Cambio de régimen frente al snapshot previo
+    prev = {"as_of_date": "2026-12-14", "regime_key": "fear"}
+    en_reg, r_reg = should_enable_grounding(calm, previous_snapshot=prev)
+    assert en_reg is True
+    assert "regime_change:fear->neutral" in r_reg
+
+    # 3) Movimiento diario brusco en semiconductores (SMH >= 3%)
+    shock = json.loads(json.dumps(calm))
+    shock["summary"]["daily_briefing"]["recent_shifts"]["smh_1d_pct"] = -3.4
+    en_shk, r_shk = should_enable_grounding(shock)
+    assert en_shk is True
+    assert "smh_1d_move" in r_shk
+
+    # 4) Integración en enrich_daily_briefing_with_gemini con GEMINI_ENABLE_GROUNDING=conditional
+    captured_tools: list[bool] = []
+
+    def fake_post(url: str, headers: dict[str, str], json: dict[str, Any], timeout: float):
+        captured_tools.append("tools" in json)
+        return _FakeResponse(
+            200,
+            {
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [{"text": __import__("json").dumps(_valid_gemini_briefing_json(), ensure_ascii=False)}]
+                        }
+                    }
+                ]
+            },
+        )
+
+    monkeypatch.setenv("GEMINI_ENABLE_GROUNDING", "conditional")
+    monkeypatch.setattr("app.llm_briefing.requests.post", fake_post)
+
+    res_calm = enrich_daily_briefing_with_gemini(json.loads(json.dumps(calm)), api_key="test-key")
+    assert res_calm["source"] == "gemini"
+    assert res_calm["grounded"] is False
+
+    res_fri = enrich_daily_briefing_with_gemini(friday, api_key="test-key")
+    assert res_fri["source"] == "gemini"
+    assert captured_tools == [False, True]
+
+
+def test_briefing_cache_reuse_invalidation_and_cache_only_mode(tmp_path, monkeypatch):
+    cache_file = tmp_path / "briefing_cache.json"
+    api_calls = 0
+
+    def fake_post(url: str, headers: dict[str, str], json: dict[str, Any], timeout: float):
+        nonlocal api_calls
+        api_calls += 1
+        return _FakeResponse(
+            200,
+            {
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [{"text": __import__("json").dumps(_valid_gemini_briefing_json(), ensure_ascii=False)}]
+                        }
+                    }
+                ]
+            },
+        )
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-4-hydrogen")
+    monkeypatch.setenv("GEMINI_ENABLE_GROUNDING", "conditional")
+    monkeypatch.setattr("app.llm_briefing.requests.post", fake_post)
+
+    # 1) Primera ejecución (auto): cache miss -> 1 llamada API y guarda caché local
+    dash1 = _calm_tuesday_dashboard()
+    res1 = resolve_daily_briefing(dash1, llm_mode="auto", briefing_cache_path=cache_file)
+    assert api_calls == 1
+    assert res1["source"] == "gemini"
+    assert res1["cached"] is False
+    assert cache_file.is_file()
+
+    # 2) Segunda ejecución mismo día con micro-variación de 0.4 pts (< 1.5) -> cache HIT (0 llamadas API)
+    dash2 = _calm_tuesday_dashboard()
+    dash2["summary"]["growth_macro_score"] = 52.4
+    dash2["summary"]["daily_briefing"]["recent_shifts"]["spy_1d_pct"] = 0.6
+    res2 = resolve_daily_briefing(dash2, llm_mode="auto", briefing_cache_path=cache_file)
+    assert api_calls == 1
+    assert res2["source"] == "gemini"
+    assert res2["cached"] is True
+    # Preserva las métricas frescas del build actual
+    assert res2["recent_shifts"]["spy_1d_pct"] == 0.6
+
+    # 3) Modo cache-only en push cuando cambia la fecha -> 0 llamadas API y NO sobrescribe caché válida
+    dash_next = _calm_tuesday_dashboard()
+    dash_next["as_of_date"] = "2026-12-16"
+    res_push = resolve_daily_briefing(dash_next, llm_mode="cache-only", briefing_cache_path=cache_file)
+    assert api_calls == 1
+    assert res_push["source"] == "deterministic"
+    assert load_briefing_cache(cache_file)["as_of_date"] == "2026-12-15"
+
+    # 4) Modo auto en la nueva fecha -> cache miss -> nueva llamada API y actualiza caché
+    res_next = resolve_daily_briefing(dash_next, llm_mode="auto", briefing_cache_path=cache_file)
+    assert api_calls == 2
+    assert res_next["source"] == "gemini"
+    assert res_next["cached"] is False
+    assert load_briefing_cache(cache_file)["as_of_date"] == "2026-12-16"
+
+    # 5) Modo force mismo día -> ignora caché y fuerza llamada API
+    res_force = resolve_daily_briefing(_calm_tuesday_dashboard(), llm_mode="force", briefing_cache_path=cache_file)
+    assert api_calls == 3
+    assert res_force["source"] == "gemini"
+    assert res_force["cached"] is False
+
+
+def test_briefing_cache_hydrates_from_published_dashboard_url(tmp_path, monkeypatch):
+    cache_file = tmp_path / "briefing_cache.json"
+    published_dash = _calm_tuesday_dashboard()
+    published_dash["summary"]["daily_briefing"].update(_valid_gemini_briefing_json())
+    published_dash["summary"]["daily_briefing"]["source"] = "gemini"
+    published_dash["summary"]["daily_briefing"]["model"] = "gemini-4-hydrogen"
+    published_dash["summary"]["daily_briefing"]["model_label"] = "Gemini 4 Hydrogen"
+    published_dash["summary"]["daily_briefing"]["grounded"] = False
+
+    def fake_get(url: str, timeout: float):
+        return _FakeResponse(200, published_dash)
+
+    def fail_post(*args, **kwargs):
+        raise AssertionError("No debería llamar a Gemini API cuando existe briefing publicado válido")
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-4-hydrogen")
+    monkeypatch.setattr("app.llm_briefing.requests.get", fake_get)
+    monkeypatch.setattr("app.llm_briefing.requests.post", fail_post)
+
+    # Sin caché local, un push (cache-only) recupera el briefing de GitHub Pages e hidrata el caché local
+    fresh_dash = _calm_tuesday_dashboard()
+    res = resolve_daily_briefing(
+        fresh_dash,
+        llm_mode="cache-only",
+        briefing_cache_path=cache_file,
+        published_dashboard_url="https://example.github.io/macrocompass/data/dashboard.json",
+    )
+    assert res["source"] == "gemini"
+    assert res["cached"] is True
+    assert cache_file.is_file()
+    saved = load_briefing_cache(cache_file)
+    assert saved is not None and saved["as_of_date"] == "2026-12-15"
+
+    # Verifica invalidación por deriva fuerte de score (>= 1.5 pts)
+    drifted = _calm_tuesday_dashboard()
+    drifted["summary"]["growth_macro_score"] = 54.0
+    ok, reason = is_cached_briefing_reusable(saved, drifted, model="gemini-4-hydrogen")
+    assert ok is False
+    assert reason.startswith("score_drifted:")
+    assert build_briefing_cache_snapshot(published_dash) is not None
+    save_briefing_cache(cache_file, saved)
+
 
 
 

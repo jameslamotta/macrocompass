@@ -15,8 +15,10 @@ Diseño:
 
 from __future__ import annotations
 
+from datetime import date
 import json
 import logging
+from pathlib import Path
 import re
 import time
 from typing import Any
@@ -29,6 +31,19 @@ logger = logging.getLogger(__name__)
 
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 VALID_THINKING_LEVELS = {"LOW", "MEDIUM", "HIGH", "XHIGH"}
+BRIEFING_CACHE_SCORE_TOLERANCE = 1.5
+_CACHED_EDITORIAL_KEYS: tuple[str, ...] = (
+    "headline",
+    "paragraphs",
+    "tactical_brief",
+    "market_catalyst",
+    "watch_next",
+    "source",
+    "model",
+    "model_label",
+    "grounded",
+    "sources",
+)
 
 BRIEFING_JSON_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -437,6 +452,309 @@ def _compute_retry_sleep(base_delay: float, resp: requests.Response | None = Non
     return base_delay
 
 
+def _safe_float(val: Any) -> float | None:
+    if val is None or isinstance(val, bool):
+        return None
+    try:
+        return float(val)
+    except (TypeError, ValueError):
+        return None
+
+
+def _compute_euphoria_mode_active(
+    dashboard: dict[str, Any],
+    euphoria: dict[str, Any] | None = None,
+) -> bool:
+    summary = dashboard.get("summary") or {}
+    radar = summary.get("tactical_radar") or {}
+    if bool((radar.get("goldilocks_trap") or {}).get("active")):
+        return True
+    if not isinstance(euphoria, dict) or not euphoria.get("assets"):
+        return False
+    tr = euphoria.get("top_risk")
+    if not isinstance(tr, dict) or tr.get("phase") == "correction":
+        return False
+    eu_summary = euphoria.get("summary") or {}
+    counts = eu_summary.get("counts") or {}
+    tr_score = float(tr.get("score") or 0.0)
+    trim_n = int(counts.get("trim1") or 0) + int(counts.get("trim2") or 0) + int(counts.get("sell") or 0)
+    watch_n = int(counts.get("watch") or 0)
+    armed_n = sum(1 for a in (euphoria.get("assets") or []) if isinstance(a, dict) and a.get("armed"))
+    g_score = float(summary.get("growth_macro_score") or 0.0)
+    return tr_score >= 35.0 or trim_n > 0 or armed_n > 0 or watch_n >= 3 or g_score >= 68.0
+
+
+def should_enable_grounding(
+    dashboard: dict[str, Any],
+    euphoria: dict[str, Any] | None = None,
+    *,
+    previous_snapshot: dict[str, Any] | None = None,
+) -> tuple[bool, list[str]]:
+    """Decide si activar Google Search Grounding en modo condicional.
+
+    Activa búsqueda web únicamente cuando un catalizador externo aporta valor real:
+      1. Cierre semanal (viernes).
+      2. Cambio de régimen respecto a la sesión previa en caché.
+      3. Zona extrema del Score (Euforia >= euphoria_min o Capitulación < capitulation_max).
+      4. Alerta o señal táctica crítica (Alerta Temprana Tech, Crédito Prioritario, Trampa
+         Goldilocks, confirmación de giro de euforia/capitulación, washout en V, Top Risk
+         elevado/crítico o activos Mag7/Semis armados / en Recorte 2 o Venta táctica).
+      5. Movimiento brusco en 1 sesión (|ΔScore 1D| >= 2.5 pts, |SPY 1D| >= 1.5%,
+         |QQQ 1D| >= 2.0% o |SMH 1D| >= 3.0%).
+    """
+    reasons: list[str] = []
+    as_of_str = str(dashboard.get("as_of_date") or "").strip()
+    if as_of_str:
+        try:
+            if date.fromisoformat(as_of_str).weekday() == 4:
+                reasons.append("weekly_close_friday")
+        except ValueError:
+            pass
+
+    summary = dashboard.get("summary") or {}
+    cur_regime = (summary.get("regime") or {}).get("key")
+    if isinstance(previous_snapshot, dict) and previous_snapshot.get("as_of_date") != as_of_str:
+        prev_regime = previous_snapshot.get("regime_key")
+        if cur_regime and prev_regime and cur_regime != prev_regime:
+            reasons.append(f"regime_change:{prev_regime}->{cur_regime}")
+
+    zt = summary.get("zone_thresholds") or {}
+    cap_max = _safe_float(zt.get("capitulation_max"))
+    euph_min = _safe_float(zt.get("euphoria_min"))
+    cap_bound = cap_max if cap_max is not None else 25.0
+    euph_bound = euph_min if euph_min is not None else 76.0
+    score_val = _safe_float(summary.get("growth_macro_score"))
+    if score_val is not None:
+        if score_val >= euph_bound:
+            reasons.append("extreme_euphoria")
+        elif score_val < cap_bound:
+            reasons.append("extreme_capitulation")
+
+    if (summary.get("early_warning_tech") or {}).get("active"):
+        reasons.append("early_warning_tech")
+    if summary.get("credit_priority_buy"):
+        reasons.append("credit_priority_buy")
+
+    radar = summary.get("tactical_radar") or {}
+    if (radar.get("goldilocks_trap") or {}).get("active"):
+        reasons.append("goldilocks_trap")
+    if radar.get("euphoria_confirmed"):
+        reasons.append("euphoria_confirmed")
+    if radar.get("capitulation_confirmed"):
+        reasons.append("capitulation_confirmed")
+    if (radar.get("v_washout") or {}).get("active"):
+        reasons.append("v_washout")
+
+    if isinstance(euphoria, dict):
+        tr = euphoria.get("top_risk") or {}
+        if isinstance(tr, dict) and tr.get("phase") != "correction" and tr.get("level") in ("high", "critical"):
+            reasons.append(f"top_risk_{tr['level']}")
+        eu_summary = euphoria.get("summary") or {}
+        counts = eu_summary.get("counts") or {}
+        assets = euphoria.get("assets") or []
+        armed_n = int(eu_summary.get("armed_count") or sum(1 for a in assets if isinstance(a, dict) and a.get("armed")))
+        severe_trim_n = int(counts.get("trim2") or 0) + int(counts.get("sell") or 0)
+        if armed_n > 0:
+            reasons.append("euphoria_armed_assets")
+        elif severe_trim_n > 0:
+            reasons.append("euphoria_trim2_or_sell")
+
+    shifts = ((summary.get("daily_briefing") or {}).get("recent_shifts")) or {}
+    if isinstance(shifts, dict):
+        for key, threshold, tag in (
+            ("score_1d_delta", 2.5, "score_1d_jump"),
+            ("spy_1d_pct", 1.5, "spy_1d_move"),
+            ("qqq_1d_pct", 2.0, "qqq_1d_move"),
+            ("smh_1d_pct", 3.0, "smh_1d_move"),
+        ):
+            val = _safe_float(shifts.get(key))
+            if val is not None and abs(val) >= threshold:
+                reasons.append(tag)
+
+    return len(reasons) > 0, reasons
+
+
+def _resolve_grounding_setting(
+    enable_grounding: bool | str | None,
+    env: dict[str, Any],
+    dashboard: dict[str, Any],
+    euphoria: dict[str, Any] | None,
+    previous_snapshot: dict[str, Any] | None,
+) -> tuple[bool, list[str]]:
+    if isinstance(enable_grounding, bool):
+        return enable_grounding, (["forced_on"] if enable_grounding else [])
+    if isinstance(enable_grounding, str):
+        raw = enable_grounding.strip().lower()
+        if raw in ("conditional", "auto", "smart"):
+            return should_enable_grounding(dashboard, euphoria=euphoria, previous_snapshot=previous_snapshot)
+        enabled = raw not in ("0", "false", "no", "off", "never")
+        return enabled, (["forced_on"] if enabled else [])
+
+    mode = str(env.get("gemini_grounding_mode") or "").strip().lower()
+    if mode == "conditional":
+        return should_enable_grounding(dashboard, euphoria=euphoria, previous_snapshot=previous_snapshot)
+    if mode == "never":
+        return False, []
+    if mode == "always":
+        return True, ["forced_on"]
+
+    enabled = bool(env.get("gemini_enable_grounding", True))
+    return enabled, (["forced_on"] if enabled else [])
+
+
+def build_briefing_cache_snapshot(
+    dashboard: dict[str, Any],
+    euphoria: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    """Construye un snapshot persistible de un briefing Gemini válido para reutilizarlo por fecha."""
+    as_of_date = str(dashboard.get("as_of_date") or "").strip()
+    summary = dashboard.get("summary") or {}
+    briefing = summary.get("daily_briefing")
+    if not as_of_date or not isinstance(briefing, dict) or briefing.get("source") != "gemini":
+        return None
+    if _validate_briefing_json(briefing) is None:
+        return None
+
+    editorial = {k: briefing[k] for k in _CACHED_EDITORIAL_KEYS if k in briefing}
+    return {
+        "as_of_date": as_of_date,
+        "score": _safe_float(summary.get("growth_macro_score")),
+        "regime_key": (summary.get("regime") or {}).get("key"),
+        "early_warning_tech_active": bool((summary.get("early_warning_tech") or {}).get("active")),
+        "euphoria_mode_active": (
+            _compute_euphoria_mode_active(dashboard, euphoria=euphoria) if euphoria is not None else None
+        ),
+        "model": briefing.get("model"),
+        "briefing": editorial,
+    }
+
+
+def extract_snapshot_from_dashboard(dashboard_payload: Any) -> dict[str, Any] | None:
+    """Extrae un snapshot de caché desde un `dashboard.json` previamente publicado en GitHub Pages."""
+    if not isinstance(dashboard_payload, dict):
+        return None
+    return build_briefing_cache_snapshot(dashboard_payload, euphoria=None)
+
+
+def load_briefing_cache(cache_path: Path | None) -> dict[str, Any] | None:
+    """Carga el snapshot de caché de briefing desde disco; devuelve None si no existe o es inválido."""
+    if cache_path is None or not cache_path.is_file():
+        return None
+    try:
+        raw = json.loads(cache_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        logger.warning("No se pudo leer caché de briefing %s: %s", cache_path, exc)
+        return None
+    if not isinstance(raw, dict) or not isinstance(raw.get("briefing"), dict):
+        return None
+    return raw
+
+
+def save_briefing_cache(cache_path: Path, snapshot: dict[str, Any]) -> None:
+    """Guarda el snapshot de caché de briefing en disco de forma segura."""
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    cache_path.write_text(
+        json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+
+
+def fetch_published_dashboard_snapshot(url: str, timeout_sec: float = 10.0) -> dict[str, Any] | None:
+    """Descarga el `dashboard.json` publicado para reutilizar su briefing Gemini si coincide la sesión."""
+    clean_url = (url or "").strip()
+    if not clean_url:
+        return None
+    try:
+        resp = requests.get(clean_url, timeout=timeout_sec)
+        if resp.status_code != 200:
+            logger.info("Dashboard publicado no disponible en %s (HTTP %s).", clean_url, resp.status_code)
+            return None
+        payload = resp.json()
+    except (requests.RequestException, ValueError) as exc:
+        logger.info("No se pudo consultar dashboard publicado %s para caché de briefing: %s", clean_url, exc)
+        return None
+    return extract_snapshot_from_dashboard(payload)
+
+
+def is_cached_briefing_reusable(
+    snapshot: dict[str, Any] | None,
+    dashboard: dict[str, Any],
+    euphoria: dict[str, Any] | None = None,
+    *,
+    model: str | None = None,
+    max_score_drift: float = BRIEFING_CACHE_SCORE_TOLERANCE,
+) -> tuple[bool, str]:
+    """Comprueba si un snapshot de briefing Gemini sigue siendo válido para el cierre actual."""
+    if not isinstance(snapshot, dict):
+        return False, "no_cache"
+
+    briefing = snapshot.get("briefing")
+    if not isinstance(briefing, dict) or briefing.get("source") != "gemini":
+        return False, "not_gemini"
+    if _validate_briefing_json(briefing) is None:
+        return False, "invalid_briefing"
+
+    cur_date = str(dashboard.get("as_of_date") or "").strip()
+    cached_date = str(snapshot.get("as_of_date") or "").strip()
+    if not cur_date or cur_date != cached_date:
+        return False, f"date_mismatch:{cached_date or 'none'}!={cur_date or 'none'}"
+
+    expected_model = (model or "").strip()
+    cached_model = str(snapshot.get("model") or briefing.get("model") or "").strip()
+    if expected_model and cached_model and cached_model != expected_model:
+        return False, f"model_mismatch:{cached_model}!={expected_model}"
+
+    summary = dashboard.get("summary") or {}
+    cur_regime = (summary.get("regime") or {}).get("key")
+    cached_regime = snapshot.get("regime_key")
+    if cur_regime and cached_regime and cur_regime != cached_regime:
+        return False, f"regime_changed:{cached_regime}->{cur_regime}"
+
+    cur_score = _safe_float(summary.get("growth_macro_score"))
+    cached_score = _safe_float(snapshot.get("score"))
+    if cur_score is not None and cached_score is not None and abs(cur_score - cached_score) >= max_score_drift:
+        return False, f"score_drifted:{cached_score:.1f}->{cur_score:.1f}"
+
+    cached_ew = snapshot.get("early_warning_tech_active")
+    if isinstance(cached_ew, bool):
+        cur_ew = bool((summary.get("early_warning_tech") or {}).get("active"))
+        if cur_ew != cached_ew:
+            return False, "early_warning_changed"
+
+    cached_euph_mode = snapshot.get("euphoria_mode_active")
+    if euphoria is not None and isinstance(cached_euph_mode, bool):
+        cur_euph_mode = _compute_euphoria_mode_active(dashboard, euphoria=euphoria)
+        if cur_euph_mode != cached_euph_mode:
+            return False, "euphoria_mode_changed"
+
+    return True, "cache_hit"
+
+
+def apply_cached_briefing(
+    dashboard: dict[str, Any],
+    snapshot: dict[str, Any],
+) -> dict[str, Any]:
+    """Aplica in-place los campos editoriales de un snapshot Gemini preservando métricas frescas."""
+    summary = dashboard.get("summary") or {}
+    base_briefing = summary.get("daily_briefing")
+    if not isinstance(base_briefing, dict):
+        return {}
+    cached = snapshot.get("briefing")
+    if not isinstance(cached, dict):
+        return base_briefing
+
+    enriched = dict(base_briefing)
+    for opt_key in ("market_catalyst", "watch_next", "sources"):
+        enriched.pop(opt_key, None)
+    for key in _CACHED_EDITORIAL_KEYS:
+        if key in cached and cached[key] is not None:
+            enriched[key] = cached[key]
+    enriched["source"] = "gemini"
+    enriched["cached"] = True
+    summary["daily_briefing"] = enriched
+    return enriched
+
+
 def enrich_daily_briefing_with_gemini(
     dashboard: dict[str, Any],
     euphoria: dict[str, Any] | None = None,
@@ -444,7 +762,8 @@ def enrich_daily_briefing_with_gemini(
     api_key: str | None = None,
     model: str | None = None,
     thinking_level: str | None = None,
-    enable_grounding: bool | None = None,
+    enable_grounding: bool | str | None = None,
+    previous_snapshot: dict[str, Any] | None = None,
     timeout_sec: float = 90.0,
     retry_delays: tuple[float, ...] = (5.0, 12.0, 25.0),
 ) -> dict[str, Any]:
@@ -462,12 +781,23 @@ def enrich_daily_briefing_with_gemini(
     key = (api_key if api_key is not None else env.get("gemini_api_key")) or ""
     model_id = (model or env.get("gemini_model") or "gemini-4-hydrogen").strip()
     think_lvl = (thinking_level or env.get("gemini_thinking_level") or "MEDIUM").strip().upper()
-    grounding = env.get("gemini_enable_grounding", True) if enable_grounding is None else bool(enable_grounding)
+    grounding, grounding_reasons = _resolve_grounding_setting(
+        enable_grounding,
+        env,
+        dashboard,
+        euphoria,
+        previous_snapshot,
+    )
 
     base_briefing.setdefault("source", "deterministic")
     if not key:
         logger.info("GEMINI_API_KEY no configurada; se mantiene la lectura determinista enriquecida.")
         return base_briefing
+
+    if grounding:
+        logger.info("Google Search Grounding ACTIVADO (motivos: %s).", ", ".join(grounding_reasons) or "config")
+    else:
+        logger.info("Google Search Grounding OMITIDO en esta sesión (ahorro de cuota API).")
 
     facts = _compact_facts_for_llm(dashboard, euphoria=euphoria)
     euphoria_mode = bool(
@@ -635,6 +965,7 @@ def enrich_daily_briefing_with_gemini(
             enriched["model"] = model_id
             enriched["model_label"] = "Gemini 4 Hydrogen" if model_id == "gemini-4-hydrogen" else model_id
             enriched["grounded"] = bool(use_g and (sources or validated.get("market_catalyst")))
+            enriched["cached"] = False
             if sources:
                 enriched["sources"] = sources
             summary["daily_briefing"] = enriched

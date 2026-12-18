@@ -152,6 +152,7 @@ export interface DailyBriefing {
   model?: string | null;
   model_label?: string | null;
   grounded?: boolean;
+  cached?: boolean;
   market_catalyst?: string | null;
   watch_next?: string | null;
   sources?: BriefingSource[];
