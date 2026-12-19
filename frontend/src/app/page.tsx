@@ -283,7 +283,7 @@ export default function MacroCompassPage() {
         euphMin={euphMin}
       />
 
-      <main className="mx-auto max-w-[1260px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <main className="mx-auto max-w-[1260px] space-y-5 px-3 py-4 sm:space-y-6 sm:px-6 sm:py-6 lg:px-8">
         {error && (
           <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200">
             Aviso: {error}
@@ -296,7 +296,7 @@ export default function MacroCompassPage() {
         <section
           id="hero-overview"
           aria-label="Temperatura del mercado, contexto diario y backtest histórico 10A"
-          className="scroll-mt-28 space-y-4"
+          className="scroll-mt-24 sm:scroll-mt-28 space-y-4"
         >
           <PlaybookBanner summary={dashboard.summary} euphoria={euphoria} />
 
@@ -326,7 +326,7 @@ export default function MacroCompassPage() {
           sectionNumber={1}
           eyebrow="Sección 1 · Ejecución y Posicionamiento"
           title="Táctica, Estrategia y Resumen de Módulos"
-          description="Veredicto operativo único, puertas de confirmación de giro, plan secuencial por tramos, matriz macro 3D con señal de cobre y trayectoria 3M, cartera balanceada (delta neto 0%), puente a Sección 3 y tabla de los 9 módulos."
+          description="Veredicto del día, condiciones de giro, plan por tramos, cuadrante macro y pesos de cartera."
           isOpen={section1Open}
           onToggle={() => setSection1Open((prev) => !prev)}
           badges={
@@ -393,7 +393,7 @@ export default function MacroCompassPage() {
           sectionNumber={2}
           eyebrow="Sección 2 · Motor de Señales"
           title={`Indicadores Macro (${macroWeightPct}%) y Mercado (${marketWeightPct}%)`}
-          description="Desglose gráfico interactivo de los 9 módulos puntuados (M1–M9) y contexto global Cobre/Oro, Dólar (UUP) y EUR/USD."
+          description="Gráficos de los 9 indicadores (M1–M9), Cobre/Oro, Dólar (UUP) y EUR/USD."
           isOpen={section2Open}
           onToggle={() => setSection2Open((prev) => !prev)}
           badges={
@@ -416,7 +416,7 @@ export default function MacroCompassPage() {
           {/* Barra de filtro interactivo por bloque (Macro vs Mercado) */}
           <div
             id="module-filter-bar"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5 dark:border-slate-800 dark:bg-slate-900"
+            className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 sm:px-4 dark:border-slate-800 dark:bg-slate-900"
           >
             <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
               Filtrar módulos:
@@ -469,12 +469,12 @@ export default function MacroCompassPage() {
           </div>
 
           <div className="mc-dark-compat space-y-5">
-            {/* Bloque 2A: Indicadores Macroeconómicos (70%) */}
+            {/* Bloque 2A: Indicadores Macroeconómicos */}
             {(filter === "all" || filter === "macro") && (
-              <div id="section-macro" className="scroll-mt-28 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200/80 bg-blue-50/50 px-4 py-3 dark:border-blue-900/60 dark:bg-blue-950/30">
+              <div id="section-macro" className="scroll-mt-24 sm:scroll-mt-28 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200/80 bg-blue-50/50 px-3.5 py-3 sm:px-4 dark:border-blue-900/60 dark:bg-blue-950/30">
                   <div className="flex items-center gap-2.5">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600 text-white">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white">
                       <Landmark className="h-4 w-4" />
                     </span>
                     <div>
@@ -500,12 +500,12 @@ export default function MacroCompassPage() {
               </div>
             )}
 
-            {/* Bloque 2B: Mercado & Posicionamiento (30%) */}
+            {/* Bloque 2B: Mercado & Posicionamiento */}
             {(filter === "all" || filter === "market") && (
-              <div id="section-mercado" className="scroll-mt-28 space-y-4 pt-1">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-100/70 px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
+              <div id="section-mercado" className="scroll-mt-24 sm:scroll-mt-28 space-y-4 pt-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-100/70 px-3.5 py-3 sm:px-4 dark:border-slate-800 dark:bg-slate-900">
                   <div className="flex items-center gap-2.5">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-700 text-white dark:bg-slate-700">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-700 text-white dark:bg-slate-700">
                       <TrendingUp className="h-4 w-4" />
                     </span>
                     <div>
@@ -550,13 +550,10 @@ export default function MacroCompassPage() {
         <footer className="border-t border-slate-200 pt-5 pb-8 text-[11.5px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span>
-              MacroCompass · {macroWeightPct}% Macro / {marketWeightPct}% Mercado · Escala 0–100 · Pesos en{" "}
-              <code className="rounded bg-slate-200/70 px-1.5 py-0.5 font-mono text-[11px] text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                config/weights.yaml
-              </code>
+              MacroCompass · {macroWeightPct}% Macro / {marketWeightPct}% Mercado · Escala 0–100
             </span>
             <span>
-              Datos: FRED (St. Louis Fed) y Yahoo Finance · Herramienta analítica, no constituye asesoramiento financiero.
+              Datos: FRED y Yahoo Finance · Uso informativo, no constituye asesoramiento financiero.
             </span>
           </div>
         </footer>

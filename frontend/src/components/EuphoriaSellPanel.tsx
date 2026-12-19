@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronUp, Info } from "lucide-react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { CollapsibleLegend } from "@/components/CollapsibleLegend";
 import { CollapsibleSection } from "@/components/CollapsibleSection";
 import { EuphoriaAssetDetail, LEVEL_STYLES } from "@/components/EuphoriaAssetDetail";
@@ -87,6 +87,20 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
       ? "border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-800/70 dark:bg-teal-950/60 dark:text-teal-300"
       : "border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200";
 
+  const activeLevelPills = [
+    ...(rebuyCount > 0
+      ? [{ key: "rebuy", label: "Zona recompra", count: rebuyCount, badge: LEVEL_STYLES.rebuy.badge }]
+      : []),
+    ...data.ladder
+      .filter((lv) => (counts[lv.key] ?? 0) > 0)
+      .map((lv) => ({
+        key: lv.key,
+        label: lv.label,
+        count: counts[lv.key] ?? 0,
+        badge: (LEVEL_STYLES[lv.key] ?? LEVEL_STYLES.hold).badge,
+      })),
+  ];
+
   return (
     <CollapsibleSection
       id="section-3-euphoria"
@@ -95,7 +109,7 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
       sectionNumber={3}
       eyebrow="Sección 3 · Gestión Táctica Tech"
       title="Venta en Euforia y Zona de Recompra · Big Tech y Semiconductores"
-      description={`Escalera sistemática calibrada por perfil para recoger beneficios sin tocar el núcleo (${data.core_pct}%), riesgo de techo (Top Risk) y mapa de calor por activo.`}
+      description={`Riesgo de techo tecnológico, mapa de calor y niveles de recorte o recompra (núcleo ${data.core_pct}%).`}
       isOpen={expanded}
       onToggle={handleToggle}
       badges={
@@ -121,13 +135,10 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
               {armedCount} venta armada
             </span>
           )}
-          <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-            {data.profile_label}
-          </span>
         </>
       }
     >
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-900">
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-900">
         {/* Titular y contexto inmediato */}
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-3 dark:border-slate-800 dark:bg-slate-950/50">
@@ -138,21 +149,22 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
               {data.summary.headline}
             </p>
             <div className="mt-2 flex flex-wrap gap-1.5">
-              <span
-                className={`rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${LEVEL_STYLES.rebuy.badge}`}
-              >
-                Zona recompra: {counts.rebuy ?? 0}
-              </span>
-              {data.ladder.map((lv) => (
+              {activeLevelPills.length > 0 ? (
+                activeLevelPills.map((item) => (
+                  <span
+                    key={item.key}
+                    className={`rounded-full border px-2 py-0.5 text-[10.5px] font-bold tabular-nums ${item.badge}`}
+                  >
+                    {item.label}: {item.count}
+                  </span>
+                ))
+              ) : (
                 <span
-                  key={lv.key}
-                  className={`rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${
-                    (LEVEL_STYLES[lv.key] ?? LEVEL_STYLES.hold).badge
-                  }`}
+                  className={`rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${LEVEL_STYLES.hold.badge}`}
                 >
-                  {lv.label}: {counts[lv.key] ?? 0}
+                  Mantener: 0
                 </span>
-              ))}
+              )}
             </div>
           </div>
 
@@ -289,7 +301,10 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
             ))}
           </div>
           <span className="text-[11px] text-slate-500 dark:text-slate-400">
-            Pulsa una fila para inspeccionar su gráfico y niveles
+            <span className="sm:hidden">Desliza ↔ · Pulsa una fila para ver detalle</span>
+            <span className="hidden sm:inline">
+              Pulsa una fila para inspeccionar su gráfico y niveles
+            </span>
           </span>
         </div>
 
@@ -297,8 +312,10 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
         <div className="mt-2.5 overflow-x-auto rounded-xl border border-slate-200/80 dark:border-slate-800">
           <table id="euphoria-heatmap" className="w-full min-w-[860px] text-[12px] tabular-nums">
             <thead>
-              <tr className="border-b border-slate-200/80 bg-slate-50/80 text-left text-[10.5px] text-slate-500 uppercase dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400">
-                <th className="py-2 pr-2 pl-3">Activo</th>
+              <tr className="border-b border-slate-200/80 bg-slate-50 text-left text-[10.5px] text-slate-500 uppercase dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400">
+                <th className="sticky left-0 z-10 border-r border-slate-200/70 bg-slate-50 py-2 pr-2 pl-3 sm:border-r-0 dark:border-slate-800 dark:bg-slate-950">
+                  Activo
+                </th>
                 <th className="py-2 pr-2 text-right">Precio</th>
                 <th className="py-2 pr-2 text-center">Score</th>
                 <th className="py-2 pr-2 text-right">Δ 1M</th>
@@ -367,25 +384,31 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
                     key={a.ticker}
                     id={`euphoria-row-${a.ticker}`}
                     onClick={() => setSelected(a.ticker)}
-                    className={`cursor-pointer transition hover:bg-slate-50 dark:hover:bg-slate-800/50 ${
+                    className={`group cursor-pointer transition hover:bg-slate-50 dark:hover:bg-slate-800/50 ${
                       isSel
                         ? "bg-blue-50/75 ring-1 ring-inset ring-blue-300 dark:bg-blue-950/40 dark:ring-blue-700/70"
                         : ""
                     }`}
                   >
-                    <td className="py-2 pr-2 pl-3">
+                    <td
+                      className={`sticky left-0 z-10 border-r border-slate-100 py-2 pr-2 pl-3 sm:border-r-0 dark:border-slate-800 ${
+                        isSel
+                          ? "bg-blue-50 dark:bg-slate-800"
+                          : "bg-white group-hover:bg-slate-50 dark:bg-slate-900 dark:group-hover:bg-slate-800"
+                      }`}
+                    >
                       <div className="flex items-center gap-1.5">
                         <span className="font-bold text-slate-900 dark:text-slate-100">
                           {a.ticker}
                         </span>
                         {a.asset_profile && pth && (
-                          <span className="rounded border border-slate-200 bg-slate-100 px-1.5 py-0.2 text-[9.5px] font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                          <span className="hidden rounded border border-slate-200 bg-slate-100 px-1.5 py-0.2 text-[9.5px] font-semibold text-slate-600 sm:inline-block dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
                             {a.asset_profile.label} {pth.trim1.toFixed(0)}/{pth.trim2.toFixed(0)}/
                             {pth.sell.toFixed(0)}
                           </span>
                         )}
                       </div>
-                      <div className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                      <div className="max-w-[88px] truncate text-[10.5px] text-slate-500 sm:max-w-none dark:text-slate-400">
                         {a.name}
                       </div>
                     </td>
@@ -467,7 +490,7 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
         )}
 
         {/* Glosario (minimizado por defecto con descripción visible) */}
-        <div className="mt-4 space-y-2.5">
+        <div className="mt-4">
           <CollapsibleLegend
             id="legend-euphoria"
             title="Glosario de señales, perfiles y términos"
@@ -500,10 +523,6 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
               <div><dt className="inline font-bold text-slate-900 dark:text-slate-100">Sharpe (escalera vs mantener):</dt> <dd className="inline">rentabilidad anual ajustada por volatilidad, remunerando la caja de recortes al tipo EFFR diario.</dd></div>
             </dl>
           </CollapsibleLegend>
-          <p className="flex items-start gap-1.5 px-1 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
-            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            {data.disclaimer}
-          </p>
         </div>
       </div>
     </CollapsibleSection>

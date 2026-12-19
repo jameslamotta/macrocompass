@@ -100,7 +100,7 @@ export function LiquidityModule({ data }: { data: LiquidityModuleData }) {
       <div className="space-y-3 select-none">
         {/* Panel superior: Liquidez Neta ($B) */}
         <div>
-          <div className="mb-1 flex items-center justify-between text-[11.5px] text-[#6B7280]">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11.5px] text-[#6B7280]">
             <span>Liquidez Neta de la Fed (miles de millones USD)</span>
             <span className="tabular-nums">
               3M: {formatSigned(kpis.net_liq_roc_3m_pct, "%", 1)}
@@ -164,7 +164,7 @@ export function LiquidityModule({ data }: { data: LiquidityModuleData }) {
 
         {/* Panel inferior: RoC 3M (%) y NFCI */}
         <div>
-          <div className="mb-1 flex items-center justify-between text-[11.5px] text-[#6B7280]">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11.5px] text-[#6B7280]">
             <span>
               Tasa de cambio Liquidez 3M (%) y Condiciones Financieras (NFCI · eje der.)
             </span>

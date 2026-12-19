@@ -1,5 +1,7 @@
 "use client";
 
+import { InfoTooltip } from "@/components/InfoTooltip";
+import { formatDateES } from "@/lib/api";
 import type { HistoricalAnchor } from "@/lib/types";
 
 interface BofAGaugeProps {
@@ -50,7 +52,7 @@ export function BofAGauge({
   const cx = 140;
   const cy = 126;
   const rOuter = 104;
-  const rInner = 64;
+  const rInner = 62;
 
   // 0 -> 180° (left), 100 -> 0° (right)
   const scoreToDeg = (s: number) => 180 - (s / 100) * 180;
@@ -75,10 +77,10 @@ export function BofAGauge({
   const ticks = [0, 20, 40, 60, 80, 100];
 
   return (
-    <div id="macro-score-gauge" className="flex flex-col items-center">
+    <div id="macro-score-gauge" className="flex w-full flex-col items-center">
       <svg
-        viewBox="0 0 280 156"
-        className="w-full max-w-[278px] overflow-visible"
+        viewBox="0 0 280 154"
+        className="w-full max-w-[274px] overflow-visible"
         role="img"
         aria-label={`Termómetro MacroCompass: ${score.toFixed(1)} sobre 100`}
       >
@@ -120,10 +122,10 @@ export function BofAGauge({
         {/* Etiquetas internas Compra / Venta */}
         <text
           x={buyLabelPos.x}
-          y={buyLabelPos.y + 3}
+          y={buyLabelPos.y + 2.5}
           textAnchor="middle"
           fill="#FFFFFF"
-          fontSize="8.5"
+          fontSize="7.3"
           fontWeight="700"
           letterSpacing="0.02em"
         >
@@ -131,10 +133,10 @@ export function BofAGauge({
         </text>
         <text
           x={sellLabelPos.x}
-          y={sellLabelPos.y + 3}
+          y={sellLabelPos.y + 2.5}
           textAnchor="middle"
           fill="#FFFFFF"
-          fontSize="8.5"
+          fontSize="7.3"
           fontWeight="700"
           letterSpacing="0.02em"
         >
@@ -144,7 +146,7 @@ export function BofAGauge({
         {/* Escala numérica interior 0..100 */}
         {ticks.map((t) => {
           const deg = scoreToDeg(t);
-          const pos = polarToCartesian(cx, cy, rInner - 13, deg);
+          const pos = polarToCartesian(cx, cy, rInner - 12, deg);
           return (
             <text
               key={t}
@@ -201,14 +203,16 @@ export function BofAGauge({
         </text>
       </svg>
 
-      {/* Hitos históricos reales del modelo sobre 100 */}
+      {/* Referencias históricas reales del modelo */}
       {anchors.length > 0 && (
-        <div className="mt-1 flex flex-wrap items-center justify-center gap-1.5">
+        <div className="mt-1.5 flex flex-wrap items-center justify-center gap-1.5">
           {anchors.map((a) => (
-            <span
+            <InfoTooltip
               key={a.label}
-              title={`Referencia histórica ${a.label} (${a.date}): ${a.score.toFixed(1)} / 100`}
-              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+              as="button"
+              title={`Referencia ${a.label}`}
+              content={`${formatDateES(a.date)} · MacroCompass Score ${a.score.toFixed(1)} / 100`}
+              className={`inline-flex cursor-help items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold tabular-nums transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
                 a.side === "bear"
                   ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300"
                   : "border-red-200 bg-red-50 text-red-700 dark:border-red-800/70 dark:bg-red-950/60 dark:text-red-300"
@@ -216,7 +220,7 @@ export function BofAGauge({
             >
               <span>{a.label}:</span>
               <span>{a.score.toFixed(0)}</span>
-            </span>
+            </InfoTooltip>
           ))}
         </div>
       )}

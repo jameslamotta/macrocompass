@@ -115,18 +115,20 @@ export function BacktestPanel({
   return (
     <section
       id="backtest-section"
-      className="scroll-mt-28 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-900"
+      className="scroll-mt-24 sm:scroll-mt-28 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-900"
     >
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h2 className="text-[19px] font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-50">
-              Backtest Histórico (10 años) · Señales Macro vs. {ticker}
-            </h2>
-            <span className="text-[12px] text-slate-500 dark:text-slate-400">
-              cálculo causal t+1 (sin look-ahead) · rojo = Euforia confirmada · ámbar = Alerta Tech V4 · verde = Compras confirmadas
-            </span>
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <h2 className="text-[17px] sm:text-[19px] font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-50">
+            Backtest Histórico (10 años) · Señales Macro vs. {ticker}
+          </h2>
+          <p className="mt-0.5 text-[12px] text-slate-500 dark:text-slate-400">
+            Señales causales evaluadas al cierre del día siguiente (t+1)
+            {data?.signal_reference_ticker && data.signal_reference_ticker !== ticker
+              ? ` · ancladas a ${data.signal_reference_ticker}`
+              : ""}
+            .
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -141,13 +143,14 @@ export function BacktestPanel({
                 id={`btn-backtest-${item.id.toLowerCase()}`}
                 type="button"
                 onClick={() => onSelectTicker(item.id)}
-                className={`cursor-pointer rounded-lg px-3 py-1 text-xs font-semibold transition ${
+                className={`cursor-pointer rounded-lg px-2.5 sm:px-3 py-1 text-xs font-semibold transition ${
                   ticker === item.id
                     ? "bg-white text-slate-900 shadow-2xs dark:bg-slate-800 dark:text-slate-50"
                     : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
                 }`}
               >
-                {item.label}
+                <span className="sm:hidden">{item.id}</span>
+                <span className="hidden sm:inline">{item.label}</span>
               </button>
             ))}
           </div>
@@ -165,8 +168,8 @@ export function BacktestPanel({
 
       {/* Tarjetas de estadísticas descriptivas de señales */}
       {data && activeStats && (
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/60 px-4 py-3 dark:border-emerald-900/60 dark:bg-emerald-950/35">
+        <div className="mt-4 grid grid-cols-1 gap-2.5 sm:gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/60 px-3.5 py-3 sm:px-4 dark:border-emerald-900/60 dark:bg-emerald-950/35">
             <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
               Compras Confirmadas (&lt; {capMax} + giro / V)
             </div>
@@ -182,34 +185,46 @@ export function BacktestPanel({
                   {activeStats.green_zone.cap_episodes} cap. + {activeStats.green_zone.tac_episodes} táct. V
                 </div>
               )}
-            <div className="mt-1 text-[11.5px] text-slate-700 tabular-nums dark:text-slate-300">
-              +3M: <strong>{formatSigned(activeStats.green_zone.avg_fwd_3m_pct, "%")}</strong>{" "}
-              · +6M: <strong>{formatSigned(activeStats.green_zone.avg_fwd_6m_pct, "%")}</strong>{" "}
-              · +1A: <strong>{formatSigned(activeStats.green_zone.avg_fwd_1y_pct ?? null, "%")}</strong>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11.5px] text-slate-700 tabular-nums dark:text-slate-300">
+              <span className="whitespace-nowrap">
+                +3M: <strong>{formatSigned(activeStats.green_zone.avg_fwd_3m_pct, "%")}</strong>
+              </span>
+              <span className="whitespace-nowrap">
+                +6M: <strong>{formatSigned(activeStats.green_zone.avg_fwd_6m_pct, "%")}</strong>
+              </span>
+              <span className="whitespace-nowrap">
+                +1A: <strong>{formatSigned(activeStats.green_zone.avg_fwd_1y_pct ?? null, "%")}</strong>
+              </span>
             </div>
-            <div className="mt-0.5 text-[11px] text-slate-600 tabular-nums dark:text-slate-400">
-              Acierto 3M:{" "}
-              <strong className="text-slate-900 dark:text-slate-100">
-                {activeStats.green_zone.dir_hit_3m_pct != null
-                  ? `${activeStats.green_zone.dir_hit_3m_pct.toFixed(0)}%`
-                  : "N/D"}
-              </strong>{" "}
-              · FP 3M:{" "}
-              <strong className="text-slate-900 dark:text-slate-100">
-                {activeStats.green_zone.false_pos_3m_pct != null
-                  ? `${activeStats.green_zone.false_pos_3m_pct.toFixed(0)}%`
-                  : "N/D"}
-              </strong>{" "}
-              · DD 3M:{" "}
-              <strong className="text-red-700 dark:text-red-400">
-                {activeStats.green_zone.avg_max_dd_3m_pct != null
-                  ? `${activeStats.green_zone.avg_max_dd_3m_pct.toFixed(1)}%`
-                  : "N/D"}
-              </strong>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-600 tabular-nums dark:text-slate-400">
+              <span className="whitespace-nowrap">
+                Acierto 3M:{" "}
+                <strong className="text-slate-900 dark:text-slate-100">
+                  {activeStats.green_zone.dir_hit_3m_pct != null
+                    ? `${activeStats.green_zone.dir_hit_3m_pct.toFixed(0)}%`
+                    : "N/D"}
+                </strong>
+              </span>
+              <span className="whitespace-nowrap">
+                FP 3M:{" "}
+                <strong className="text-slate-900 dark:text-slate-100">
+                  {activeStats.green_zone.false_pos_3m_pct != null
+                    ? `${activeStats.green_zone.false_pos_3m_pct.toFixed(0)}%`
+                    : "N/D"}
+                </strong>
+              </span>
+              <span className="whitespace-nowrap">
+                DD 3M:{" "}
+                <strong className="text-red-700 dark:text-red-400">
+                  {activeStats.green_zone.avg_max_dd_3m_pct != null
+                    ? `${activeStats.green_zone.avg_max_dd_3m_pct.toFixed(1)}%`
+                    : "N/D"}
+                </strong>
+              </span>
             </div>
           </div>
 
-          <div className="rounded-xl border border-red-200/80 bg-red-50/60 px-4 py-3 dark:border-red-900/60 dark:bg-red-950/35">
+          <div className="rounded-xl border border-red-200/80 bg-red-50/60 px-3.5 py-3 sm:px-4 dark:border-red-900/60 dark:bg-red-950/35">
             <div className="text-[11px] font-bold text-red-700 dark:text-red-400">
               Euforia Confirmada (≥ {euphMin} + giro)
             </div>
@@ -219,36 +234,48 @@ export function BacktestPanel({
                 ({activeStats.red_zone.days} ses.)
               </span>
             </div>
-            <div className="mt-1 text-[11.5px] text-slate-700 tabular-nums dark:text-slate-300">
-              +3M: <strong>{formatSigned(activeStats.red_zone.avg_fwd_3m_pct, "%")}</strong>{" "}
-              · +6M: <strong>{formatSigned(activeStats.red_zone.avg_fwd_6m_pct, "%")}</strong>{" "}
-              · +1A: <strong>{formatSigned(activeStats.red_zone.avg_fwd_1y_pct ?? null, "%")}</strong>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11.5px] text-slate-700 tabular-nums dark:text-slate-300">
+              <span className="whitespace-nowrap">
+                +3M: <strong>{formatSigned(activeStats.red_zone.avg_fwd_3m_pct, "%")}</strong>
+              </span>
+              <span className="whitespace-nowrap">
+                +6M: <strong>{formatSigned(activeStats.red_zone.avg_fwd_6m_pct, "%")}</strong>
+              </span>
+              <span className="whitespace-nowrap">
+                +1A: <strong>{formatSigned(activeStats.red_zone.avg_fwd_1y_pct ?? null, "%")}</strong>
+              </span>
             </div>
-            <div className="mt-0.5 text-[11px] text-slate-600 tabular-nums dark:text-slate-400">
-              Acierto 3M:{" "}
-              <strong className="text-slate-900 dark:text-slate-100">
-                {activeStats.red_zone.dir_hit_3m_pct != null
-                  ? `${activeStats.red_zone.dir_hit_3m_pct.toFixed(0)}%`
-                  : "N/D"}
-              </strong>{" "}
-              · FP 3M:{" "}
-              <strong className="text-slate-900 dark:text-slate-100">
-                {activeStats.red_zone.false_pos_3m_pct != null
-                  ? `${activeStats.red_zone.false_pos_3m_pct.toFixed(0)}%`
-                  : "N/D"}
-              </strong>{" "}
-              · DD 3M:{" "}
-              <strong className="text-red-700 dark:text-red-400">
-                {activeStats.red_zone.avg_max_dd_3m_pct != null
-                  ? `${activeStats.red_zone.avg_max_dd_3m_pct.toFixed(1)}%`
-                  : "N/D"}
-              </strong>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-600 tabular-nums dark:text-slate-400">
+              <span className="whitespace-nowrap">
+                Acierto 3M:{" "}
+                <strong className="text-slate-900 dark:text-slate-100">
+                  {activeStats.red_zone.dir_hit_3m_pct != null
+                    ? `${activeStats.red_zone.dir_hit_3m_pct.toFixed(0)}%`
+                    : "N/D"}
+                </strong>
+              </span>
+              <span className="whitespace-nowrap">
+                FP 3M:{" "}
+                <strong className="text-slate-900 dark:text-slate-100">
+                  {activeStats.red_zone.false_pos_3m_pct != null
+                    ? `${activeStats.red_zone.false_pos_3m_pct.toFixed(0)}%`
+                    : "N/D"}
+                </strong>
+              </span>
+              <span className="whitespace-nowrap">
+                DD 3M:{" "}
+                <strong className="text-red-700 dark:text-red-400">
+                  {activeStats.red_zone.avg_max_dd_3m_pct != null
+                    ? `${activeStats.red_zone.avg_max_dd_3m_pct.toFixed(1)}%`
+                    : "N/D"}
+                </strong>
+              </span>
             </div>
           </div>
 
-          <div className="rounded-xl border border-amber-200/80 bg-amber-50/60 px-4 py-3 dark:border-amber-900/60 dark:bg-amber-950/35">
+          <div className="rounded-xl border border-amber-200/80 bg-amber-50/60 px-3.5 py-3 sm:px-4 dark:border-amber-900/60 dark:bg-amber-950/35">
             <div className="text-[11px] font-bold text-amber-800 dark:text-amber-300">
-              Alerta Temprana Tech V4
+              Alerta Temprana Tech
             </div>
             <div className="mt-1 text-xl font-bold text-slate-900 tabular-nums dark:text-slate-50">
               {fmtEpisodes(activeStats.tech_early_warning.episodes)}
@@ -256,34 +283,46 @@ export function BacktestPanel({
                 ({activeStats.tech_early_warning.days} ses.)
               </span>
             </div>
-            <div className="mt-1 text-[11.5px] text-slate-700 tabular-nums dark:text-slate-300">
-              +3M: <strong>{formatSigned(activeStats.tech_early_warning.avg_fwd_3m_pct, "%")}</strong>{" "}
-              · +6M: <strong>{formatSigned(activeStats.tech_early_warning.avg_fwd_6m_pct, "%")}</strong>{" "}
-              · +1A: <strong>{formatSigned(activeStats.tech_early_warning.avg_fwd_1y_pct ?? null, "%")}</strong>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11.5px] text-slate-700 tabular-nums dark:text-slate-300">
+              <span className="whitespace-nowrap">
+                +3M: <strong>{formatSigned(activeStats.tech_early_warning.avg_fwd_3m_pct, "%")}</strong>
+              </span>
+              <span className="whitespace-nowrap">
+                +6M: <strong>{formatSigned(activeStats.tech_early_warning.avg_fwd_6m_pct, "%")}</strong>
+              </span>
+              <span className="whitespace-nowrap">
+                +1A: <strong>{formatSigned(activeStats.tech_early_warning.avg_fwd_1y_pct ?? null, "%")}</strong>
+              </span>
             </div>
-            <div className="mt-0.5 text-[11px] text-slate-600 tabular-nums dark:text-slate-400">
-              Acierto 3M:{" "}
-              <strong className="text-slate-900 dark:text-slate-100">
-                {activeStats.tech_early_warning.dir_hit_3m_pct != null
-                  ? `${activeStats.tech_early_warning.dir_hit_3m_pct.toFixed(0)}%`
-                  : "N/D"}
-              </strong>{" "}
-              · FP 3M:{" "}
-              <strong className="text-slate-900 dark:text-slate-100">
-                {activeStats.tech_early_warning.false_pos_3m_pct != null
-                  ? `${activeStats.tech_early_warning.false_pos_3m_pct.toFixed(0)}%`
-                  : "N/D"}
-              </strong>{" "}
-              · DD 3M:{" "}
-              <strong className="text-red-700 dark:text-red-400">
-                {activeStats.tech_early_warning.avg_max_dd_3m_pct != null
-                  ? `${activeStats.tech_early_warning.avg_max_dd_3m_pct.toFixed(1)}%`
-                  : "N/D"}
-              </strong>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-600 tabular-nums dark:text-slate-400">
+              <span className="whitespace-nowrap">
+                Acierto 3M:{" "}
+                <strong className="text-slate-900 dark:text-slate-100">
+                  {activeStats.tech_early_warning.dir_hit_3m_pct != null
+                    ? `${activeStats.tech_early_warning.dir_hit_3m_pct.toFixed(0)}%`
+                    : "N/D"}
+                </strong>
+              </span>
+              <span className="whitespace-nowrap">
+                FP 3M:{" "}
+                <strong className="text-slate-900 dark:text-slate-100">
+                  {activeStats.tech_early_warning.false_pos_3m_pct != null
+                    ? `${activeStats.tech_early_warning.false_pos_3m_pct.toFixed(0)}%`
+                    : "N/D"}
+                </strong>
+              </span>
+              <span className="whitespace-nowrap">
+                DD 3M:{" "}
+                <strong className="text-red-700 dark:text-red-400">
+                  {activeStats.tech_early_warning.avg_max_dd_3m_pct != null
+                    ? `${activeStats.tech_early_warning.avg_max_dd_3m_pct.toFixed(1)}%`
+                    : "N/D"}
+                </strong>
+              </span>
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-3 dark:border-slate-800 dark:bg-slate-950/50">
+          <div className="rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-3 sm:px-4 dark:border-slate-800 dark:bg-slate-950/50">
             <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-600 dark:text-slate-400">
               <span>Base Histórica ({ticker} · {activeWindowLabel})</span>
               {zoom.activePreset && (
@@ -295,27 +334,37 @@ export function BacktestPanel({
             <div className="mt-1 text-xl font-bold text-slate-900 tabular-nums dark:text-slate-50">
               {(visibleStart ?? data.start_date).slice(0, 4)}–{(visibleEnd ?? data.end_date).slice(0, 4)}
             </div>
-            <div className="mt-1 text-[11.5px] text-slate-700 tabular-nums dark:text-slate-300">
-              +3M: <strong>{formatSigned(activeStats.baseline.avg_fwd_3m_pct, "%")}</strong>{" "}
-              · +6M: <strong>{formatSigned(activeStats.baseline.avg_fwd_6m_pct, "%")}</strong>{" "}
-              · +1A: <strong>{formatSigned(activeStats.baseline.avg_fwd_1y_pct ?? null, "%")}</strong>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11.5px] text-slate-700 tabular-nums dark:text-slate-300">
+              <span className="whitespace-nowrap">
+                +3M: <strong>{formatSigned(activeStats.baseline.avg_fwd_3m_pct, "%")}</strong>
+              </span>
+              <span className="whitespace-nowrap">
+                +6M: <strong>{formatSigned(activeStats.baseline.avg_fwd_6m_pct, "%")}</strong>
+              </span>
+              <span className="whitespace-nowrap">
+                +1A: <strong>{formatSigned(activeStats.baseline.avg_fwd_1y_pct ?? null, "%")}</strong>
+              </span>
             </div>
-            <div className="mt-0.5 text-[11px] text-slate-600 tabular-nums dark:text-slate-400">
-              Pos. 6M/1A:{" "}
-              <strong className="text-slate-900 dark:text-slate-100">
-                {activeStats.baseline.hit_rate_6m_pct != null
-                  ? `${activeStats.baseline.hit_rate_6m_pct.toFixed(0)}%`
-                  : "N/D"}
-                {activeStats.baseline.hit_rate_1y_pct != null
-                  ? `/${activeStats.baseline.hit_rate_1y_pct.toFixed(0)}%`
-                  : ""}
-              </strong>{" "}
-              · DD 3M:{" "}
-              <strong className="text-slate-900 dark:text-slate-100">
-                {activeStats.baseline.avg_max_dd_3m_pct != null
-                  ? `${activeStats.baseline.avg_max_dd_3m_pct.toFixed(1)}%`
-                  : "N/D"}
-              </strong>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-600 tabular-nums dark:text-slate-400">
+              <span className="whitespace-nowrap">
+                Pos. 6M/1A:{" "}
+                <strong className="text-slate-900 dark:text-slate-100">
+                  {activeStats.baseline.hit_rate_6m_pct != null
+                    ? `${activeStats.baseline.hit_rate_6m_pct.toFixed(0)}%`
+                    : "N/D"}
+                  {activeStats.baseline.hit_rate_1y_pct != null
+                    ? `/${activeStats.baseline.hit_rate_1y_pct.toFixed(0)}%`
+                    : ""}
+                </strong>
+              </span>
+              <span className="whitespace-nowrap">
+                DD 3M:{" "}
+                <strong className="text-slate-900 dark:text-slate-100">
+                  {activeStats.baseline.avg_max_dd_3m_pct != null
+                    ? `${activeStats.baseline.avg_max_dd_3m_pct.toFixed(1)}%`
+                    : "N/D"}
+                </strong>
+              </span>
             </div>
           </div>
         </div>
@@ -387,6 +436,7 @@ export function BacktestPanel({
                       tickLine={false}
                     />
                     <Tooltip
+                      wrapperStyle={{ zIndex: 25, pointerEvents: "none" }}
                       content={({ active, label, payload }) => {
                         if (!active || !payload || payload.length === 0) return null;
                         const pt = payload[0]?.payload as
@@ -525,14 +575,48 @@ export function BacktestPanel({
                       tickLine={false}
                     />
                     <Tooltip
-                      labelFormatter={(l) => formatDateES(String(l))}
-                      formatter={(value, name) => {
-                        const labels: Record<string, string> = {
-                          score: "MacroCompass Score",
-                          macro_score: `Score Macro (${macroW}%)`,
-                          market_score: `Score Mercado (${marketW}%)`,
-                        };
-                        return [`${Number(value).toFixed(1)} / 100`, labels[String(name)] || String(name)];
+                      wrapperStyle={{ zIndex: 25, pointerEvents: "none" }}
+                      content={({ active, label, payload }) => {
+                        if (!active || !payload || payload.length === 0) return null;
+                        const pt = payload[0]?.payload as
+                          | {
+                              score?: number | null;
+                              macro_score?: number | null;
+                              market_score?: number | null;
+                            }
+                          | undefined;
+                        if (!pt) return null;
+                        return (
+                          <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md dark:border-slate-700 dark:bg-slate-900">
+                            <div className="font-semibold text-slate-900 dark:text-slate-100">
+                              {formatDateES(String(label ?? ""))}
+                            </div>
+                            {pt.score != null && (
+                              <div className="mt-1 flex items-center justify-between gap-4 tabular-nums">
+                                <span className="text-slate-500 dark:text-slate-400">Compuesto</span>
+                                <span className="font-bold text-blue-600 dark:text-blue-400">
+                                  {Number(pt.score).toFixed(1)} / 100
+                                </span>
+                              </div>
+                            )}
+                            {pt.macro_score != null && (
+                              <div className="flex items-center justify-between gap-4 tabular-nums">
+                                <span className="text-slate-500 dark:text-slate-400">Macro ({macroW}%)</span>
+                                <span className="font-semibold text-sky-600 dark:text-sky-400">
+                                  {Number(pt.macro_score).toFixed(1)}
+                                </span>
+                              </div>
+                            )}
+                            {pt.market_score != null && (
+                              <div className="flex items-center justify-between gap-4 tabular-nums">
+                                <span className="text-slate-500 dark:text-slate-400">Mercado ({marketW}%)</span>
+                                <span className="font-semibold text-slate-700 dark:text-slate-200">
+                                  {Number(pt.market_score).toFixed(1)}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        );
                       }}
                     />
                     <Line
@@ -773,17 +857,6 @@ export function BacktestPanel({
               )}
             </div>
           )}
-
-          <div className="mt-4 rounded-xl border border-slate-200/80 bg-slate-50/70 px-4 py-3 text-[13px] leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-300">
-            <strong className="font-semibold text-slate-900 dark:text-slate-100">
-              Cómo leer el backtest:
-            </strong>{" "}
-            compara el comportamiento histórico de {ticker} con las señales causales V4 en tiempo real del score 0–100 ({macroW}% Macro / {marketW}% Mercado
-            {data.signal_reference_ticker && data.signal_reference_ticker !== ticker
-              ? ` · señales ancladas conservadoramente a ${data.signal_reference_ticker}`
-              : ""}
-            ). Las zonas verdes combinan <strong>Capitulación Confirmada</strong> (&lt; {capMax} + giro) y <strong>Lavado Táctico en V</strong>, evaluadas al cierre de t+1.
-          </div>
 
           <CollapsibleLegend
             id="legend-backtest"

@@ -24,17 +24,36 @@ interface ChartEventState {
   activeLabel?: string | number;
 }
 
+function computePresetRange<T extends { date: string }>(
+  data: T[],
+  preset: ZoomPreset
+): { start: number; end: number } | null {
+  const total = data.length;
+  if (preset === "Todo" || total < 3) return null;
+  const lastTs = Date.parse(data[total - 1].date);
+  const cutoffTs = lastTs - PRESET_DAYS[preset] * 86_400_000;
+  let startIdx = data.findIndex((pt) => Date.parse(pt.date) >= cutoffTs);
+  if (startIdx < 0) startIdx = 0;
+  if (total - 1 - startIdx < 4) startIdx = Math.max(0, total - 5);
+  return { start: startIdx, end: total - 1 };
+}
+
 export function useChartZoom<T extends { date: string }>(
   data: T[],
   presets: ZoomPreset[] = ["6M", "1A", "2A", "Todo"],
   defaultPreset: ZoomPreset = "Todo"
 ) {
-  const [range, setRange] = useState<{ start: number; end: number } | null>(null);
+  const [customRange, setCustomRange] = useState<{ start: number; end: number } | null>(null);
   const [activePreset, setActivePreset] = useState<ZoomPreset | null>(defaultPreset);
   const [refAreaLeft, setRefAreaLeft] = useState<string | null>(null);
   const [refAreaRight, setRefAreaRight] = useState<string | null>(null);
 
   const total = data.length;
+  const range = useMemo(
+    () => (activePreset !== null ? computePresetRange(data, activePreset) : customRange),
+    [data, activePreset, customRange]
+  );
+
   const safeStart = range ? Math.max(0, Math.min(range.start, Math.max(0, total - 2))) : 0;
   const safeEnd = range
     ? Math.max(safeStart + 1, Math.min(range.end, Math.max(0, total - 1)))
@@ -55,28 +74,15 @@ export function useChartZoom<T extends { date: string }>(
 
   const isZoomed = range !== null && (safeStart > 0 || safeEnd < total - 1);
 
-  const selectPreset = useCallback(
-    (preset: ZoomPreset) => {
-      setRefAreaLeft(null);
-      setRefAreaRight(null);
-      if (preset === "Todo" || total < 3) {
-        setRange(null);
-        setActivePreset("Todo");
-        return;
-      }
-      const lastTs = Date.parse(data[total - 1].date);
-      const cutoffTs = lastTs - PRESET_DAYS[preset] * 86_400_000;
-      let startIdx = data.findIndex((pt) => Date.parse(pt.date) >= cutoffTs);
-      if (startIdx < 0) startIdx = 0;
-      if (total - 1 - startIdx < 4) startIdx = Math.max(0, total - 5);
-      setRange({ start: startIdx, end: total - 1 });
-      setActivePreset(preset);
-    },
-    [data, total]
-  );
+  const selectPreset = useCallback((preset: ZoomPreset) => {
+    setRefAreaLeft(null);
+    setRefAreaRight(null);
+    setCustomRange(null);
+    setActivePreset(preset);
+  }, []);
 
   const resetZoom = useCallback(() => {
-    setRange(null);
+    setCustomRange(null);
     setActivePreset("Todo");
     setRefAreaLeft(null);
     setRefAreaRight(null);
@@ -89,7 +95,7 @@ export function useChartZoom<T extends { date: string }>(
     const shrink = Math.max(2, Math.floor(curLen * 0.2));
     const nextStart = Math.min(safeStart + shrink, safeEnd - 4);
     const nextEnd = Math.max(safeEnd - Math.floor(shrink * 0.35), nextStart + 4);
-    setRange({ start: nextStart, end: nextEnd });
+    setCustomRange({ start: nextStart, end: nextEnd });
     setActivePreset(null);
   }, [safeStart, safeEnd, total]);
 
@@ -100,10 +106,10 @@ export function useChartZoom<T extends { date: string }>(
     const nextStart = Math.max(0, safeStart - expand);
     const nextEnd = Math.min(total - 1, safeEnd + expand);
     if (nextStart === 0 && nextEnd >= total - 1) {
-      setRange(null);
+      setCustomRange(null);
       setActivePreset("Todo");
     } else {
-      setRange({ start: nextStart, end: nextEnd });
+      setCustomRange({ start: nextStart, end: nextEnd });
       setActivePreset(null);
     }
   }, [range, safeStart, safeEnd, total]);
@@ -114,10 +120,10 @@ export function useChartZoom<T extends { date: string }>(
       const s = Math.max(0, Math.min(start, total - 2));
       const e = Math.max(s + 1, Math.min(end, total - 1));
       if (s === 0 && e >= total - 1) {
-        setRange(null);
+        setCustomRange(null);
         setActivePreset("Todo");
       } else {
-        setRange({ start: s, end: e });
+        setCustomRange({ start: s, end: e });
         setActivePreset(null);
       }
     },
@@ -154,7 +160,7 @@ export function useChartZoom<T extends { date: string }>(
     const start = Math.min(idxA, idxB);
     const end = Math.max(idxA, idxB);
     if (end - start < 2) return;
-    setRange({ start, end });
+    setCustomRange({ start, end });
     setActivePreset(null);
   }, [data, refAreaLeft, refAreaRight]);
 
@@ -222,7 +228,7 @@ export function ChartZoomToolbar({
   compact = false,
 }: ChartZoomToolbarProps) {
   return (
-    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+    <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 text-[11px]">
       <div className="flex flex-wrap items-center gap-1.5">
         <div
           className="inline-flex rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 dark:border-slate-700 dark:bg-slate-950"
@@ -267,7 +273,7 @@ export function ChartZoomToolbar({
           </button>
         </div>
 
-        {isZoomed && (
+        {isZoomed && activePreset === null && (
           <button
             type="button"
             onClick={onReset}

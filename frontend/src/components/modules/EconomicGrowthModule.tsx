@@ -151,7 +151,7 @@ export function EconomicGrowthModule({ data }: { data: EconomicGrowthModuleData 
       <div className="grid grid-cols-1 gap-4 select-none lg:grid-cols-2">
         {/* Izquierda: CFNAI-MA3 y Regla de Sahm */}
         <div>
-          <div className="mb-1 flex items-center justify-between text-[11.5px] text-[#6B7280]">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11.5px] text-[#6B7280]">
             <span>Actividad Chicago Fed (CFNAI-MA3) y Regla de Sahm (eje der.)</span>
             <span className="flex items-center gap-3 text-[11px]">
               <span className="inline-flex items-center gap-1">
@@ -244,7 +244,7 @@ export function EconomicGrowthModule({ data }: { data: EconomicGrowthModuleData 
 
         {/* Derecha: Producción Industrial YoY (%) y Peticiones de Paro 4S (miles) */}
         <div>
-          <div className="mb-1 flex items-center justify-between text-[11.5px] text-[#6B7280]">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11.5px] text-[#6B7280]">
             <span>Producción Industrial (% YoY) y Paro Semanal ICSA 4S (eje der.)</span>
             <span className="flex items-center gap-3 text-[11px]">
               <span className="inline-flex items-center gap-1">

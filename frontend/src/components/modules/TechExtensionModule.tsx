@@ -114,7 +114,7 @@ export function TechExtensionModule({ data }: { data: TechExtensionModuleData })
       <div className="grid grid-cols-1 gap-4 select-none lg:grid-cols-2">
         {/* Izquierda: QQQ y SMH % sobre SMA 200 */}
         <div>
-          <div className="mb-1 flex items-center justify-between text-[11.5px] text-[#6B7280]">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11.5px] text-[#6B7280]">
             <span>Distancia porcentual respecto a SMA 200 (%)</span>
             <span className="flex items-center gap-3 text-[11px]">
               <span className="inline-flex items-center gap-1">
@@ -196,7 +196,7 @@ export function TechExtensionModule({ data }: { data: TechExtensionModuleData })
 
         {/* Derecha: IWF/IWD 0-100 con bandas roja >80 y verde <25 */}
         <div>
-          <div className="mb-1 flex items-center justify-between text-[11.5px] text-[#6B7280]">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11.5px] text-[#6B7280]">
             <span>Ratio Growth / Value (IWF / IWD) · rango móvil 2 años (0–100)</span>
             <span className="text-[11px] text-[#B91C1C]">alerta tech &gt; 90</span>
           </div>

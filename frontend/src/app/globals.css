@@ -88,6 +88,31 @@ body {
   color: #f8fafc !important;
 }
 
+.dark .recharts-default-tooltip .recharts-tooltip-item[style*="rgb(31, 41, 55)"],
+.dark .recharts-default-tooltip .recharts-tooltip-item[style*="rgb(17, 24, 39)"],
+.dark .recharts-default-tooltip .recharts-tooltip-item[style*="rgb(51, 65, 85)"],
+.dark .recharts-default-tooltip .recharts-tooltip-item[style*="#1F2937"],
+.dark .recharts-default-tooltip .recharts-tooltip-item[style*="#111827"],
+.dark .recharts-default-tooltip .recharts-tooltip-item[style*="#334155"] {
+  color: #e2e8f0 !important;
+}
+
+.dark .recharts-default-tooltip .recharts-tooltip-item[style*="rgb(30, 58, 95)"],
+.dark .recharts-default-tooltip .recharts-tooltip-item[style*="rgb(22, 44, 78)"],
+.dark .recharts-default-tooltip .recharts-tooltip-item[style*="#1E3A5F"],
+.dark .recharts-default-tooltip .recharts-tooltip-item[style*="#162C4E"] {
+  color: #93c5fd !important;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 .dark .recharts-cartesian-grid line {
   stroke: #1e293b !important;
 }

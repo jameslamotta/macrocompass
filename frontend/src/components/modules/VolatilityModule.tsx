@@ -120,7 +120,7 @@ export function VolatilityModule({ data }: { data: VolatilityModuleData }) {
       <div className="grid grid-cols-1 gap-4 select-none lg:grid-cols-2">
         {/* Izquierda: ^VXN */}
         <div>
-          <div className="mb-1 flex items-center justify-between text-[11.5px] text-[#6B7280]">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11.5px] text-[#6B7280]">
             <span>^VXN (Volatilidad implícita Nasdaq-100)</span>
             <span className="text-[11px]">
               <span className="text-[#15803D]">verde &gt; 32</span> ·{" "}
@@ -183,7 +183,7 @@ export function VolatilityModule({ data }: { data: VolatilityModuleData }) {
 
         {/* Derecha: ^VIX / ^VIX3M */}
         <div>
-          <div className="mb-1 flex items-center justify-between text-[11.5px] text-[#6B7280]">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11.5px] text-[#6B7280]">
             <span>Ratio ^VIX / ^VIX3M (estructura temporal)</span>
             <span className="text-[11px]">
               <span className="text-[#15803D]">&gt; 1.0 backwardation</span> ·{" "}

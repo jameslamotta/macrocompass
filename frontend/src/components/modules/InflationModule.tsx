@@ -126,7 +126,7 @@ export function InflationModule({ data }: { data: InflationModuleData }) {
       <div className="grid grid-cols-1 gap-4 select-none lg:grid-cols-2">
         {/* Izquierda: Core PCE YoY, Core PCE 3M anual. y Core CPI YoY vs Objetivo Fed 2.0% */}
         <div>
-          <div className="mb-1 flex items-center justify-between text-[11.5px] text-[#6B7280]">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11.5px] text-[#6B7280]">
             <span>Inflación subyacente (% YoY) vs. objetivo Fed (2.0%)</span>
             <span className="flex items-center gap-3 text-[11px]">
               <span className="inline-flex items-center gap-1">
@@ -219,7 +219,7 @@ export function InflationModule({ data }: { data: InflationModuleData }) {
 
         {/* Derecha: Expectativas diarias de inflación implícita (T5YIE y T5YIFR) */}
         <div>
-          <div className="mb-1 flex items-center justify-between text-[11.5px] text-[#6B7280]">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11.5px] text-[#6B7280]">
             <span>Expectativas de mercado diarias: Breakevens 5A y 5Y5Y Forward (%)</span>
             <span className="flex items-center gap-3 text-[11px]">
               <span className="inline-flex items-center gap-1">

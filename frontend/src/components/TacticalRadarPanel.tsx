@@ -113,7 +113,7 @@ export function TacticalRadarPanel({
     <section
       id="tactical-radar-panel"
       aria-label="Centro táctico: veredicto operativo, puertas de confirmación, plan por tramos y niveles de ejecución"
-      className="scroll-mt-28 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-900"
+      className="scroll-mt-24 sm:scroll-mt-28 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-900"
     >
       {/* Cabecera compacta + métricas de momentum */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -377,8 +377,8 @@ export function TacticalRadarPanel({
                 </span>
               )}
             </div>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              Mismas reglas causales que disparan los puntos verdes del Backtest 10A
+            <span className="hidden text-[11px] text-slate-500 sm:inline dark:text-slate-400">
+              Reglas del Backtest 10A
             </span>
           </div>
           <p className="mt-1.5 text-[12px] leading-snug text-slate-700 dark:text-slate-200">
@@ -430,7 +430,7 @@ export function TacticalRadarPanel({
           <h3 className="text-[12px] font-bold tracking-wide text-slate-900 uppercase dark:text-slate-100">
             {tranche_plan.title}
           </h3>
-          <span className="text-[11px] text-slate-500 dark:text-slate-400">
+          <span className="hidden text-[11px] text-slate-500 sm:inline dark:text-slate-400">
             Checklist secuencial de ejecución
           </span>
         </div>
@@ -502,7 +502,7 @@ export function TacticalRadarPanel({
                 {top_canaries.status}
               </span>
             </div>
-            <span className="text-[11px] text-amber-800/80 dark:text-amber-300/75">
+            <span className="hidden text-[11px] text-amber-800/80 sm:inline dark:text-amber-300/75">
               Grietas tempranas bajo la superficie antes de caer el índice
             </span>
           </div>
@@ -556,7 +556,7 @@ export function TacticalRadarPanel({
                 {top_confirmation.status}
               </span>
             </div>
-            <span className="text-[11px] text-red-700/80 dark:text-red-300/75">
+            <span className="hidden text-[11px] text-red-700/80 sm:inline dark:text-red-300/75">
               Distingue euforia con inercia de un techo rompiéndose
             </span>
           </div>
@@ -597,7 +597,7 @@ export function TacticalRadarPanel({
             <span className="text-[11px] font-bold tracking-wide text-slate-700 uppercase dark:text-slate-300">
               Niveles Operativos ({key_levels.map((l) => l.ticker).join(" · ")})
             </span>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+            <span className="hidden text-[11px] text-slate-500 sm:inline dark:text-slate-400">
               Nivel de giro, siguiente soporte bajo precio y zona de recorte
             </span>
           </div>
@@ -611,7 +611,7 @@ export function TacticalRadarPanel({
                 key={lv.ticker}
                 className="rounded-lg border border-slate-200/80 bg-white px-3 py-2.5 text-[11.5px] tabular-nums dark:border-slate-800 dark:bg-slate-900"
               >
-                <div className="flex items-baseline justify-between gap-2">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                   <div>
                     <span className="font-bold text-slate-900 dark:text-slate-50">
                       {lv.ticker}
@@ -625,7 +625,7 @@ export function TacticalRadarPanel({
                     {formatSigned(lv.drawdown_52w_pct, "%", 1)} máx.52s
                   </span>
                 </div>
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600 dark:text-slate-300">
+                <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-slate-600 sm:flex sm:flex-wrap sm:items-center dark:text-slate-300">
                   {lv.v4_trigger_price != null && (
                     <span className="font-semibold text-blue-700 dark:text-blue-400">
                       {lv.v4_trigger_label || "Nivel de giro"}: ${lv.v4_trigger_price.toFixed(0)}
@@ -792,30 +792,42 @@ export function TacticalRadarPanel({
                 ({historicalAnalog.analog_regime}
                 {historicalAnalog.analog_macro_subscore != null &&
                 historicalAnalog.analog_market_subscore != null
-                  ? ` · Macro ${historicalAnalog.analog_macro_subscore.toFixed(0)} / Mkt ${historicalAnalog.analog_market_subscore.toFixed(0)}`
+                  ? ` · Macro ${historicalAnalog.analog_macro_subscore.toFixed(0)} / Mercado ${historicalAnalog.analog_market_subscore.toFixed(0)}`
                   : ""}
                 )
               </div>
-              <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] tabular-nums">
+              <div className="mt-2 grid grid-cols-1 gap-2 text-[11px] tabular-nums sm:grid-cols-2">
                 <div className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 dark:border-slate-800 dark:bg-slate-900">
                   <div className="font-bold text-slate-800 dark:text-slate-100">QQQ tras fecha</div>
-                  <div className="mt-0.5 text-slate-600 dark:text-slate-300">
-                    3M <strong>{formatSigned(historicalAnalog.qqq_fwd_3m_pct, "%", 1)}</strong> · 6M{" "}
-                    <strong>{formatSigned(historicalAnalog.qqq_fwd_6m_pct, "%", 1)}</strong> · 1A{" "}
-                    <strong>{formatSigned(historicalAnalog.qqq_fwd_1y_pct, "%", 1)}</strong>
+                  <div className="mt-0.5 flex flex-wrap gap-x-2.5 gap-y-0.5 text-slate-600 dark:text-slate-300">
+                    <span className="whitespace-nowrap">
+                      3M <strong>{formatSigned(historicalAnalog.qqq_fwd_3m_pct, "%", 1)}</strong>
+                    </span>
+                    <span className="whitespace-nowrap">
+                      6M <strong>{formatSigned(historicalAnalog.qqq_fwd_6m_pct, "%", 1)}</strong>
+                    </span>
+                    <span className="whitespace-nowrap">
+                      1A <strong>{formatSigned(historicalAnalog.qqq_fwd_1y_pct, "%", 1)}</strong>
+                    </span>
                   </div>
                 </div>
                 <div className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 dark:border-slate-800 dark:bg-slate-900">
                   <div className="font-bold text-slate-800 dark:text-slate-100">SMH tras fecha</div>
-                  <div className="mt-0.5 text-slate-600 dark:text-slate-300">
-                    3M <strong>{formatSigned(historicalAnalog.smh_fwd_3m_pct, "%", 1)}</strong> · 6M{" "}
-                    <strong>{formatSigned(historicalAnalog.smh_fwd_6m_pct, "%", 1)}</strong> · 1A{" "}
-                    <strong>{formatSigned(historicalAnalog.smh_fwd_1y_pct, "%", 1)}</strong>
+                  <div className="mt-0.5 flex flex-wrap gap-x-2.5 gap-y-0.5 text-slate-600 dark:text-slate-300">
+                    <span className="whitespace-nowrap">
+                      3M <strong>{formatSigned(historicalAnalog.smh_fwd_3m_pct, "%", 1)}</strong>
+                    </span>
+                    <span className="whitespace-nowrap">
+                      6M <strong>{formatSigned(historicalAnalog.smh_fwd_6m_pct, "%", 1)}</strong>
+                    </span>
+                    <span className="whitespace-nowrap">
+                      1A <strong>{formatSigned(historicalAnalog.smh_fwd_1y_pct, "%", 1)}</strong>
+                    </span>
                   </div>
                 </div>
               </div>
               <p className="mt-1.5 text-[10.5px] text-slate-500 dark:text-slate-400">
-                Referencia estadística causal (excluye últimos 3 meses); retornos pasados no garantizan resultados futuros.
+                Referencia estadística causal · excluye últimos 3 meses.
               </p>
             </div>
           )}

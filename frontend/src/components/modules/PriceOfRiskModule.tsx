@@ -259,7 +259,7 @@ export function PriceOfRiskModule({ data }: { data: PriceOfRiskModuleData }) {
           <div className="grid grid-cols-1 gap-4 select-none lg:grid-cols-2">
             {/* Izquierda: STLFSI4 + SLOOS C&I */}
             <div>
-              <div className="mb-1 flex items-center justify-between text-[11px] text-[#6B7280]">
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-[#6B7280]">
                 <span>Estrés Financiero (STLFSI4) y Encuesta Bancaria SLOOS (% · eje der.)</span>
                 <span className="flex items-center gap-2.5">
                   <span className="inline-flex items-center gap-1">
@@ -350,7 +350,7 @@ export function PriceOfRiskModule({ data }: { data: PriceOfRiskModuleData }) {
 
             {/* Derecha: Apetito por Crédito vs. Bonos del Tesoro (HYG/IEF y EMB/IEF 0-100 2A) */}
             <div>
-              <div className="mb-1 flex items-center justify-between text-[11px] text-[#6B7280]">
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-[#6B7280]">
                 <span>Apetito por Crédito vs. Bonos del Tesoro (rango 2A · 0–100)</span>
                 <span className="flex items-center gap-2.5">
                   <span className="inline-flex items-center gap-1">

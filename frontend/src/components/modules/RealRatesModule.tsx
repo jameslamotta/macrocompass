@@ -138,7 +138,7 @@ export function RealRatesModule({ data }: { data: RealRatesModuleData }) {
       <div className="grid grid-cols-1 gap-4 select-none lg:grid-cols-2">
         {/* Izquierda: Nivel DFII10, EFFR, DGS2 y Curva 10Y-2Y */}
         <div>
-          <div className="mb-1 flex items-center justify-between text-[11.5px] text-[#6B7280]">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11.5px] text-[#6B7280]">
             <span>Tipo Real 10A (DFII10), Fed Funds (EFFR) y Treasury 2A (%)</span>
             <span className="flex items-center gap-2.5 text-[11px]">
               <span className="inline-flex items-center gap-1">
@@ -228,7 +228,7 @@ export function RealRatesModule({ data }: { data: RealRatesModuleData }) {
 
         {/* Derecha: Presión monetaria en pb — Δ 3M DFII10 y Sesgo Fed (DGS2 - EFFR) */}
         <div>
-          <div className="mb-1 flex items-center justify-between text-[11.5px] text-[#6B7280]">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11.5px] text-[#6B7280]">
             <span>Presión monetaria (pb): Sesgo Fed (DGS2−EFFR) y Δ 3M DFII10</span>
             <span className="flex items-center gap-2.5 text-[11px]">
               <span className="inline-flex items-center gap-1">

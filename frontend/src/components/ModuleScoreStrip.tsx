@@ -83,10 +83,10 @@ function ComponentTable({
 }) {
   return (
     <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-900">
-      <div className="flex items-center justify-between border-b border-slate-200/80 bg-slate-50/90 px-4 py-3 dark:border-slate-800 dark:bg-slate-950/60">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50/90 px-3.5 py-2.5 sm:px-4 sm:py-3 dark:border-slate-800 dark:bg-slate-950/60">
         <div className="flex items-center gap-2 text-xs font-bold tracking-wide text-slate-800 uppercase dark:text-slate-100">
           <span
-            className={`flex h-6 w-6 items-center justify-center rounded-lg text-white ${accentClass}`}
+            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-white ${accentClass}`}
           >
             {icon}
           </span>
@@ -104,115 +104,98 @@ function ComponentTable({
         </div>
       </div>
 
-      <table className="w-full border-collapse text-left text-xs">
-        <thead>
-          <tr className="border-b border-slate-100 bg-slate-50/50 text-[10.5px] font-semibold tracking-wide text-slate-500 uppercase dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-400">
-            <th className="py-2 pr-2 pl-4">Módulo</th>
-            <th className="hidden py-2 px-2 sm:table-cell">Dato</th>
-            <th className="hidden py-2 px-2 md:table-cell">Aporte</th>
-            <th className="py-2 px-2 text-right">Δ 1M</th>
-            <th className="py-2 px-2 text-right">Score</th>
-            <th className="py-2 pr-4 pl-2 text-right">Estado</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-          {modules.map((m) => {
-            const delta = m.score_1m_delta;
-            const contrib =
-              m.weighted_contribution ??
-              (m.score !== null ? Math.round(m.score * m.weight * 10) / 10 : null);
-            const maxContrib = Math.round(m.weight * 100);
-            const barPct =
-              contrib !== null && maxContrib > 0
-                ? Math.max(0, Math.min(100, (contrib / maxContrib) * 100))
-                : 0;
-            const deltaColor =
-              delta === null || delta === undefined || Math.abs(delta) < 1.5
-                ? "text-slate-500 dark:text-slate-400"
-                : delta > 0
-                ? "text-amber-700 dark:text-amber-400"
-                : "text-teal-700 dark:text-teal-400";
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-left text-xs">
+          <thead>
+            <tr className="border-b border-slate-100 bg-slate-50/50 text-[10.5px] font-semibold tracking-wide text-slate-500 uppercase dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-400">
+              <th className="py-2 pr-1.5 pl-3 sm:pr-2 sm:pl-4">Módulo</th>
+              <th className="hidden py-2 px-2 md:table-cell">Aporte</th>
+              <th className="py-2 px-1.5 text-right sm:px-2">Δ 1M</th>
+              <th className="py-2 px-1.5 text-right sm:px-2">Score</th>
+              <th className="py-2 pr-3 pl-1.5 text-right sm:pr-4 sm:pl-2">Estado</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            {modules.map((m) => {
+              const delta = m.score_1m_delta;
+              const contrib =
+                m.weighted_contribution ??
+                (m.score !== null ? Math.round(m.score * m.weight * 10) / 10 : null);
+              const maxContrib = Math.round(m.weight * 100);
+              const barPct =
+                contrib !== null && maxContrib > 0
+                  ? Math.max(0, Math.min(100, (contrib / maxContrib) * 100))
+                  : 0;
+              const deltaColor =
+                delta === null || delta === undefined || Math.abs(delta) < 1.5
+                  ? "text-slate-500 dark:text-slate-400"
+                  : delta > 0
+                  ? "text-amber-700 dark:text-amber-400"
+                  : "text-teal-700 dark:text-teal-400";
 
-            const datoLabel = m.freshness?.observation_period || m.freshness?.frequency || "—";
-            const isStale = Boolean(m.freshness?.stale_warning);
-
-            return (
-              <tr
-                key={m.id}
-                className="group transition hover:bg-slate-50/80 dark:hover:bg-slate-800/50"
-              >
-                <td className="py-2.5 pr-2 pl-4">
-                  <a
-                    href={`#module-${m.id}`}
-                    className="flex items-center gap-2 font-semibold text-slate-900 group-hover:text-blue-700 dark:text-slate-100 dark:group-hover:text-blue-400"
+              return (
+                <tr
+                  key={m.id}
+                  className="group transition hover:bg-slate-50/80 dark:hover:bg-slate-800/50"
+                >
+                  <td className="max-w-[165px] py-2.5 pr-1.5 pl-3 sm:max-w-none sm:pr-2 sm:pl-4">
+                    <a
+                      href={`#module-${m.id}`}
+                      className="flex min-w-0 items-center gap-1.5 sm:gap-2 font-semibold text-slate-900 group-hover:text-blue-700 dark:text-slate-100 dark:group-hover:text-blue-400"
+                      title={
+                        m.pillar_label ||
+                        (m.pillar_3p ? PILLAR_ES[m.pillar_3p] || m.pillar_3p : undefined)
+                      }
+                    >
+                      <span className="w-5 shrink-0 font-mono text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                        M{m.number}
+                      </span>
+                      <span className="truncate">{SHORT_NAMES[m.id] || m.title}</span>
+                    </a>
+                  </td>
+                  <td
+                    className="hidden whitespace-nowrap py-2.5 px-2 md:table-cell"
                     title={
-                      m.pillar_label ||
-                      (m.pillar_3p ? PILLAR_ES[m.pillar_3p] || m.pillar_3p : undefined)
+                      m.expz_contribution !== null && m.expz_contribution !== undefined
+                        ? `Contribución al Score respecto a neutral (50): ${formatSigned(m.expz_contribution, " pts", 2)}`
+                        : undefined
                     }
                   >
-                    <span className="w-5 shrink-0 font-mono text-[11px] font-medium text-slate-400 dark:text-slate-500">
-                      M{m.number}
-                    </span>
-                    <span className="truncate">{SHORT_NAMES[m.id] || m.title}</span>
-                  </a>
-                </td>
-                <td
-                  className="hidden max-w-[140px] py-2.5 px-2 sm:table-cell"
-                  title={m.freshness?.lag_note}
-                >
-                  <span
-                    className={`inline-flex max-w-full items-center gap-1 truncate font-mono text-[10.5px] tabular-nums ${
-                      isStale
-                        ? "font-semibold text-amber-700 dark:text-amber-400"
-                        : "text-slate-500 dark:text-slate-400"
-                    }`}
-                  >
-                    {isStale && (
-                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
-                    )}
-                    <span className="truncate">{datoLabel}</span>
-                  </span>
-                </td>
-                <td
-                  className="hidden py-2.5 px-2 md:table-cell"
-                  title={
-                    m.expz_contribution !== null && m.expz_contribution !== undefined
-                      ? `Aporte ExpZ vs neutral 50: ${formatSigned(m.expz_contribution, " pts", 2)}`
-                      : undefined
-                  }
-                >
-                  <div className="flex items-center gap-2 tabular-nums">
-                    <div className="h-1.5 w-14 overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
-                      <div
-                        className="h-full rounded-full bg-blue-600 dark:bg-blue-500"
-                        style={{ width: `${barPct}%` }}
-                      />
+                    <div className="flex items-center gap-2 tabular-nums">
+                      <div className="h-1.5 w-12 overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
+                        <div
+                          className="h-full rounded-full bg-blue-600 dark:bg-blue-500"
+                          style={{ width: `${barPct}%` }}
+                        />
+                      </div>
+                      <span className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                        {contrib !== null ? `${contrib.toFixed(1)}` : "—"}/{maxContrib}
+                      </span>
                     </div>
-                    <span className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
-                      {contrib !== null ? `${contrib.toFixed(1)}` : "—"}/{maxContrib}
-                    </span>
-                  </div>
-                </td>
-                <td className={`py-2.5 px-2 text-right font-semibold tabular-nums ${deltaColor}`}>
-                  {delta !== null && delta !== undefined ? formatSigned(delta, "", 0) : "—"}
-                </td>
-                <td className="py-2.5 px-2 text-right font-bold text-slate-900 tabular-nums dark:text-slate-50">
-                  {m.score !== null ? m.score.toFixed(0) : "N/D"}
-                </td>
-                <td className="py-2.5 pr-4 pl-2 text-right">
-                  <span
-                    className={`inline-block min-w-[74px] rounded-md px-2 py-0.5 text-center text-[10.5px] font-bold ${sentimentBadge(
-                      m.sentiment?.tone
-                    )}`}
+                  </td>
+                  <td
+                    className={`whitespace-nowrap py-2.5 px-1.5 text-right font-semibold tabular-nums sm:px-2 ${deltaColor}`}
                   >
-                    {m.sentiment?.label || "Neutral"}
-                  </span>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+                    {delta !== null && delta !== undefined ? formatSigned(delta, "", 0) : "—"}
+                  </td>
+                  <td className="whitespace-nowrap py-2.5 px-1.5 text-right font-bold text-slate-900 tabular-nums sm:px-2 dark:text-slate-50">
+                    {m.score !== null ? m.score.toFixed(0) : "N/D"}
+                  </td>
+                  <td className="whitespace-nowrap py-2.5 pr-3 pl-1.5 text-right sm:pr-4 sm:pl-2">
+                    <span
+                      className={`inline-block min-w-[62px] sm:min-w-[74px] rounded-md px-1.5 sm:px-2 py-0.5 text-center text-[10.5px] font-bold ${sentimentBadge(
+                        m.sentiment?.tone
+                      )}`}
+                    >
+                      {m.sentiment?.label || "Neutral"}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -234,14 +217,14 @@ export function ModuleScoreStrip({
     <nav
       id="components-summary-table"
       aria-label="Tabla resumen de indicadores Macro y Mercado"
-      className="scroll-mt-28 space-y-3"
+      className="scroll-mt-24 sm:scroll-mt-28 space-y-3"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="flex flex-wrap items-baseline gap-2">
           <h3 className="text-[12.5px] font-bold tracking-wide text-slate-900 uppercase dark:text-slate-100">
             Resumen por Módulo · Macro vs. Mercado (0–100)
           </h3>
-          <span className="text-[11.5px] text-slate-500 dark:text-slate-400">
+          <span className="hidden text-[11.5px] text-slate-500 sm:inline dark:text-slate-400">
             clic en cualquier fila para abrir su gráfico en Sección 2
           </span>
         </div>

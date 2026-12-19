@@ -24,6 +24,7 @@ const QUADRANTS = [
     key: "stagflation",
     title: "Estanflación",
     subtitle: "Crecimiento ↓ · Inflación ↑",
+    shortSubtitle: "Crec. ↓ · Infl. ↑",
     activeClass:
       "border-red-200 bg-red-50 text-red-900 ring-1 ring-red-300 dark:border-red-800/80 dark:bg-red-950/55 dark:text-red-200 dark:ring-red-700/70",
   },
@@ -31,6 +32,7 @@ const QUADRANTS = [
     key: "reflation",
     title: "Reflación",
     subtitle: "Crecimiento ↑ · Inflación ↑",
+    shortSubtitle: "Crec. ↑ · Infl. ↑",
     activeClass:
       "border-amber-200 bg-amber-50 text-amber-900 ring-1 ring-amber-300 dark:border-amber-800/80 dark:bg-amber-950/55 dark:text-amber-200 dark:ring-amber-700/70",
   },
@@ -38,6 +40,7 @@ const QUADRANTS = [
     key: "disinflation",
     title: "Desinflación / Enfriamiento",
     subtitle: "Crecimiento ↓ · Inflación ↓",
+    shortSubtitle: "Crec. ↓ · Infl. ↓",
     activeClass:
       "border-teal-200 bg-teal-50 text-teal-900 ring-1 ring-teal-300 dark:border-teal-800/80 dark:bg-teal-950/55 dark:text-teal-200 dark:ring-teal-700/70",
   },
@@ -45,6 +48,7 @@ const QUADRANTS = [
     key: "goldilocks",
     title: "Goldilocks",
     subtitle: "Crecimiento ↑ · Inflación ↓",
+    shortSubtitle: "Crec. ↑ · Infl. ↓",
     activeClass:
       "border-emerald-200 bg-emerald-50 text-emerald-900 ring-1 ring-emerald-300 dark:border-emerald-800/80 dark:bg-emerald-950/55 dark:text-emerald-200 dark:ring-emerald-700/70",
   },
@@ -118,14 +122,14 @@ export function StrategyMatrixPanel({
     <section
       id="strategy-matrix-panel"
       aria-label="Estrategia: Matriz macro 3D con Cobre y presupuesto balanceado de cartera"
-      className="scroll-mt-28 grid grid-cols-1 gap-4 lg:grid-cols-12"
+      className="scroll-mt-24 sm:scroll-mt-28 grid grid-cols-1 gap-4 lg:grid-cols-12"
     >
       {/* Izquierda: Cuadrante Macro 3D (Crecimiento + Cobre × Inflación + 3er Eje Financiero) */}
       {quadrant && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] lg:col-span-5 dark:border-slate-800 dark:bg-slate-900">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] lg:col-span-5 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-slate-900 text-white dark:bg-blue-600">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white dark:bg-blue-600">
                 <Compass className="h-3.5 w-3.5" />
               </span>
               <span className="text-[11px] font-bold tracking-[0.07em] text-slate-700 uppercase dark:text-slate-300">
@@ -157,10 +161,16 @@ export function StrategyMatrixPanel({
 
           {/* Matriz visual 2x2 con vector de trayectoria 3M */}
           <div className="mt-3.5">
-            <div className="mb-1 flex items-center justify-between text-[10px] font-semibold text-slate-500 uppercase dark:text-slate-400">
-              <span>← Crecimiento débil</span>
-              <span>Inflación ↑ / ↓</span>
-              <span>Crecimiento sólido →</span>
+            <div className="mb-1 flex items-center justify-between gap-2 text-[10px] font-semibold text-slate-500 uppercase dark:text-slate-400">
+              <span>
+                <span className="sm:hidden">← Crec. débil</span>
+                <span className="hidden sm:inline">← Crecimiento débil</span>
+              </span>
+              <span>Inflación ↑↓</span>
+              <span>
+                <span className="sm:hidden">Crec. sólido →</span>
+                <span className="hidden sm:inline">Crecimiento sólido →</span>
+              </span>
             </div>
             <div className="relative grid grid-cols-2 gap-2">
               {QUADRANTS.map((q, idx) => {
@@ -169,7 +179,7 @@ export function StrategyMatrixPanel({
                 return (
                   <div
                     key={q.key}
-                    className={`flex min-h-[88px] flex-col rounded-xl border px-3 py-2.5 transition ${
+                    className={`flex min-h-[96px] flex-col rounded-xl border px-3 py-2.5 transition ${
                       isTopRow ? "justify-start" : "justify-end"
                     } ${
                       isActive
@@ -188,7 +198,8 @@ export function StrategyMatrixPanel({
                       )}
                     </div>
                     <div className="mt-0.5 text-[10.5px] opacity-85">
-                      {q.subtitle}
+                      <span className="sm:hidden">{q.shortSubtitle}</span>
+                      <span className="hidden sm:inline">{q.subtitle}</span>
                     </div>
                   </div>
                 );
@@ -375,10 +386,10 @@ export function StrategyMatrixPanel({
 
       {/* Derecha: Presupuesto Estratégico de Cartera Balanceado (Delta neto 0%) */}
       {biases.length > 0 && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] lg:col-span-7 dark:border-slate-800 dark:bg-slate-900">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] lg:col-span-7 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-slate-700 text-white dark:bg-slate-700">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-700 text-white dark:bg-slate-700">
                 <PieChart className="h-3.5 w-3.5" />
               </span>
               <span className="text-[11px] font-bold tracking-[0.07em] text-slate-700 uppercase dark:text-slate-300">
@@ -391,7 +402,7 @@ export function StrategyMatrixPanel({
                   Suma {totalTarget}% · Δ neto {netDelta >= 0 ? `+${netDelta}` : netDelta}%
                 </span>
               )}
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="hidden text-[11px] text-slate-500 sm:inline dark:text-slate-400">
                 Señales tácticas + Cuadrante 3D
               </span>
             </div>
@@ -404,49 +415,51 @@ export function StrategyMatrixPanel({
               return (
                 <div
                   key={row.id}
-                  className="grid grid-cols-1 gap-1.5 py-2.5 first:pt-0 last:pb-0 sm:grid-cols-12 sm:items-center sm:gap-3"
+                  className="flex flex-col gap-1.5 py-3 first:pt-0 last:pb-0 sm:grid sm:grid-cols-12 sm:items-center sm:gap-3 sm:py-2.5"
                 >
-                  <div className="sm:col-span-4">
-                    <div className="text-[13px] font-bold text-slate-900 dark:text-slate-100">
-                      {row.asset}
+                  <div className="flex items-start justify-between gap-2 sm:contents">
+                    <div className="min-w-0 sm:col-span-4">
+                      <div className="text-[13px] font-bold text-slate-900 dark:text-slate-100">
+                        {row.asset}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
+                        <span>{row.tickers}</span>
+                        {row.base_weight_pct !== undefined && (
+                          <span className="text-slate-400 dark:text-slate-500">
+                            · base {row.base_weight_pct}%
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
-                      <span>{row.tickers}</span>
-                      {row.base_weight_pct !== undefined && (
-                        <span className="text-slate-400 dark:text-slate-500">
-                          · base {row.base_weight_pct}%
+                    <div className="shrink-0 text-right sm:col-span-3 sm:text-left">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${st.badge}`}
+                      >
+                        {st.icon}
+                        {row.stance_label}
+                      </span>
+                      {row.target_weight_pct !== undefined && (
+                        <div className="mt-1 font-mono text-[10.5px] font-semibold text-slate-700 tabular-nums dark:text-slate-300">
+                          Obj. {row.target_weight_pct}%{" "}
+                          <span
+                            className={
+                              deltaVal > 0
+                                ? "text-emerald-700 dark:text-emerald-400"
+                                : deltaVal < 0
+                                ? "text-red-700 dark:text-red-400"
+                                : "text-slate-400 dark:text-slate-500"
+                            }
+                          >
+                            ({deltaVal === 0 ? "en base" : `${deltaVal > 0 ? "+" : ""}${deltaVal}%`})
+                          </span>
+                        </div>
+                      )}
+                      {row.adjusted_by && (
+                        <span className="mt-0.5 block text-[10px] font-semibold text-blue-700 dark:text-blue-400">
+                          ↻ {row.adjusted_by}
                         </span>
                       )}
                     </div>
-                  </div>
-                  <div className="sm:col-span-3">
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${st.badge}`}
-                    >
-                      {st.icon}
-                      {row.stance_label}
-                    </span>
-                    {row.target_weight_pct !== undefined && (
-                      <div className="mt-1 font-mono text-[10.5px] font-semibold text-slate-700 tabular-nums dark:text-slate-300">
-                        Obj. {row.target_weight_pct}%{" "}
-                        <span
-                          className={
-                            deltaVal > 0
-                              ? "text-emerald-700 dark:text-emerald-400"
-                              : deltaVal < 0
-                              ? "text-red-700 dark:text-red-400"
-                              : "text-slate-400 dark:text-slate-500"
-                          }
-                        >
-                          ({deltaVal === 0 ? "en base" : `${deltaVal > 0 ? "+" : ""}${deltaVal}%`})
-                        </span>
-                      </div>
-                    )}
-                    {row.adjusted_by && (
-                      <span className="mt-0.5 block text-[10px] font-semibold text-blue-700 dark:text-blue-400">
-                        ↻ {row.adjusted_by}
-                      </span>
-                    )}
                   </div>
                   <p className="text-[12px] leading-snug text-slate-600 sm:col-span-5 dark:text-slate-300">
                     {row.rationale}

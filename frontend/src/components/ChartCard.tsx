@@ -1,9 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Clock, History, TrendingUp } from "lucide-react";
+import { History, TrendingUp } from "lucide-react";
 import { CollapsibleLegend } from "@/components/CollapsibleLegend";
-import { formatDateES } from "@/lib/api";
 import { MODULE_GLOSSARY, type GlossaryEntry } from "@/lib/glossary";
 import type { BofASentiment, ModuleFreshness, SectionAnalysis } from "@/lib/types";
 import { scoreColorClasses } from "./ModuleScoreStrip";
@@ -48,7 +47,6 @@ export function ChartCard({
   pillar3p,
   pillarLabel,
   sentiment,
-  freshness,
   interpretation,
   sectionAnalysis,
   glossary,
@@ -71,10 +69,10 @@ export function ChartCard({
   return (
     <section
       id={`module-${id}`}
-      className="scroll-mt-28 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-900"
+      className="scroll-mt-24 sm:scroll-mt-28 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-900"
     >
-      {/* Cabecera editorial: bloque Macro/Mercado + dimensión + frescura + título + score/100 */}
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+      {/* Cabecera editorial: bloque Macro/Mercado + dimensión + título + score/100 */}
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-x-4">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <span
@@ -94,40 +92,9 @@ export function ChartCard({
             <span className="text-[11px] font-medium text-slate-500 tabular-nums dark:text-slate-400">
               M{number} · Peso {Math.round(weight * 100)}%
             </span>
-            {freshness && (
-              <span
-                title={freshness.lag_note}
-                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-medium ${
-                  freshness.stale_warning
-                    ? "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-300"
-                    : "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300"
-                }`}
-              >
-                <Clock
-                  className={`h-3 w-3 ${
-                    freshness.stale_warning
-                      ? "text-amber-600 dark:text-amber-400"
-                      : "text-slate-400 dark:text-slate-500"
-                  }`}
-                />
-                {freshness.frequency}
-                {freshness.observation_period ? (
-                  <span className="font-mono tabular-nums opacity-90">
-                    · {freshness.observation_period}
-                  </span>
-                ) : (
-                  freshness.frequency.includes("Mensual") &&
-                  freshness.last_update_date && (
-                    <span className="tabular-nums opacity-80">
-                      · últ. cambio {formatDateES(freshness.last_update_date)}
-                    </span>
-                  )
-                )}
-              </span>
-            )}
           </div>
 
-          <h3 className="text-[18px] leading-snug font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-50">
+          <h3 className="text-[17px] sm:text-[18px] leading-snug font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-50">
             {title}
           </h3>
           <p className="text-[12.5px] leading-relaxed text-slate-500 dark:text-slate-400">
@@ -135,7 +102,7 @@ export function ChartCard({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 sm:pt-0.5">
           {badge}
           <span
             className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold tabular-nums ${scoreColorClasses(

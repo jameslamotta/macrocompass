@@ -163,7 +163,7 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
   return (
     <div
       id="euphoria-asset-detail"
-      className="mt-4 rounded-2xl border border-slate-200 bg-slate-50/50 p-5 dark:border-slate-800 dark:bg-slate-950/50"
+      className="mt-4 rounded-2xl border border-slate-200 bg-slate-50/50 p-3.5 sm:p-5 dark:border-slate-800 dark:bg-slate-950/50"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -199,7 +199,7 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
             {asset.action}
           </p>
         </div>
-        <div className="text-right tabular-nums">
+        <div className="text-left sm:text-right tabular-nums">
           <div className="text-[22px] font-extrabold text-slate-900 dark:text-slate-50">
             {asset.euphoria_score !== null ? asset.euphoria_score.toFixed(1) : "N/D"}
             <span className="text-[12px] font-semibold text-slate-500 dark:text-slate-400">
@@ -234,10 +234,12 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
             v: `${fmtPrice(asset.kpis.chandelier_stop)} (${fmtPct(asset.kpis.stop_dist_pct)})`,
           },
           { l: "Desde máx. 52s", v: fmtPct(asset.kpis.drawdown_52w_pct) },
-        ].map((k) => (
+        ].map((k, idx) => (
           <div
             key={k.l}
-            className="rounded-xl border border-slate-200/80 bg-white px-2.5 py-2 dark:border-slate-800 dark:bg-slate-900"
+            className={`rounded-xl border border-slate-200/80 bg-white px-2.5 py-2 dark:border-slate-800 dark:bg-slate-900 ${
+              idx === 6 ? "col-span-2 sm:col-span-2 lg:col-span-1" : ""
+            }`}
           >
             <div className="text-[10px] font-semibold text-slate-500 uppercase dark:text-slate-400">
               {k.l}
@@ -251,7 +253,7 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
 
       {/* Gráficos */}
       {asset.series.length > 2 && (
-        <div className="mt-4 rounded-xl border border-slate-200/80 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+        <div className="mt-4 rounded-xl border border-slate-200/80 bg-white p-3 sm:p-4 dark:border-slate-800 dark:bg-slate-900">
           <ChartZoomToolbar
             presets={zoom.presets}
             activePreset={zoom.activePreset}
@@ -543,20 +545,27 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
           </div>
           <table className="mt-2 w-full text-[12px] tabular-nums">
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {levelRows.map((r) => (
-                <tr key={r.key}>
-                  <td className="py-1.5 pr-2 font-semibold text-slate-900 dark:text-slate-100">
-                    {r.label}
-                  </td>
-                  <td className="py-1.5 pr-2 text-right font-bold text-slate-900 dark:text-slate-100">
-                    {fmtPrice(r.price ?? null)}
-                  </td>
-                  <td className="py-1.5 text-right text-[11px] text-slate-500 dark:text-slate-400">
-                    {r.dist !== undefined && r.dist !== null ? `SMA200 ${fmtPct(r.dist, 0)} · ` : ""}
-                    {r.note}
-                  </td>
-                </tr>
-              ))}
+              {levelRows.map((r) => {
+                const detailText = `${
+                  r.dist !== undefined && r.dist !== null ? `SMA200 ${fmtPct(r.dist, 0)} · ` : ""
+                }${r.note}`;
+                return (
+                  <tr key={r.key}>
+                    <td className="py-1.5 pr-2 font-semibold text-slate-900 dark:text-slate-100">
+                      <div>{r.label}</div>
+                      <div className="mt-0.5 text-[10.5px] font-normal text-slate-500 sm:hidden dark:text-slate-400">
+                        {detailText}
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap py-1.5 pr-0 sm:pr-2 text-right align-top sm:align-middle font-bold text-slate-900 dark:text-slate-100">
+                      {fmtPrice(r.price ?? null)}
+                    </td>
+                    <td className="hidden py-1.5 text-right text-[11px] text-slate-500 sm:table-cell dark:text-slate-400">
+                      {detailText}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
           <p className="mt-2 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
@@ -858,7 +867,7 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
                 {cmp.hold_sharpe != null ? cmp.hold_sharpe.toFixed(2) : "N/D"}
               </div>
             </div>
-            <div className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 dark:border-slate-800 dark:bg-slate-900">
+            <div className="col-span-2 rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 sm:col-span-2 lg:col-span-1 dark:border-slate-800 dark:bg-slate-900">
               <div className="text-[10px] text-slate-500 uppercase dark:text-slate-400">
                 Operaciones
               </div>

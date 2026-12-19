@@ -74,7 +74,7 @@ export function MacroBriefingCard({
     <section
       id="macro-briefing-card"
       aria-label="Resumen ejecutivo y tendencias de contexto"
-      className="rounded-2xl border border-slate-200 bg-white px-5 py-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:px-6 dark:border-slate-800 dark:bg-slate-900"
+      className="rounded-2xl border border-slate-200 bg-white px-4 py-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:px-6 sm:py-5 dark:border-slate-800 dark:bg-slate-900"
     >
       {/* Cabecera */}
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -112,11 +112,11 @@ export function MacroBriefingCard({
       </div>
 
       {/* Titular + Narrativa principal */}
-      <h2 className="mt-3 text-[18px] leading-snug font-bold tracking-[-0.02em] text-slate-900 sm:text-[19px] dark:text-slate-50">
+      <h2 className="mt-3 text-[17px] leading-snug font-bold tracking-[-0.02em] text-slate-900 sm:text-[19px] dark:text-slate-50">
         {briefing.headline}
       </h2>
 
-      <div className="mt-2.5 space-y-2 text-[14px] leading-[1.65] text-slate-600 dark:text-slate-300">
+      <div className="mt-2.5 space-y-2 text-[13.5px] leading-[1.65] text-slate-600 sm:text-[14px] dark:text-slate-300">
         {visibleParagraphs.map((paragraph, idx) => (
           <p key={idx}>{paragraph}</p>
         ))}
@@ -146,7 +146,7 @@ export function MacroBriefingCard({
       {hasCatalyst && (
         <div
           id="briefing-catalyst-box"
-          className="mt-3.5 rounded-xl border border-blue-200/80 bg-blue-50/50 px-4 py-3 text-[12.5px] leading-relaxed text-slate-700 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-slate-200"
+          className="mt-3.5 rounded-xl border border-blue-200/80 bg-blue-50/50 px-3.5 py-3 text-[12.5px] leading-relaxed text-slate-700 sm:px-4 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-slate-200"
         >
           {briefing.market_catalyst && (
             <p>
@@ -175,7 +175,7 @@ export function MacroBriefingCard({
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 rounded-md border border-blue-200/80 bg-white/90 px-2 py-0.5 font-medium transition hover:border-blue-400 hover:underline dark:border-blue-800/70 dark:bg-slate-900/80 dark:hover:border-blue-500"
                 >
-                  <span className="max-w-[190px] truncate">{src.title}</span>
+                  <span className="max-w-[170px] truncate sm:max-w-[190px]">{src.title}</span>
                   <ExternalLink className="h-2.5 w-2.5 shrink-0" />
                 </a>
               ))}
@@ -184,7 +184,7 @@ export function MacroBriefingCard({
         </div>
       )}
 
-      {/* Pulso reciente separado: Últimas 5 sesiones vs Últimas 20 sesiones (con círculos independientes) */}
+      {/* Pulso reciente separado: Últimas 5 sesiones vs Últimas 20 sesiones */}
       {hasShifts && (
         <div
           id="briefing-recent-pulse"
@@ -192,11 +192,11 @@ export function MacroBriefingCard({
         >
           <div className="mb-2.5 flex items-center gap-1.5 text-[10.5px] font-bold tracking-[0.07em] text-slate-500 uppercase dark:text-slate-400">
             <Activity className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-            Pulso reciente del mercado (5 vs 20 sesiones)
+            Pulso reciente (5 vs 20 sesiones)
           </div>
 
           <div
-            className={`grid grid-cols-1 gap-3 ${
+            className={`grid grid-cols-1 gap-2.5 sm:gap-3 ${
               shifts5d.length > 0 && shifts20d.length > 0 ? "md:grid-cols-2" : ""
             }`}
           >
@@ -209,7 +209,6 @@ export function MacroBriefingCard({
                   className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-[11px] font-extrabold tracking-tight tabular-nums ${pulseCircleClass(
                     tone5d
                   )}`}
-                  title="Variación acumulada en las últimas 5 sesiones bursátiles (~1 semana)"
                 >
                   5S
                 </div>
@@ -219,7 +218,7 @@ export function MacroBriefingCard({
                       Últimas 5 sesiones
                     </span>
                     <span className="text-[10.5px] text-slate-500 dark:text-slate-400">
-                      Corto plazo (~1 sem.)
+                      ~1 semana
                     </span>
                   </div>
                   <div className="mt-1.5 flex flex-wrap gap-1.5 tabular-nums">
@@ -248,7 +247,6 @@ export function MacroBriefingCard({
                   className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-[11px] font-extrabold tracking-tight tabular-nums ${pulseCircleClass(
                     tone20d
                   )}`}
-                  title="Variación acumulada en las últimas 20 sesiones bursátiles (~1 mes)"
                 >
                   20S
                 </div>
@@ -258,7 +256,7 @@ export function MacroBriefingCard({
                       Últimas 20 sesiones
                     </span>
                     <span className="text-[10.5px] text-slate-500 dark:text-slate-400">
-                      Pulso mensual (~1 mes)
+                      ~1 mes
                     </span>
                   </div>
                   <div className="mt-1.5 flex flex-wrap gap-1.5 tabular-nums">
@@ -281,21 +279,21 @@ export function MacroBriefingCard({
         </div>
       )}
 
-      {/* Desplegable discreto para las 3 claves tácticas extra, evitando sobrecarga inicial */}
+      {/* Desplegable discreto para las 3 claves tácticas extra */}
       {tacticalBrief.length > 0 && (
         <div className="mt-3.5 border-t border-slate-100 pt-3 dark:border-slate-800">
           <button
             type="button"
             onClick={() => setNotesOpen((v) => !v)}
             aria-expanded={notesOpen}
-            className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/60 px-3.5 py-2 text-left transition hover:border-blue-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950/40 dark:hover:border-blue-500/50 dark:hover:bg-slate-800/70"
+            className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/60 px-3.5 py-2 text-left transition hover:border-blue-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950/40 dark:hover:border-blue-500/50 dark:hover:bg-slate-800/70"
           >
             <div className="min-w-0">
               <span className="text-[11.5px] font-semibold text-slate-800 dark:text-slate-200">
                 Claves rápidas del día ({tacticalBrief.length})
               </span>
-              <span className="ml-2 text-[11.5px] text-slate-500 dark:text-slate-400">
-                Resumen breve de régimen, riesgos y sesgo sugerido.
+              <span className="ml-2 hidden text-[11.5px] text-slate-500 sm:inline dark:text-slate-400">
+                Régimen, riesgos y sesgo sugerido.
               </span>
             </div>
             <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">

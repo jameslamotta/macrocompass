@@ -39,22 +39,19 @@ export function GlobalContextPanel({ data }: { data: GlobalContext }) {
     <section
       id="global-context-panel"
       aria-label="Contexto global diario: Ratio Cobre sobre Oro, Dólar estadounidense y referencia EUR/USD"
-      className="scroll-mt-28 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-900"
+      className="scroll-mt-24 sm:scroll-mt-28 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-900"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-teal-600 text-white">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-teal-600 text-white">
               <Globe className="h-3.5 w-3.5" />
             </span>
             <span className="text-[11px] font-bold tracking-[0.07em] text-teal-700 uppercase dark:text-teal-400">
-              Contexto Global Diario · Ciclo Industrial y Dólar (peso 0%)
-            </span>
-            <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10.5px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-              Frecuencia: Diario
+              Contexto Global Diario · Ciclo Industrial y Dólar
             </span>
           </div>
-          <h3 className="text-[18px] font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-50">
+          <h3 className="text-[17px] sm:text-[18px] font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-50">
             Cobre / Oro (CPER / GLD) y Dólar EE. UU. (UUP)
           </h3>
           <p className="text-[12.5px] text-slate-500 dark:text-slate-400">
@@ -81,12 +78,12 @@ export function GlobalContextPanel({ data }: { data: GlobalContext }) {
       </div>
 
       {/* KPIs principales: Cobre/Oro y Dólar UUP */}
-      <div className="mt-3.5 grid grid-cols-1 gap-4 rounded-xl border border-slate-200/80 bg-slate-50/70 px-4 py-3 md:grid-cols-2 dark:border-slate-800 dark:bg-slate-950/50">
+      <div className="mt-3.5 grid grid-cols-1 gap-4 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-3 sm:px-4 md:grid-cols-2 dark:border-slate-800 dark:bg-slate-950/50">
         <div>
           <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
             Ratio Cobre / Oro (CPER/GLD · 3M)
           </div>
-          <div className="text-[22px] leading-tight font-bold text-slate-900 tabular-nums dark:text-slate-50">
+          <div className="text-[20px] sm:text-[22px] leading-tight font-bold text-slate-900 tabular-nums dark:text-slate-50">
             {formatSigned(kpis.copper_gold_roc_3m_pct, "%", 1)}
             <span className="ml-2 text-xs font-medium text-slate-500 dark:text-slate-400">
               (
@@ -115,7 +112,7 @@ export function GlobalContextPanel({ data }: { data: GlobalContext }) {
           <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
             Dólar EE. UU. (UUP · 3M)
           </div>
-          <div className="text-[22px] leading-tight font-bold text-slate-900 tabular-nums dark:text-slate-50">
+          <div className="text-[20px] sm:text-[22px] leading-tight font-bold text-slate-900 tabular-nums dark:text-slate-50">
             {formatSigned(kpis.uup_roc_3m_pct, "%", 1)}
             <span className="ml-2 text-xs font-medium text-slate-500 dark:text-slate-400">
               (vs SMA 200: {formatSigned(kpis.uup_dist_sma200_pct, "%", 1)} · P
@@ -180,13 +177,43 @@ export function GlobalContextPanel({ data }: { data: GlobalContext }) {
                   tickLine={false}
                 />
                 <Tooltip
-                  labelFormatter={(l) => formatDateES(String(l))}
-                  formatter={(value, name) => {
-                    const labels: Record<string, string> = {
-                      copper_gold_base100: "Cobre/Oro (base 100)",
-                      uup_base100: "Dólar UUP (base 100)",
-                    };
-                    return [Number(value).toFixed(1), labels[String(name)] || String(name)];
+                  wrapperStyle={{ zIndex: 25, pointerEvents: "none" }}
+                  content={({ active, label, payload }) => {
+                    if (!active || !payload || payload.length === 0) return null;
+                    const pt = payload[0]?.payload as
+                      | {
+                          copper_gold_base100?: number | null;
+                          uup_base100?: number | null;
+                        }
+                      | undefined;
+                    if (!pt) return null;
+                    return (
+                      <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md dark:border-slate-700 dark:bg-slate-900">
+                        <div className="font-semibold text-slate-900 dark:text-slate-100">
+                          {formatDateES(String(label ?? ""))}
+                        </div>
+                        {pt.copper_gold_base100 != null && (
+                          <div className="mt-1 flex items-center justify-between gap-4 tabular-nums">
+                            <span className="text-slate-500 dark:text-slate-400">
+                              Cobre/Oro (base 100)
+                            </span>
+                            <span className="font-bold text-amber-600 dark:text-amber-400">
+                              {Number(pt.copper_gold_base100).toFixed(1)}
+                            </span>
+                          </div>
+                        )}
+                        {pt.uup_base100 != null && (
+                          <div className="flex items-center justify-between gap-4 tabular-nums">
+                            <span className="text-slate-500 dark:text-slate-400">
+                              Dólar UUP (base 100)
+                            </span>
+                            <span className="font-semibold text-blue-600 dark:text-blue-400">
+                              {Number(pt.uup_base100).toFixed(1)}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    );
                   }}
                 />
                 <Line

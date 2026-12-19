@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, ChevronDown, ChevronUp, Circle, Info, TrendingDown } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronUp, Circle, TrendingDown } from "lucide-react";
 import {
   CartesianGrid,
   ComposedChart,
@@ -70,7 +70,7 @@ export function TopRiskPanel({ data }: { data: TopRiskPayload }) {
   return (
     <div
       id="top-risk-panel"
-      className="mt-4 scroll-mt-28 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50"
+      className="mt-4 scroll-mt-24 sm:scroll-mt-28 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 sm:p-4 dark:border-slate-800 dark:bg-slate-950/50"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-3xl">
@@ -131,7 +131,7 @@ export function TopRiskPanel({ data }: { data: TopRiskPayload }) {
             style={{ left: `${Math.min(99.5, Math.max(0.5, score))}%` }}
           />
         </div>
-        <div className="mt-1 flex justify-between text-[10px] text-slate-500 tabular-nums dark:text-slate-400">
+        <div className="mt-1 flex flex-wrap justify-between gap-x-2 gap-y-0.5 text-[10px] text-slate-500 tabular-nums dark:text-slate-400">
           {data.levels.map((lv) => (
             <span key={lv.key} style={{ marginLeft: lv.min === 0 ? 0 : undefined }}>
               {lv.label} {lv.min > 0 ? `≥ ${lv.min}` : ""}
@@ -395,41 +395,39 @@ export function TopRiskPanel({ data }: { data: TopRiskPayload }) {
           <div className="text-[11px] font-bold tracking-[0.06em] text-slate-700 uppercase dark:text-slate-300">
             Backtest {bt.reference} cerca de máximos{bt.since ? ` · desde ${bt.since.slice(0, 4)}` : ""}
           </div>
-          <table id="top-risk-backtest" className="mt-2 w-full text-[11.5px] tabular-nums">
-            <thead>
-              <tr className="text-left text-[10px] text-slate-500 uppercase dark:text-slate-400">
-                <th className="py-1 pr-2">Top Risk</th>
-                <th className="py-1 pr-2 text-right">Días</th>
-                <th className="py-1 pr-2 text-right">Caída máx. 3M</th>
-                <th className="py-1 pr-2 text-right">Rent. 3M</th>
-                <th className="py-1 text-right">P(caída ≥ 10%)</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              <tr className="text-slate-500 dark:text-slate-400">
-                <td className="py-1 pr-2">Referencia (todos)</td>
-                <td className="py-1 pr-2 text-right">{bt.days}</td>
-                <td className="py-1 pr-2 text-right">{pct(bt.baseline_avg_dd_3m_pct, 1)}</td>
-                <td className="py-1 pr-2 text-right">{pct(bt.baseline_avg_ret_3m_pct, 1)}</td>
-                <td className="py-1 text-right">{pct(bt.baseline_prob_dd10_pct)}</td>
-              </tr>
-              {bt.by_level.map((r) => (
-                <tr key={r.threshold} className="text-slate-800 dark:text-slate-200">
-                  <td className="py-1 pr-2 font-semibold">{r.label}</td>
-                  <td className="py-1 pr-2 text-right">{r.days}</td>
-                  <td className="py-1 pr-2 text-right font-semibold text-red-700 dark:text-red-400">
-                    {pct(r.avg_dd_3m_pct, 1)}
-                  </td>
-                  <td className="py-1 pr-2 text-right">{pct(r.avg_ret_3m_pct, 1)}</td>
-                  <td className="py-1 text-right font-bold">{pct(r.prob_dd10_pct)}</td>
+          <div className="mt-2 overflow-x-auto">
+            <table id="top-risk-backtest" className="w-full min-w-[420px] text-[11.5px] tabular-nums">
+              <thead>
+                <tr className="text-left text-[10px] text-slate-500 uppercase dark:text-slate-400">
+                  <th className="py-1 pr-2">Top Risk</th>
+                  <th className="py-1 pr-2 text-right">Días</th>
+                  <th className="py-1 pr-2 text-right">Caída máx. 3M</th>
+                  <th className="py-1 pr-2 text-right">Rent. 3M</th>
+                  <th className="py-1 text-right">P(caída ≥ 10%)</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="mt-2 flex items-start gap-1.5 text-[10.5px] leading-snug text-slate-500 dark:text-slate-400">
-            <Info className="mt-0.5 h-3 w-3 shrink-0" />
-            {data.methodology}
-          </p>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                <tr className="text-slate-500 dark:text-slate-400">
+                  <td className="py-1 pr-2">Referencia (todos)</td>
+                  <td className="py-1 pr-2 text-right">{bt.days}</td>
+                  <td className="py-1 pr-2 text-right">{pct(bt.baseline_avg_dd_3m_pct, 1)}</td>
+                  <td className="py-1 pr-2 text-right">{pct(bt.baseline_avg_ret_3m_pct, 1)}</td>
+                  <td className="py-1 text-right">{pct(bt.baseline_prob_dd10_pct)}</td>
+                </tr>
+                {bt.by_level.map((r) => (
+                  <tr key={r.threshold} className="text-slate-800 dark:text-slate-200">
+                    <td className="py-1 pr-2 font-semibold">{r.label}</td>
+                    <td className="py-1 pr-2 text-right">{r.days}</td>
+                    <td className="py-1 pr-2 text-right font-semibold text-red-700 dark:text-red-400">
+                      {pct(r.avg_dd_3m_pct, 1)}
+                    </td>
+                    <td className="py-1 pr-2 text-right">{pct(r.avg_ret_3m_pct, 1)}</td>
+                    <td className="py-1 text-right font-bold">{pct(r.prob_dd10_pct)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
 
