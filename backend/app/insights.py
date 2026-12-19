@@ -102,6 +102,10 @@ def compute_growth_inflation_axes(df: pd.DataFrame) -> tuple[pd.Series, pd.Serie
     permits = _col_or_nan(df, "permit_yoy_pct")
     icsa_gap = _col_or_nan(df, "icsa_vs_52w_min_pct")
     sahm = _col_or_nan(df, "sahm")
+    wei = _col_or_nan(df, "wei")
+    wei_4w = _col_or_nan(df, "wei_4w_ma")
+    wei_eff = wei_4w.where(wei_4w.notna(), wei)
+    wei_axis = ((wei_eff - 1.5) / 1.5).clip(-2.0, 2.0)
 
     cg_3m = _col_or_nan(df, "copper_gold_roc_3m_pct")
     cg_dist = _col_or_nan(df, "copper_gold_dist_sma200_pct")
@@ -117,10 +121,11 @@ def compute_growth_inflation_axes(df: pd.DataFrame) -> tuple[pd.Series, pd.Serie
 
     growth = _weighted_axis(
         [
-            (((cfnai + 0.15) / 0.35).clip(-2.0, 2.0), 0.34),
-            ((indpro / 2.0).clip(-2.0, 2.0), 0.18),
-            ((permits / 10.0).clip(-2.0, 2.0), 0.16),
-            ((1.0 - icsa_gap / 10.0).clip(-2.0, 2.0), 0.14),
+            (((cfnai + 0.15) / 0.35).clip(-2.0, 2.0), 0.28),
+            ((indpro / 2.0).clip(-2.0, 2.0), 0.15),
+            ((permits / 10.0).clip(-2.0, 2.0), 0.13),
+            ((1.0 - icsa_gap / 10.0).clip(-2.0, 2.0), 0.12),
+            (wei_axis, 0.14),
             (copper_axis, 0.18),
         ],
         idx,
@@ -156,6 +161,14 @@ def build_macro_quadrant(scored: pd.DataFrame, latest: pd.Series) -> dict[str, A
     indpro_yoy = _clean_float(latest.get("indpro_yoy_pct"), 1)
     sahm = _clean_float(latest.get("sahm"), 2)
     permits_yoy = _clean_float(latest.get("permit_yoy_pct"), 1)
+    wei_now = _clean_float(latest.get("wei_4w_ma"), 2)
+    if wei_now is None:
+        wei_now = _clean_float(latest.get("wei"), 2)
+    wei_axis_now = (
+        round(max(-2.0, min(2.0, (wei_now - 1.5) / 1.5)), 2)
+        if wei_now is not None
+        else None
+    )
 
     pce_yoy = _clean_float(latest.get("core_pce_yoy_pct"), 2)
     pce_3m = _clean_float(latest.get("core_pce_3m_ann_pct"), 2)
@@ -181,14 +194,14 @@ def build_macro_quadrant(scored: pd.DataFrame, latest: pd.Series) -> dict[str, A
     # Componente mensual puro vs pulso diario de Cobre (para detectar divergencia macro retrasado vs mercado real)
     monthly_parts: list[tuple[float, float]] = []
     if cfnai is not None:
-        monthly_parts.append((max(-2.0, min(2.0, (cfnai + 0.15) / 0.35)), 0.34))
+        monthly_parts.append((max(-2.0, min(2.0, (cfnai + 0.15) / 0.35)), 0.28))
     if indpro_yoy is not None:
-        monthly_parts.append((max(-2.0, min(2.0, indpro_yoy / 2.0)), 0.18))
+        monthly_parts.append((max(-2.0, min(2.0, indpro_yoy / 2.0)), 0.15))
     if permits_yoy is not None:
-        monthly_parts.append((max(-2.0, min(2.0, permits_yoy / 10.0)), 0.16))
+        monthly_parts.append((max(-2.0, min(2.0, permits_yoy / 10.0)), 0.13))
     icsa_gap_now = _clean_float(latest.get("icsa_vs_52w_min_pct"), 1)
     if icsa_gap_now is not None:
-        monthly_parts.append((max(-2.0, min(2.0, 1.0 - icsa_gap_now / 10.0)), 0.14))
+        monthly_parts.append((max(-2.0, min(2.0, 1.0 - icsa_gap_now / 10.0)), 0.12))
     growth_monthly_now = (
         round(sum(v * w for v, w in monthly_parts) / sum(w for _, w in monthly_parts), 2)
         if monthly_parts
@@ -382,6 +395,8 @@ def build_macro_quadrant(scored: pd.DataFrame, latest: pd.Series) -> dict[str, A
     g_parts = []
     if cfnai is not None:
         g_parts.append(f"CFNAI {cfnai:+.2f}")
+    if wei_now is not None:
+        g_parts.append(f"WEI {wei_now:+.2f}%")
     if indpro_yoy is not None:
         g_parts.append(f"INDPRO {indpro_yoy:+.1f}%")
     if permits_yoy is not None:
@@ -508,6 +523,8 @@ def build_macro_quadrant(scored: pd.DataFrame, latest: pd.Series) -> dict[str, A
         "inflation_metrics": " · ".join(i_parts) if i_parts else "N/D",
         "growth_axis": round(g_now, 2) if g_now is not None else None,
         "growth_monthly_axis": growth_monthly_now,
+        "wei": wei_now,
+        "wei_axis": wei_axis_now,
         "copper_axis": copper_axis_now,
         "inflation_axis": round(i_now, 2) if i_now is not None else None,
         "confidence": confidence,
@@ -1030,6 +1047,8 @@ def build_tactical_radar(
     euph_min: float = 76.0,
     cfg: dict[str, Any] | None = None,
     active_signal_state: dict[str, Any] | None = None,
+    credit_alert_tier: str | None = None,
+    credit_watch_triggers: list[str] | None = None,
 ) -> dict[str, Any]:
     """Calcula momentum del score, proximidad a umbrales, aviso de freno monetario y checklist de tramos."""
     cfg_dict = cfg or {}
@@ -1234,7 +1253,23 @@ def build_tactical_radar(
     if dfii_shock is not None and dfii_shock >= float(th.get("real_rates_shock_bp", 35.0)):
         hawkish_reasons.append(f"subida rápida de tipos reales ({dfii_shock:+.0f} pb)")
 
-    monetary_headwind_active = bool(score_now < 40.0 and len(hawkish_reasons) > 0)
+    av4_hw = cfg_dict.get("alerts_v4") or {}
+    hw_pol_th = float(av4_hw.get("hike_wall_pol_bp", 50.0))
+    hw_pce_th = float(av4_hw.get("hike_wall_pce_min", 2.8))
+    hw_deep_gen = bool(latest["v4_deep_gen_washout"]) if pd.notna(latest.get("v4_deep_gen_washout")) else False
+    qqq_px_hw = _clean_float(latest.get("price_qqq"), 2)
+    qqq_s200_hw = _clean_float(latest.get("qqq_sma200"), 2)
+    hw_below_200 = bool(qqq_px_hw is not None and qqq_s200_hw is not None and qqq_px_hw < qqq_s200_hw)
+    hw_fb = bool(
+        pol_bp is not None
+        and pol_bp >= hw_pol_th
+        and pce_yoy is not None
+        and pce_yoy >= hw_pce_th
+        and hw_below_200
+        and not hw_deep_gen
+    )
+    hike_wall_for_hw = bool(latest["v4_hike_wall"]) if pd.notna(latest.get("v4_hike_wall")) else hw_fb
+    monetary_headwind_active = bool((score_now < 40.0 or hike_wall_for_hw) and len(hawkish_reasons) > 0)
     monetary_headwind = {
         "active": monetary_headwind_active,
         "label": "Freno de tipos e inflación activo",
@@ -1539,10 +1574,18 @@ def build_tactical_radar(
     av4 = cfg_dict.get("alerts_v4") or {}
     hike_pol_th = float(av4.get("hike_wall_pol_bp", 50.0))
     hike_pce_th = float(av4.get("hike_wall_pce_min", 2.8))
-    sc_bounce_min = float(av4.get("sc_bounce_min", 2.0))
-    mkt_bounce_min = float(av4.get("mkt_bounce_min", 5.0))
+    sc_bounce_min = float(av4.get("sc_bounce_min", 2.5))
+    mkt_bounce_min = float(av4.get("mkt_bounce_min", 4.0))
     stag_vt_max = float(av4.get("stag_vt_max", 0.98))
     cap_vt_calm = float(av4.get("cap_vt_calm", 0.95))
+    cap_arm_win = int(av4.get("cap_arm_window", 25))
+    cap_turn_ceil = float(av4.get("cap_turn_ceil", 42.0))
+    tac_score_max = float(av4.get("tac_score_max", 45.0))
+    cap_fresh_dd25_min = float(av4.get("cap_fresh_dd25_min", -7.5))
+    cap_panic_ceil = float(av4.get("cap_panic_ceil", 34.0))
+    cap_mkt_panic = float(av4.get("cap_mkt_panic", 18.0))
+    cap_vxn_panic = float(av4.get("cap_vxn_panic", 32.0))
+    cap_vt_panic = float(av4.get("cap_vt_panic", 1.05))
 
     def _bool_or(col: str, fallback: bool) -> bool:
         val = latest.get(col)
@@ -1569,6 +1612,22 @@ def build_tactical_radar(
     if sc_ma3 is None and not s.empty:
         sc_ma3 = _clean_float(float(s.iloc[-3:].mean()), 1)
 
+    vxn_s = _col_or_nan(scored, "vxn")
+    vt_s = _col_or_nan(scored, "vix_term_ratio")
+    sc_min_arm = _clean_float(latest.get("v4_sc_min_arm"), 1)
+    if sc_min_arm is None and not s.empty:
+        sc_min_arm = _clean_float(float(s.iloc[-cap_arm_win:].min()), 1)
+    mkt_min20 = _clean_float(latest.get("v4_mkt_min20"), 1)
+    if mkt_min20 is None and not mkt_s.empty:
+        mkt_min20 = _clean_float(float(mkt_s.iloc[-20:].min()), 1)
+    vxn_max20 = _clean_float(latest.get("v4_vxn_max20"), 1)
+    if vxn_max20 is None and not vxn_s.dropna().empty:
+        vxn_max20 = _clean_float(float(vxn_s.dropna().iloc[-20:].max()), 1)
+    vt_max20 = _clean_float(latest.get("v4_vt_max20"), 2)
+    if vt_max20 is None and not vt_s.dropna().empty:
+        vt_max20 = _clean_float(float(vt_s.dropna().iloc[-20:].max()), 2)
+    dd25_min15 = _clean_float(latest.get("v4_dd25_min15"), 1)
+
     below_sma200 = bool(qqq_px is not None and qqq_sma200 is not None and qqq_px < qqq_sma200)
     deep_gen_now = _bool_or("v4_deep_gen_washout", False)
     hike_wall_fb = bool(
@@ -1586,7 +1645,46 @@ def build_tactical_radar(
     stag_bear_now = _bool_or("v4_stag_bear", stag_bear_fb)
     cap_armed_now = _bool_or("capitulation_armed", score_now < cap_max)
     bear_exh_now = _bool_or("v4_bear_exhaustion_armed", False)
+    fresh_pullback_ok_now = _bool_or("v4_fresh_pullback_ok", True)
+    score_window_ok_now = _bool_or(
+        "v4_cap_score_window_ok",
+        bool(score_now < cap_turn_ceil and score_now <= tac_score_max),
+    )
     euph_armed_now = _bool_or("euphoria_armed", score_now >= euph_min and cycle_mature_now)
+
+    # Sesiones restantes de validez de la ventana de armado (causal)
+    def _last_true_age(mask_series: pd.Series) -> int | None:
+        arr = mask_series.fillna(False).to_numpy(dtype=bool)
+        if arr.size == 0:
+            return None
+        hits = np.flatnonzero(arr)
+        if hits.size == 0:
+            return None
+        return int((arr.size - 1) - hits[-1])
+
+    cap_arm_days_left: int | None = None
+    if cap_armed_now and not scored.empty:
+        sc_win_arm = _col_or_nan(scored, "growth_macro_score").iloc[-cap_arm_win:]
+        age_sc_cap = _last_true_age(sc_win_arm < cap_max)
+        days_left_sc = max(1, cap_arm_win - age_sc_cap) if age_sc_cap is not None else 0
+
+        sc_w20 = _col_or_nan(scored, "growth_macro_score").iloc[-20:]
+        mkt_w20 = _col_or_nan(scored, "market_subscore").iloc[-20:]
+        vxn_w20 = vxn_s.iloc[-20:]
+        vt_w20 = vt_s.iloc[-20:]
+        age_sc_p = _last_true_age(sc_w20 < cap_panic_ceil)
+        age_mkt_p = _last_true_age(mkt_w20 < cap_mkt_panic)
+        age_vol_p = _last_true_age((vxn_w20 >= cap_vxn_panic) | (vt_w20 >= cap_vt_panic))
+        if age_sc_p is not None and age_mkt_p is not None and age_vol_p is not None:
+            days_left_panic = max(1, 20 - max(age_sc_p, age_mkt_p, age_vol_p))
+        else:
+            days_left_panic = 0
+
+        days_left_best = max(days_left_sc, days_left_panic)
+        if days_left_best > 0:
+            cap_arm_days_left = int(days_left_best)
+        elif bear_exh_now:
+            cap_arm_days_left = 15
 
     sc_bounce_15d = round(score_now - sc_min15, 1) if sc_min15 is not None else rebound_from_low
     mkt_bounce_15d = (
@@ -1600,7 +1698,8 @@ def build_tactical_radar(
     )
     bounce_ok_now = _bool_or("v4_bounce_ok", bounce_ok_fb)
 
-    vt_calm_fb = bool(vix_term_now is not None and vix_term_now <= (stag_vt_max if stag_bear_now else cap_vt_calm))
+    vt_target_max = stag_vt_max if stag_bear_now else cap_vt_calm
+    vt_calm_fb = bool(vix_term_now is not None and vix_term_now <= vt_target_max)
     target_sma_px = qqq_sma20 if stag_bear_now else (qqq_sma15 or qqq_sma20)
     target_sma_lbl = "SMA20×2d" if stag_bear_now else "SMA15"
     turn_ok_fb = bool(qqq_px is not None and target_sma_px is not None and qqq_px > target_sma_px and vt_calm_fb)
@@ -1616,6 +1715,10 @@ def build_tactical_radar(
         "turn_ok": turn_ok_now,
         "euph_armed": euph_armed_now,
         "cycle_mature": cycle_mature_now,
+        "fresh_pullback_ok": fresh_pullback_ok_now,
+        "score_window_ok": score_window_ok_now,
+        "cap_turn_ceil": cap_turn_ceil,
+        "cap_arm_days_left": cap_arm_days_left,
     }
 
     green_confirmed_now = bool(cap_conf_now or v_wash_now)
@@ -1634,21 +1737,40 @@ def build_tactical_radar(
 
     regime_label = regime["label"] if isinstance(regime, dict) else str(regime)
 
-    # --- Checklist de 4 Puertas Reales de Compra V4.1 (100% alineado con Backtest 10A) ---
-    gate1_armed = bool(green_confirmed_now or cap_armed_now or credit_buy)
+    # --- Checklist de 4 Puertas Reales de Compra V4.1 (paridad 1:1 con Backtest 10A cap_raw) ---
+    gate1_armed = bool(green_confirmed_now or (cap_armed_now and fresh_pullback_ok_now))
     gate2_macro_free = bool(green_confirmed_now or (not hike_wall_now))
-    gate3_bounce = bool(green_confirmed_now or bounce_ok_now)
+    gate3_bounce = bool(green_confirmed_now or (bounce_ok_now and score_window_ok_now))
     gate4_turn = bool(green_confirmed_now or turn_ok_now)
 
-    g1_parts: list[str] = [f"Score {score_now:.1f}"]
-    if market_sub is not None:
-        g1_parts.append(f"Mkt {market_sub:.1f}")
-    if bear_exh_now:
-        g1_parts.append("Doble suelo bajista")
-    if credit_triggers:
-        g1_parts.append(credit_triggers[0])
-    elif cap_armed_now:
-        g1_parts.append("Armado 20d ✓")
+    sc_bounce_fmt = f"{sc_bounce_min:g}"
+    mkt_bounce_fmt = f"{mkt_bounce_min:g}"
+    g1_parts: list[str] = []
+    if cap_armed_now:
+        win_bits: list[str] = []
+        if sc_min_arm is not None:
+            win_bits.append(f"mín Score {sc_min_arm:.1f} ({cap_arm_win}d)")
+        if mkt_min20 is not None:
+            win_bits.append(f"Mkt {mkt_min20:.1f} (20d)")
+        if vxn_max20 is not None and vxn_max20 >= cap_vxn_panic:
+            win_bits.append(f"^VXN {vxn_max20:.1f}")
+        elif vt_max20 is not None and vt_max20 >= cap_vt_panic:
+            win_bits.append(f"VIX/3M {vt_max20:.2f}")
+        if win_bits:
+            g1_parts.append(" · ".join(win_bits))
+        if bear_exh_now:
+            g1_parts.append("Doble suelo bajista")
+        if cap_arm_days_left is not None:
+            g1_parts.append(f"Ventana: {cap_arm_days_left} ses.")
+        if not fresh_pullback_ok_now:
+            dd_txt = f" ({dd25_min15:.1f}%)" if dd25_min15 is not None else ""
+            g1_parts.append(f"Falta caída fresca ≤{cap_fresh_dd25_min:g}%{dd_txt}")
+    else:
+        g1_parts.append(f"Score {score_now:.1f}")
+        if market_sub is not None:
+            g1_parts.append(f"Mkt {market_sub:.1f}")
+    if credit_buy and credit_triggers:
+        g1_parts.append(f"Crédito: {credit_triggers[0]}")
 
     if deep_gen_now:
         g2_reading = "LIBRE · Lavado profundo activo (supera Muro de Subidas)"
@@ -1666,26 +1788,36 @@ def build_tactical_radar(
             else "LIBRE (sin Muro de Subidas)"
         )
 
-    g3_reading = (
-        f"Score +{sc_bounce_15d:.1f} vs mín.15d (≥+{sc_bounce_min:.0f}) · "
-        + (f"Mkt +{mkt_bounce_15d:.1f} (≥+{mkt_bounce_min:.0f}) · " if mkt_bounce_15d is not None else "")
+    g3_core = (
+        f"Score +{sc_bounce_15d:.1f} vs mín.15d (≥+{sc_bounce_fmt}) · "
+        + (f"Mkt +{mkt_bounce_15d:.1f} (≥+{mkt_bounce_fmt}) · " if mkt_bounce_15d is not None else "")
         + ("≥ MA3 ✓" if above_ma3 else "< MA3")
     )
+    if not score_window_ok_now and not green_confirmed_now:
+        g3_reading = f"Fuera de ventana (Score {score_now:.1f} ≥ {cap_turn_ceil:.0f}) · {g3_core}"
+    else:
+        g3_reading = g3_core
 
     if qqq_px is not None and target_sma_px is not None:
         dist_target_pct = (target_sma_px / qqq_px - 1.0) * 100.0
         sma_gap_txt = f"{dist_target_pct:+.1f}%" if dist_target_pct > 0 else "superada ✓"
-        g4_reading = (
-            f"QQQ ${qqq_px:.0f} vs {target_sma_lbl} ${target_sma_px:.0f} ({sma_gap_txt})"
-            + (f" · VIX/VIX3M {vix_term_now:.2f}" if vix_term_now is not None else "")
+        vt_txt = (
+            f" · VIX/VIX3M {vix_term_now:.2f} (≤{vt_target_max:.2f})"
+            if vix_term_now is not None
+            else ""
         )
+        g4_reading = f"QQQ ${qqq_px:.0f} vs {target_sma_lbl} ${target_sma_px:.0f} ({sma_gap_txt}){vt_txt}"
     else:
-        g4_reading = f"VIX/VIX3M {vix_term_now:.2f}" if vix_term_now is not None else "N/D"
+        g4_reading = (
+            f"VIX/VIX3M {vix_term_now:.2f} (≤{vt_target_max:.2f})"
+            if vix_term_now is not None
+            else "N/D"
+        )
 
     bottom_checks = [
         {
             "id": "b_armed",
-            "label": f"1. Suelo armado (Score <{cap_max:.0f}, pánico Mkt/VXN o doble suelo bajista)",
+            "label": f"1. Suelo armado (Score <{cap_max:.0f} en {cap_arm_win}d o pánico Mkt/VXN + caída fresca)",
             "met": gate1_armed,
             "reading": " · ".join(g1_parts),
         },
@@ -1697,13 +1829,13 @@ def build_tactical_radar(
         },
         {
             "id": "b_bounce",
-            "label": f"3. Tracción de rebote (Score ≥+{sc_bounce_min:.0f}, Mkt ≥+{mkt_bounce_min:.0f} y ≥MA3)",
+            "label": f"3. Rebote en ventana (Score <{cap_turn_ceil:.0f}, +{sc_bounce_fmt} pts, Mkt ≥+{mkt_bounce_fmt} y ≥MA3)",
             "met": gate3_bounce,
             "reading": g3_reading,
         },
         {
             "id": "b_price_vol",
-            "label": f"4. Giro de precio y volatilidad (QQQ > {target_sma_lbl} y curva VIX calmada)",
+            "label": f"4. Giro de precio y volatilidad (QQQ > {target_sma_lbl} y VIX/3M ≤ {vt_target_max:.2f})",
             "met": gate4_turn,
             "reading": g4_reading,
         },
@@ -1718,12 +1850,26 @@ def build_tactical_radar(
             + ". Ventana de alta convicción para desplegar tramos de compra"
             + (" espaciando cada entrada por freno monetario." if monetary_headwind_active else ".")
         )
+    elif gate1_armed and hike_wall_now and not score_window_ok_now:
+        b_status = f"Armado · Muro de Subidas y Score ≥{cap_turn_ceil:.0f}"
+        b_tone = "amber"
+        b_text = (
+            f"{bottom_met}/4 condiciones activas: el pánico reciente dejó armado el suelo, pero el Score ({score_now:.1f}) ya salió "
+            f"de la ventana de compra (<{cap_turn_ceil:.0f}) y el Muro de Subidas sigue activo. No perseguir el rebote."
+        )
     elif gate1_armed and hike_wall_now:
         b_status = "Armado · Frenado por Muro de Subidas"
         b_tone = "amber"
         b_text = (
             f"{bottom_met}/4 condiciones activas: el miedo ya está armado, pero el Muro de Subidas (tipos restrictivos + inflación alta bajo SMA200) "
             "bloquea la señal verde para evitar compras prematuras tipo 2022. Preparar niveles y esperar liberación o lavado profundo."
+        )
+    elif cap_armed_now and not score_window_ok_now:
+        b_status = f"Armado · Score fuera de ventana (<{cap_turn_ceil:.0f})"
+        b_tone = "amber"
+        b_text = (
+            f"{bottom_met}/4 condiciones activas: el susto reciente armó la ventana, pero el Score ({score_now:.1f}) ya rebotó por encima de {cap_turn_ceil:.0f}. "
+            "Backtest 10A no dispara compra verde persiguiendo rebotes altos; esperar un nuevo retroceso."
         )
     elif bottom_met >= 3:
         b_status = "A punto de confirmar giro"
@@ -1771,7 +1917,7 @@ def build_tactical_radar(
         t3_met = bool(green_confirmed_now)
         t4_active = bool((sahm_now is not None and sahm_now >= 0.50) or monetary_headwind_active or hike_wall_now)
 
-        if credit_triggers and t1_blocked_by_wall:
+        if credit_buy and credit_triggers and t1_blocked_by_wall:
             t1_reading = f"EN ESPERA (Muro Subidas) · {credit_triggers[0]} · Score {score_now:.1f}"
         elif credit_triggers and credit_buy:
             t1_reading = f"ACTIVO ({credit_triggers[0]}) · Score {score_now:.1f}"
@@ -2053,7 +2199,7 @@ def build_tactical_radar(
         verdict_catalysts.append(
             "Doble suelo bajista armado" if bear_exh_now else f"Capitulación armada (Mkt {market_sub:.0f})" if market_sub is not None else "Capitulación armada"
         )
-    if credit_triggers:
+    if credit_buy and credit_triggers:
         verdict_catalysts.extend(credit_triggers[:2])
     if top_canaries["relevant"] and canaries_active >= 2:
         verdict_catalysts.append(f"Canarios de techo: {canaries_active}/5 activos")
@@ -2081,16 +2227,36 @@ def build_tactical_radar(
         v_next = "Mantener disciplina de tramos; solo pausar si QQQ vuelve a perder mínimos recientes."
     elif hike_wall_now and score_now >= cap_max:
         v_key, v_label, v_tone = "wait_prepare", "Pausa táctica · Muro de Subidas", "amber"
-        v_head = (
-            "Estrés elevado con suelo armado, pero el Muro de Subidas bloquea compras plenas para evitar trampas bajistas: "
-            "no vender por pánico, mantener caja/bonos reales y esperar señal de compra confirmada."
-        )
+        if score_now >= 40.0 and not score_window_ok_now:
+            v_head = (
+                f"Rebote tras el susto reciente (Score {score_now:.1f}, ya fuera de ventana <{cap_turn_ceil:.0f}), pero el Muro de Subidas sigue activo: "
+                "no perseguir el rebote, mantener caja/bonos reales y esperar desbloqueo macro o nuevo retroceso."
+            )
+        elif score_now >= 40.0:
+            v_head = (
+                f"Score en zona neutral ({score_now:.1f}) con suelo armado en la ventana reciente, pero el Muro de Subidas bloquea compras plenas: "
+                "mantener caja/bonos reales y esperar desbloqueo o lavado profundo."
+            )
+        else:
+            v_head = (
+                "Estrés elevado con suelo armado, pero el Muro de Subidas bloquea compras plenas para evitar trampas bajistas: "
+                "no vender por pánico, mantener caja/bonos reales y esperar señal de compra confirmada."
+            )
         v_pace = "Sin prisa · preparar lista y órdenes límite"
-        v_next = (
-            f"Desbloquear Muro (Policy < +{hike_pol_th:.0f} pb o lavado <18) y cierre QQQ > {target_sma_lbl} (${target_sma_px:.0f})."
-            if target_sma_px is not None
-            else f"Desbloquear Muro (Policy < +{hike_pol_th:.0f} pb) y confirmación de rebote."
-        )
+        if turn_ok_now and not score_window_ok_now:
+            v_next = (
+                f"Desbloquear Muro (Policy < +{hike_pol_th:.0f} pb) y esperar retroceso a Score <{cap_turn_ceil:.0f} (giro {target_sma_lbl} ya superado)."
+            )
+        elif turn_ok_now:
+            v_next = (
+                f"Desbloquear Muro (Policy < +{hike_pol_th:.0f} pb o lavado <18); QQQ ya sostiene giro sobre {target_sma_lbl}."
+            )
+        else:
+            v_next = (
+                f"Desbloquear Muro (Policy < +{hike_pol_th:.0f} pb o lavado <18) y cierre QQQ > {target_sma_lbl} (${target_sma_px:.0f})."
+                if target_sma_px is not None
+                else f"Desbloquear Muro (Policy < +{hike_pol_th:.0f} pb) y confirmación de rebote."
+            )
     elif score_now < cap_max:
         v_key, v_label, v_tone = "cautious_tranche_1", "Tramo 1 cauteloso · Esperar confirmación", "teal"
         v_head = (
@@ -2099,7 +2265,7 @@ def build_tactical_radar(
         )
         v_pace = "Espaciar tramos 3–4 sem. (freno monetario/caída)" if (monetary_headwind_active or hike_wall_now) else "Tramo 1 ahora · tramos 2–3 al confirmar giro"
         v_next = (
-            f"Confirmación al superar QQQ {target_sma_lbl} (${target_sma_px:.0f}) con rebote de Score (+{sc_bounce_min:.0f}) y Mercado (+{mkt_bounce_min:.0f})."
+            f"Confirmación al superar QQQ {target_sma_lbl} (${target_sma_px:.0f}) con rebote de Score (+{sc_bounce_min:g}) y Mercado (+{mkt_bounce_min:g})."
             if target_sma_px is not None
             else "Confirmación de rebote en Score, Mercado y precio para liberar Tramo 3."
         )
@@ -2108,13 +2274,19 @@ def build_tactical_radar(
         v_head = (
             f"Entorno de miedo/estrés ({score_now:.1f}/100) con {bottom_met}/4 condiciones activas: "
             "mantener núcleo sin vender por pánico y preparar liquidez para el giro confirmado."
+            if score_now < 40.0
+            else f"Suelo armado en ventana reciente con Score ya en {score_now:.1f}/100 ({bottom_met}/4 puertas activas): "
+            "no perseguir rebotes fuera de ventana y preparar liquidez para un nuevo retroceso."
         )
         v_pace = "Preparación · sin compras agresivas todavía"
-        v_next = (
-            f"Perforar <{cap_max:.0f} (a {to_cap:.1f} pts) o confirmar giro sobre {target_sma_lbl} (${target_sma_px:.0f})."
-            if target_sma_px is not None
-            else f"Perforar <{cap_max:.0f} (a {to_cap:.1f} pts) o confirmar rebote."
-        )
+        if turn_ok_now and not score_window_ok_now:
+            v_next = f"Nuevo retroceso a Score <{cap_turn_ceil:.0f} (a {max(0.0, round(score_now - cap_turn_ceil, 1)):.1f} pts) o capitulación <{cap_max:.0f}."
+        else:
+            v_next = (
+                f"Perforar <{cap_max:.0f} (a {to_cap:.1f} pts) o confirmar giro sobre {target_sma_lbl} (${target_sma_px:.0f})."
+                if target_sma_px is not None
+                else f"Perforar <{cap_max:.0f} (a {to_cap:.1f} pts) o confirmar rebote."
+            )
     elif score_now >= 65.0 or trap_active:
         v_key, v_label, v_tone = "watch_top", "Frenar FOMO · Subir stops", "amber"
         v_head = (
@@ -2149,6 +2321,11 @@ def build_tactical_radar(
         ),
     }
 
+    resolved_credit_tier = credit_alert_tier or (
+        "selective" if credit_buy else ("watch" if credit_watch_triggers else "none")
+    )
+    resolved_credit_watch = list(credit_watch_triggers or [])
+
     return {
         "consecutive_days_in_regime": consec_days,
         "score_5d_delta": score_5d,
@@ -2175,7 +2352,9 @@ def build_tactical_radar(
             "ew_conditions_met": int(early_warning["conditions_met"]),
             "ew_required": int(early_warning["required"]),
             "next_watch": next_watch,
-            "credit_triggers": credit_triggers,
+            "credit_triggers": credit_triggers if credit_buy else [],
+            "credit_alert_tier": resolved_credit_tier,
+            "credit_watch_triggers": resolved_credit_watch,
         },
         "tranche_plan": tranche_plan,
         "bottom_confirmation": bottom_confirmation,
@@ -2469,23 +2648,89 @@ _MODULE_SCORE_COL: dict[str, str] = {
 _MODULE_FRESHNESS_SPEC: dict[str, tuple[str, str, str | None]] = {
     "liquidity": ("Semanal", "Balance Fed y NFCI con publicación semanal", "walcl_bn"),
     "real_rates": ("Diario", "Tipos reales TIPS y bonos actualizados a cierre diario", None),
-    "economic_growth": ("Mensual + Semanal", "CFNAI/INDPRO/PERMIT/Sahm con retardo ~38–58d · paro ICSA semanal", "cfnai"),
-    "inflation": ("Mensual + Diario", "Core PCE mensual (~62d lag) y Core CPI (~46d) · breakevens T5YIE diarios", "core_pce_yoy_pct"),
-    "price_of_risk": ("Diario + Semanal", "STLFSI4 semanal · SLOOS trimestral · ETFs crédito diarios (OAS informativo)", None),
+    "economic_growth": (
+        "Semanal + Mensual",
+        "WEI e ICSA semanales · CFNAI, INDPRO, Permisos y Sahm mensuales",
+        "cfnai",
+    ),
+    "inflation": (
+        "Mensual + Diario",
+        "Core PCE y Core CPI mensuales · breakevens T5YIE diarios",
+        "core_pce_yoy_pct",
+    ),
+    "price_of_risk": (
+        "Diario + Semanal",
+        "OAS (3A), Moody's Baa−10Y (10A), ETFs crédito diarios · STLFSI4 semanal · SLOOS trimestral",
+        None,
+    ),
     "tech_extension": ("Diario", "Precios y medias móviles al último cierre de NY", None),
     "market_breadth": ("Diario", "Sectores US y 12 mercados globales al último cierre", None),
     "volatility": ("Diario", "Volatilidad implícita ^VXN y curva VIX al cierre diario", None),
     "cyclicals_defensives": ("Diario", "Flujos sectoriales y cross-asset al último cierre", None),
 }
 
+_MONTHS_ES_SHORT = ("Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic")
+
+
+def _fmt_short_es(iso_date: str | None) -> str | None:
+    if not iso_date:
+        return None
+    parts = str(iso_date)[:10].split("-")
+    if len(parts) != 3:
+        return iso_date
+    return f"{parts[2]}/{parts[1]}"
+
+
+def _fmt_mon_es(iso_date: str | None) -> str | None:
+    if not iso_date:
+        return None
+    parts = str(iso_date)[:10].split("-")
+    if len(parts) != 3:
+        return None
+    try:
+        m_idx = int(parts[1]) - 1
+    except ValueError:
+        return None
+    return _MONTHS_ES_SHORT[m_idx] if 0 <= m_idx < 12 else None
+
+
+def _fmt_qtr_es(iso_date: str | None) -> str | None:
+    if not iso_date:
+        return None
+    parts = str(iso_date)[:10].split("-")
+    if len(parts) != 3:
+        return None
+    try:
+        m_num = int(parts[1])
+    except ValueError:
+        return None
+    return f"Q{(m_num - 1) // 3 + 1}"
+
+
+def _lag_days_between(as_of_iso: str, other_iso: str | None) -> int | None:
+    if not other_iso:
+        return None
+    try:
+        return max(0, int((pd.Timestamp(as_of_iso[:10]) - pd.Timestamp(str(other_iso)[:10])).days))
+    except Exception:
+        return None
+
 
 def enrich_modules_with_deltas_and_freshness(
     scored: pd.DataFrame,
     modules: list[dict[str, Any]],
     as_of_date: str,
+    metadata: dict[str, Any] | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
     """Añade score_1m_delta, expz_contribution, weighted_contribution y freshness a cada módulo; devuelve top_movers_1m."""
     movers: list[dict[str, Any]] = []
+    sf = (metadata or {}).get("series_freshness") if isinstance(metadata, dict) else None
+    sf_map: dict[str, dict[str, Any]] = sf if isinstance(sf, dict) else {}
+
+    def _s_max(sid: str) -> str | None:
+        entry = sf_map.get(sid) or {}
+        val = entry.get("max_date")
+        return str(val)[:10] if val else None
 
     for mod in modules:
         mod_id = str(mod["id"])
@@ -2519,6 +2764,86 @@ def enrich_modules_with_deltas_and_freshness(
 
         freq, lag_note, slow_col = _MODULE_FRESHNESS_SPEC.get(mod_id, ("Diario", "Actualizado al cierre", None))
         last_update = _last_change_date(_col_or_nan(scored, slow_col)) if slow_col else as_of_date
+        obs_period: str | None = None
+        lag_days: int | None = None
+        stale_warning = False
+
+        if sf_map:
+            if mod_id == "liquidity":
+                w_dt = _s_max("WALCL") or _s_max("NFCI")
+                n_dt = _s_max("NFCI")
+                if w_dt:
+                    last_update = w_dt
+                    obs_period = f"Fed {_fmt_short_es(w_dt)}" + (f" · NFCI {_fmt_short_es(n_dt)}" if n_dt and n_dt != w_dt else "")
+                    lag_days = _lag_days_between(as_of_date, w_dt)
+                    stale_warning = lag_days is not None and lag_days > 14
+            elif mod_id == "real_rates":
+                r_dt = _s_max("DFII10") or _s_max("DGS2")
+                if r_dt:
+                    last_update = r_dt
+                    lag_days = _lag_days_between(as_of_date, r_dt)
+                    obs_period = f"{_fmt_short_es(r_dt)} (T-1)" if (lag_days is not None and lag_days >= 1) else _fmt_short_es(r_dt)
+                    stale_warning = lag_days is not None and lag_days > 5
+            elif mod_id == "economic_growth":
+                c_dt = _s_max("CFNAIMA3")
+                i_dt = _s_max("INDPRO")
+                w_dt = _s_max("WEI")
+                if c_dt or i_dt or w_dt:
+                    last_update = max(d for d in (c_dt, i_dt, w_dt) if d)
+                    bits = []
+                    if w_dt:
+                        bits.append(f"WEI {_fmt_short_es(w_dt)}")
+                    if i_dt:
+                        bits.append(f"INDPRO {_fmt_mon_es(i_dt)}")
+                    if c_dt:
+                        bits.append(f"CFNAI {_fmt_mon_es(c_dt)}")
+                    obs_period = " · ".join(bits)
+                    ref_old = min(d for d in (c_dt, i_dt) if d) if (c_dt or i_dt) else w_dt
+                    lag_days = _lag_days_between(as_of_date, ref_old)
+                    stale_warning = lag_days is not None and lag_days > 65
+            elif mod_id == "inflation":
+                p_dt = _s_max("PCEPILFE")
+                c_dt = _s_max("CPILFESL")
+                t_dt = _s_max("T5YIE")
+                if p_dt or c_dt or t_dt:
+                    last_update = p_dt or c_dt or t_dt
+                    bits = []
+                    if p_dt:
+                        bits.append(f"PCE {_fmt_mon_es(p_dt)}")
+                    if c_dt:
+                        bits.append(f"CPI {_fmt_mon_es(c_dt)}")
+                    if t_dt:
+                        bits.append(f"BE {_fmt_short_es(t_dt)}")
+                    obs_period = " · ".join(bits)
+                    ref_old = min(d for d in (p_dt, c_dt) if d) if (p_dt or c_dt) else t_dt
+                    lag_days = _lag_days_between(as_of_date, ref_old)
+                    stale_warning = lag_days is not None and lag_days > 70
+            elif mod_id == "price_of_risk":
+                o_dt = _s_max("BAMLH0A0HYM2") or _s_max("BAA10Y")
+                f_dt = _s_max("STLFSI4")
+                q_dt = _s_max("DRTSCILM")
+                if o_dt or f_dt or q_dt:
+                    last_update = o_dt or f_dt or q_dt
+                    bits = []
+                    if o_dt:
+                        o_lag = _lag_days_between(as_of_date, o_dt)
+                        bits.append(f"OAS {_fmt_short_es(o_dt)}" + (" (T-1)" if (o_lag is not None and o_lag >= 1) else ""))
+                    if f_dt:
+                        bits.append(f"FSI {_fmt_short_es(f_dt)}")
+                    if q_dt:
+                        bits.append(f"SLOOS {_fmt_qtr_es(q_dt)}")
+                    obs_period = " · ".join(bits)
+                    lag_days = _lag_days_between(as_of_date, o_dt or f_dt)
+                    stale_warning = lag_days is not None and lag_days > 7
+            else:
+                m_dt = _s_max("QQQ") or _s_max("SPY") or as_of_date
+                last_update = m_dt
+                lag_days = _lag_days_between(as_of_date, m_dt)
+                obs_period = _fmt_short_es(m_dt)
+                stale_warning = lag_days is not None and lag_days > 4
+        else:
+            lag_days = _lag_days_between(as_of_date, last_update)
+            obs_period = _fmt_short_es(last_update)
 
         mod["score_1m_delta"] = delta_1m
         mod["expz_contribution"] = expz_c
@@ -2527,6 +2852,9 @@ def enrich_modules_with_deltas_and_freshness(
             "frequency": freq,
             "lag_note": lag_note,
             "last_update_date": last_update or as_of_date,
+            "observation_period": obs_period,
+            "lag_days": lag_days,
+            "stale_warning": stale_warning,
         }
 
         if delta_1m is not None and weighted_delta_1m is not None:

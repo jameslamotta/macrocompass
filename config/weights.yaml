@@ -118,6 +118,12 @@ publication_lags:
   DRTSCILM:
     unit: calendar_days
     lag: 42
+  WEI:
+    unit: calendar_days
+    lag: 5
+  BAA10Y:
+    unit: business_days
+    lag: 0
 
 thresholds:
   # M2: Política monetaria y tipos reales
@@ -140,6 +146,7 @@ thresholds:
   bbb_priority_buy_bp: 130.0
   ccc_priority_buy_bp: 1200.0
   stlfsi_stress_buy: 1.5
+  credit_selective_qqq_max_dist_pct: -3.0
 
   # M6: Sobreextensión Tech & Semis
   qqq_euphoria_pct: 16.0

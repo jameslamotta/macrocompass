@@ -37,6 +37,7 @@ FRED_SERIES: tuple[str, ...] = (
     "INDPRO",
     "ICSA",
     "PERMIT",
+    "WEI",
     # M4: Inflación y expectativas
     "PCEPILFE",
     "CPILFESL",
@@ -47,6 +48,7 @@ FRED_SERIES: tuple[str, ...] = (
     "BAMLH0A0HYM2",
     "BAMLC0A4CBBB",
     "BAMLH0A3HYC",
+    "BAA10Y",
     "STLFSI4",
     "DRTSCILM",
 )

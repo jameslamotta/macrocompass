@@ -54,9 +54,41 @@ export interface ActiveSignalState {
   tactical_washout_buy?: boolean;
 }
 
+export interface SeriesFreshnessEntry {
+  source: string;
+  max_date: string | null;
+  min_date: string | null;
+}
+
+export interface DataQualityGroup {
+  id: "market" | "rates_credit" | "weekly_macro" | "monthly_macro" | string;
+  label: string;
+  latest_date: string | null;
+  period_label: string;
+  lag_days: number | null;
+  status: "fresh" | "t_minus_1" | "weekly" | "lagged" | string;
+  detail: string;
+  caveat?: string | null;
+}
+
+export interface DataQualityMeta {
+  as_of_date: string | null;
+  last_fetched_utc: string | null;
+  fetched_after_ny_close: boolean | null;
+  live_unlocked_series: string[];
+  groups: DataQualityGroup[];
+}
+
 export interface CreditHistoryMeta {
   hy_min_date: string | null;
+  hy_max_date?: string | null;
   bbb_min_date: string | null;
+  bbb_max_date?: string | null;
+  ccc_min_date?: string | null;
+  ccc_max_date?: string | null;
+  baa10y_min_date?: string | null;
+  baa10y_max_date?: string | null;
+  baa10y_span_years?: number | null;
   span_years?: number | null;
   is_limited_csv_window: boolean;
 }
@@ -66,6 +98,8 @@ export interface DashboardMetadata {
   last_fetched_utc: string | null;
   as_of_date: string | null;
   credit_history: CreditHistoryMeta;
+  series_freshness?: Record<string, SeriesFreshnessEntry>;
+  data_quality?: DataQualityMeta;
   refresh_errors: string[];
 }
 
@@ -194,6 +228,8 @@ export interface MacroQuadrant {
   inflation_metrics: string;
   growth_axis?: number | null;
   growth_monthly_axis?: number | null;
+  wei?: number | null;
+  wei_axis?: number | null;
   copper_axis?: number | null;
   inflation_axis?: number | null;
   confidence?: { key: "alta" | "media" | "baja" | string; label: string; score: number; text: string } | null;
@@ -253,6 +289,10 @@ export interface V4Gates {
   turn_ok: boolean;
   euph_armed: boolean;
   cycle_mature: boolean;
+  fresh_pullback_ok?: boolean;
+  score_window_ok?: boolean;
+  cap_turn_ceil?: number;
+  cap_arm_days_left?: number | null;
 }
 
 export interface MonetaryHeadwind {
@@ -270,6 +310,8 @@ export interface TacticalProximity {
   ew_required: number;
   next_watch: string;
   credit_triggers: string[];
+  credit_alert_tier?: "systemic" | "selective" | "watch" | "none" | string;
+  credit_watch_triggers?: string[];
 }
 
 export interface TrancheStep {
@@ -445,6 +487,9 @@ export interface ModuleFreshness {
   frequency: string;
   lag_note: string;
   last_update_date: string | null;
+  observation_period?: string | null;
+  lag_days?: number | null;
+  stale_warning?: boolean;
 }
 
 export interface DashboardSummary {
@@ -464,7 +509,9 @@ export interface DashboardSummary {
   early_warning_tech: EarlyWarningTech;
   active_signal_state?: ActiveSignalState;
   credit_priority_buy: boolean;
+  credit_alert_tier?: "systemic" | "selective" | "watch" | "none" | string;
   credit_priority_triggers?: string[];
+  credit_watch_triggers?: string[];
   sahm: number | null;
   zone_thresholds?: ZoneThresholds;
   daily_briefing?: DailyBriefing;
@@ -549,6 +596,7 @@ export interface RealRatesModuleData extends BaseModule {
 export interface EconomicGrowthPoint {
   date: string;
   cfnai: number | null;
+  wei?: number | null;
   sahm: number | null;
   indpro_yoy: number | null;
   permit_yoy: number | null;
@@ -562,6 +610,9 @@ export interface EconomicGrowthModuleData extends BaseModule {
     cfnai: number | null;
     indpro_yoy_pct: number | null;
     permit_yoy_pct: number | null;
+    wei?: number | null;
+    wei_4w_ma?: number | null;
+    wei_chg_3m?: number | null;
     icsa_4w_k: number | null;
     icsa_vs_52w_min_pct: number | null;
     sahm: number | null;
@@ -687,13 +738,16 @@ export interface CreditStressPoint {
   sloos_ci: number | null;
   hyg_ief: number | null;
   emb_ief: number | null;
+  baa10y_bp?: number | null;
   score: number | null;
 }
 
 export interface PriceOfRiskModuleData extends BaseModule {
   id: "price_of_risk";
   priority_buy_alert: boolean;
+  credit_alert_tier?: string;
   priority_triggers?: string[];
+  watch_triggers?: string[];
   window_label: string;
   is_limited_csv_window: boolean;
   kpis?: {
@@ -702,6 +756,10 @@ export interface PriceOfRiskModuleData extends BaseModule {
     hyg_ief_2y_minmax: number | null;
     emb_ief_2y_minmax: number | null;
     lqd_ief_2y_minmax: number | null;
+    baa10y_bp?: number | null;
+    baa10y_chg_3m_bp?: number | null;
+    baa10y_pct_10y?: number | null;
+    baa10y_median_10y_bp?: number | null;
   };
   hy: CreditSpreadCard;
   bbb: CreditSpreadCard;

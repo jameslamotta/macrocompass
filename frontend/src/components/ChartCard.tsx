@@ -97,14 +97,31 @@ export function ChartCard({
             {freshness && (
               <span
                 title={freshness.lag_note}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10.5px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300"
+                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-medium ${
+                  freshness.stale_warning
+                    ? "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-300"
+                    : "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300"
+                }`}
               >
-                <Clock className="h-3 w-3 text-slate-400 dark:text-slate-500" />
+                <Clock
+                  className={`h-3 w-3 ${
+                    freshness.stale_warning
+                      ? "text-amber-600 dark:text-amber-400"
+                      : "text-slate-400 dark:text-slate-500"
+                  }`}
+                />
                 {freshness.frequency}
-                {freshness.frequency.includes("Mensual") && freshness.last_update_date && (
-                  <span className="tabular-nums opacity-80">
-                    · últ. cambio {formatDateES(freshness.last_update_date)}
+                {freshness.observation_period ? (
+                  <span className="font-mono tabular-nums opacity-90">
+                    · {freshness.observation_period}
                   </span>
+                ) : (
+                  freshness.frequency.includes("Mensual") &&
+                  freshness.last_update_date && (
+                    <span className="tabular-nums opacity-80">
+                      · últ. cambio {formatDateES(freshness.last_update_date)}
+                    </span>
+                  )
                 )}
               </span>
             )}

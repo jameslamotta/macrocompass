@@ -129,7 +129,9 @@ export function StrategyMatrixPanel({
                 <Compass className="h-3.5 w-3.5" />
               </span>
               <span className="text-[11px] font-bold tracking-[0.07em] text-slate-700 uppercase dark:text-slate-300">
-                Estrategia · Cuadrante 3D (con Cobre)
+                {quadrant.wei != null
+                  ? "Estrategia · Cuadrante 3D (WEI + Cobre)"
+                  : "Estrategia · Cuadrante 3D (con Cobre)"}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -264,8 +266,14 @@ export function StrategyMatrixPanel({
                     <span>
                       {" "}
                       (Mensual {quadrant.growth_monthly_axis >= 0 ? "+" : ""}
-                      {quadrant.growth_monthly_axis.toFixed(2)} · Cobre{" "}
-                      {quadrant.copper_axis >= 0 ? "+" : ""}
+                      {quadrant.growth_monthly_axis.toFixed(2)}
+                      {quadrant.wei_axis != null && (
+                        <>
+                          {" · "}WEI {quadrant.wei_axis >= 0 ? "+" : ""}
+                          {quadrant.wei_axis.toFixed(2)}
+                        </>
+                      )}{" "}
+                      · Cobre {quadrant.copper_axis >= 0 ? "+" : ""}
                       {quadrant.copper_axis.toFixed(2)})
                     </span>
                   )}{" "}
@@ -352,7 +360,9 @@ export function StrategyMatrixPanel({
 
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg bg-slate-50 px-3 py-1.5 text-[10.5px] text-slate-500 tabular-nums dark:bg-slate-950/60 dark:text-slate-400">
             <span>
-              <strong className="text-slate-700 dark:text-slate-200">Crecimiento + Cobre:</strong>{" "}
+              <strong className="text-slate-700 dark:text-slate-200">
+                {quadrant.wei != null ? "Crecimiento + WEI + Cobre:" : "Crecimiento + Cobre:"}
+              </strong>{" "}
               {quadrant.growth_metrics}
             </span>
             <span>

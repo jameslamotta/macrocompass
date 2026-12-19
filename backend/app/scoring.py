@@ -413,6 +413,15 @@ def compute_ticker_signals(
     sc_min15 = sc.rolling(15, min_periods=1).min()
     mkt_min15 = mkt.rolling(15, min_periods=1).min()
     sc_ma3 = sc.rolling(3, min_periods=1).mean()
+    sc_min_arm = sc.rolling(cap_arm_win, min_periods=1).min()
+    mkt_min20 = mkt.rolling(20, min_periods=1).min()
+    vxn_max20 = vxn.rolling(20, min_periods=1).max()
+    vt_max20 = vt.rolling(20, min_periods=1).max()
+    dd25_min15 = dd25.rolling(15, min_periods=1).min()
+    cap_score_window_ok = (
+        (sc < float(p["cap_turn_ceil"]))
+        & (sc <= float(p["tac_score_max"]))
+    ).fillna(False)
     bounce_ok = (
         (sc >= sc_min15 + float(p["sc_bounce_min"]))
         & (sc >= sc_ma3)
@@ -441,6 +450,12 @@ def compute_ticker_signals(
         "sc_min15": sc_min15,
         "mkt_min15": mkt_min15,
         "sc_ma3": sc_ma3,
+        "sc_min_arm": sc_min_arm,
+        "mkt_min20": mkt_min20,
+        "vxn_max20": vxn_max20,
+        "vt_max20": vt_max20,
+        "dd25_min15": dd25_min15,
+        "cap_score_window_ok": cap_score_window_ok.astype(bool),
         "euph_armed": (mature_63d & euph_armed).fillna(False).astype(bool),
         "c_ext": c_ext.astype(bool),
         "mom_stall": mom_stall.astype(bool),
@@ -1118,6 +1133,12 @@ def compute_module_scores_and_composite(
     scored["v4_sc_min15"] = qqq_sig["sc_min15"]
     scored["v4_mkt_min15"] = qqq_sig["mkt_min15"]
     scored["v4_sc_ma3"] = qqq_sig["sc_ma3"]
+    scored["v4_sc_min_arm"] = qqq_sig["sc_min_arm"]
+    scored["v4_mkt_min20"] = qqq_sig["mkt_min20"]
+    scored["v4_vxn_max20"] = qqq_sig["vxn_max20"]
+    scored["v4_vt_max20"] = qqq_sig["vt_max20"]
+    scored["v4_dd25_min15"] = qqq_sig["dd25_min15"]
+    scored["v4_cap_score_window_ok"] = qqq_sig["cap_score_window_ok"]
     scored["qqq_sma10"] = qqq_sig["sma10"]
     scored["qqq_sma15"] = qqq_sig["sma15"]
 
@@ -1768,6 +1789,9 @@ def build_dashboard_payload(
     cfnai_now = _clean_float(latest.get("cfnai"), 2)
     indpro_yoy_now = _clean_float(latest.get("indpro_yoy_pct"), 1)
     permit_yoy_now = _clean_float(latest.get("permit_yoy_pct"), 1)
+    wei_now = _clean_float(latest.get("wei"), 2)
+    wei_4w_now = _clean_float(latest.get("wei_4w_ma"), 2)
+    wei_chg_3m_now = _clean_float(latest.get("wei_chg_3m"), 2)
     icsa_4w_now = _clean_float(latest.get("icsa_4w_ma"), 0)
     icsa_vs_min_now = _clean_float(latest.get("icsa_vs_52w_min_pct"), 1)
     cfnai_hist = _historical_stats(_col_or_nan(scored, "cfnai"), years=5)
@@ -1789,10 +1813,17 @@ def build_dashboard_payload(
             down_text="ha ido perdiendo impulso de forma gradual en los últimos meses",
             flat_text="se mantiene estable en los últimos meses",
         )
+        wei_clause = (
+            f" En alta frecuencia, el índice semanal WEI marca {wei_now:+.2f}%"
+            + (f" (media 4S {wei_4w_now:+.2f}%)." if wei_4w_now is not None else ".")
+            if wei_now is not None
+            else ""
+        )
         m3_trend_clause = (
             f" El índice agregado de actividad (CFNAI en {cfnai_now:+.2f}) {cfnai_trend_phrase}, "
             f"con el paro semanal en {icsa_4w_now:.0f}k solicitudes y la Regla de Sahm en {sahm_now:.2f} "
             f"({'por encima' if sahm_now >= 0.50 else 'lejos'} del umbral recesivo de 0,50)."
+            + wei_clause
         )
         cfnai_band_txt, m3_hist_tag = _pct_band_phrase(
             cfnai_hist["pct"], cfnai_hist["span_years"], detail="0,00 = crecimiento medio histórico"
@@ -1813,7 +1844,7 @@ def build_dashboard_payload(
         "id": "economic_growth",
         "number": 3,
         "title": "Crecimiento Económico, Actividad y Empleo",
-        "subtitle": "Salud de la economía real: actividad agregada (85 indicadores), industria, vivienda y mercado laboral de EE. UU.",
+        "subtitle": "Salud de la economía real: actividad agregada (85 indicadores), pulso semanal WEI, industria, vivienda y mercado laboral de EE. UU.",
         "weight": weights["economic_growth"],
         "score": m3_score,
         **_meta_tags("economic_growth", "Profits", "Economía real", m3_score),
@@ -1821,6 +1852,9 @@ def build_dashboard_payload(
             "cfnai": cfnai_now,
             "indpro_yoy_pct": indpro_yoy_now,
             "permit_yoy_pct": permit_yoy_now,
+            "wei": wei_now,
+            "wei_4w_ma": wei_4w_now,
+            "wei_chg_3m": wei_chg_3m_now,
             "icsa_4w_k": icsa_4w_now,
             "icsa_vs_52w_min_pct": icsa_vs_min_now,
             "sahm": sahm_now,
@@ -1835,6 +1869,7 @@ def build_dashboard_payload(
             scored,
             {
                 "cfnai": "cfnai",
+                "wei": "wei",
                 "sahm": "sahm",
                 "indpro_yoy": "indpro_yoy_pct",
                 "permit_yoy": "permit_yoy_pct",
@@ -1968,6 +2003,11 @@ def build_dashboard_payload(
     ccc_pct = _clean_float(latest.get("ccc_pct_10y"), 0)
     ccc_med = _clean_float(latest.get("ccc_median_hist_bp"), 0)
 
+    baa10y_now = _clean_float(latest.get("baa10y_bp"), 0)
+    baa10y_3m = _clean_float(latest.get("baa10y_chg_3m_bp"), 0)
+    baa10y_pct = _clean_float(latest.get("baa10y_pct_10y"), 0)
+    baa10y_med = _clean_float(latest.get("baa10y_median_10y_bp"), 0)
+
     stlfsi_now = _clean_float(latest.get("stlfsi4"), 2)
     sloos_now = _clean_float(latest.get("sloos_ci"), 1)
     hyg_ief_now = _clean_float(latest.get("hyg_ief_2y_minmax"), 0)
@@ -1978,17 +2018,31 @@ def build_dashboard_payload(
     ccc_buy_th = float(th.get("ccc_priority_buy_bp", 1200.0))
     stlfsi_buy_th = float(th.get("stlfsi_stress_buy", 1.5))
 
-    credit_triggers: list[str] = []
+    raw_credit_triggers: list[str] = []
     if hy_now is not None and hy_now > hy_buy_th:
-        credit_triggers.append(f"US HY OAS {hy_now:.0f} pb (>{hy_buy_th:.0f})")
+        raw_credit_triggers.append(f"US HY OAS {hy_now:.0f} pb (>{hy_buy_th:.0f})")
     if bbb_now is not None and bbb_now > bbb_buy_th:
-        credit_triggers.append(f"US BBB OAS {bbb_now:.0f} pb (>{bbb_buy_th:.0f})")
+        raw_credit_triggers.append(f"US BBB OAS {bbb_now:.0f} pb (>{bbb_buy_th:.0f})")
     if ccc_now is not None and ccc_now > ccc_buy_th:
-        credit_triggers.append(f"US CCC OAS {ccc_now:.0f} pb (>{ccc_buy_th:.0f})")
+        raw_credit_triggers.append(f"US CCC OAS {ccc_now:.0f} pb (>{ccc_buy_th:.0f})")
     if stlfsi_now is not None and stlfsi_now > stlfsi_buy_th:
-        credit_triggers.append(f"STLFSI4 {stlfsi_now:+.2f} (>{stlfsi_buy_th:.1f})")
+        raw_credit_triggers.append(f"STLFSI4 {stlfsi_now:+.2f} (>{stlfsi_buy_th:.1f})")
 
     credit_buy_now = bool(latest["credit_priority_buy"]) if pd.notna(latest.get("credit_priority_buy")) else False
+    credit_sys_now = bool(latest["credit_systemic_buy"]) if pd.notna(latest.get("credit_systemic_buy")) else (
+        credit_buy_now and ((hy_now is not None and hy_now > hy_buy_th) or (stlfsi_now is not None and stlfsi_now > stlfsi_buy_th) or len(raw_credit_triggers) >= 2)
+    )
+    if credit_buy_now and credit_sys_now:
+        credit_alert_tier = "systemic"
+    elif credit_buy_now:
+        credit_alert_tier = "selective"
+    elif raw_credit_triggers:
+        credit_alert_tier = "watch"
+    else:
+        credit_alert_tier = "none"
+    credit_triggers = raw_credit_triggers if credit_buy_now else []
+    credit_watch_triggers = raw_credit_triggers if (not credit_buy_now and raw_credit_triggers) else []
+
     credit_meta = metadata.get("credit_history", {})
     span_years = credit_meta.get("span_years")
     is_limited_csv = bool(credit_meta.get("is_limited_csv_window", False))
@@ -2003,6 +2057,8 @@ def build_dashboard_payload(
         if val is None:
             return {"level": "neutral", "text": "sin datos"}
         if val > buy_th:
+            if not credit_buy_now:
+                return {"level": "watch", "text": "por encima del umbral (vigilancia aislada, sin confirmación de compra)"}
             return {"level": "buy", "text": "amplio: estrés — alerta prioritaria de compra"}
         if val >= buy_th * 0.88:
             return {"level": "watch", "text": "ensanchándose: vigilar estrés de crédito"}
@@ -2015,18 +2071,23 @@ def build_dashboard_payload(
     ccc_status = _credit_status(ccc_now, ccc_buy_th, 820.0)
 
     if hy_now is not None and bbb_now is not None and ccc_now is not None:
-        systemic_credit = (hy_now > hy_buy_th) or (stlfsi_now is not None and stlfsi_now > stlfsi_buy_th)
-        if credit_buy_now and systemic_credit:
+        if credit_alert_tier == "systemic":
             trig_txt = ", ".join(credit_triggers) if credit_triggers else "umbral de estrés superado"
             m5_sit = (
                 f"Se activa la alerta prioritaria de estrés crediticio sistémico ({trig_txt}): los inversores exigen primas de riesgo elevadas en todo el espectro corporativo, "
                 "una señal que históricamente coincide con suelos importantes y oportunidades de compra escalonada."
             )
-        elif credit_buy_now:
+        elif credit_alert_tier == "selective":
             trig_txt = ", ".join(credit_triggers) if credit_triggers else "umbral de estrés superado"
             m5_sit = (
                 f"Se activa la alerta prioritaria de crédito de forma selectiva ({trig_txt}), mientras el High Yield amplio ({hy_now:.0f} pb) y el STLFSI4 "
                 "aún no muestran fractura sistémica: señal de estrés en la deuda más frágil que aconseja desplegar por tramos y esperar a que los spreads frenen su ensanchamiento."
+            )
+        elif credit_alert_tier == "watch":
+            watch_txt = ", ".join(credit_watch_triggers)
+            m5_sit = (
+                f"Vigilancia aislada en el tramo más frágil ({watch_txt}), sin confirmación de caída suficiente en QQQ ni estrés en High Yield ({hy_now:.0f} pb) o STLFSI4: "
+                "no activa alerta prioritaria de compra."
             )
         elif hy_now <= 320 and bbb_now <= 95:
             m5_sit = (
@@ -2051,10 +2112,16 @@ def build_dashboard_payload(
 
         if hy_med is not None and hy_pct is not None:
             hist_rel = "por debajo de" if hy_now < hy_med else ("por encima de" if hy_now > hy_med else "en línea con")
+            baa_clause = (
+                f" En contraste de largo plazo (10A), Moody's Baa−10Y cotiza en {baa10y_now:.0f} pb (P{baa10y_pct:.0f})."
+                if (baa10y_now is not None and baa10y_pct is not None)
+                else ""
+            )
             m5_hist = (
-                f" Frente a su historial, el High Yield ({hy_now:.0f} pb) cotiza {hist_rel} su mediana ({hy_med:.0f} pb, percentil {hy_pct:.0f}), "
+                f" Frente a su ventana reciente, el High Yield ({hy_now:.0f} pb) cotiza {hist_rel} su mediana ({hy_med:.0f} pb, percentil {hy_pct:.0f}), "
                 f"mientras que el estrés financiero global STLFSI4 ({_fmt_signed(stlfsi_now, '', 2)}) "
                 f"{'supera niveles de tensión' if (stlfsi_now is not None and stlfsi_now > 0.5) else 'se mantiene contenido'}."
+                + baa_clause
             )
             m5_hist_tag = f"HY en P{hy_pct:.0f} (med. {hy_med:.0f} pb)"
         else:
@@ -2070,12 +2137,14 @@ def build_dashboard_payload(
         "id": "price_of_risk",
         "number": 5,
         "title": "Estrés Crediticio y Financiero",
-        "subtitle": f"Estrés financiero (STLFSI4), crédito bancario (SLOOS), crédito ETF ajustado por duración/carry y diferenciales OAS ({credit_window_label})",
+        "subtitle": f"Estrés financiero (STLFSI4), crédito bancario (SLOOS), Moody's Baa−10Y (10A), ETFs crédito y diferenciales OAS ({credit_window_label})",
         "weight": weights["price_of_risk"],
         "score": m5_score,
         **_meta_tags("price_of_risk", "Credit & Stress", "Crédito y riesgo", m5_score),
         "priority_buy_alert": credit_buy_now,
+        "credit_alert_tier": credit_alert_tier,
         "priority_triggers": credit_triggers,
+        "watch_triggers": credit_watch_triggers,
         "window_label": credit_window_label,
         "is_limited_csv_window": is_limited_csv,
         "kpis": {
@@ -2084,6 +2153,10 @@ def build_dashboard_payload(
             "hyg_ief_2y_minmax": hyg_ief_now,
             "emb_ief_2y_minmax": emb_ief_now,
             "lqd_ief_2y_minmax": _clean_float(latest.get("lqd_ief_2y_minmax"), 0),
+            "baa10y_bp": baa10y_now,
+            "baa10y_chg_3m_bp": baa10y_3m,
+            "baa10y_pct_10y": baa10y_pct,
+            "baa10y_median_10y_bp": baa10y_med,
         },
         "hy": {
             "label": "High Yield EE. UU. (HY OAS)",
@@ -2149,6 +2222,7 @@ def build_dashboard_payload(
                 "sloos_ci": "sloos_ci",
                 "hyg_ief": "hyg_ief_2y_minmax",
                 "emb_ief": "emb_ief_2y_minmax",
+                "baa10y_bp": "baa10y_bp",
                 "score": "score_price_of_risk",
             },
             years=5,
@@ -2545,7 +2619,9 @@ def build_dashboard_payload(
     market_hist = _historical_stats(scored["market_subscore"], years=5)
 
     as_of_iso = pd.Timestamp(last_dt).strftime("%Y-%m-%d")
-    top_movers_1m = enrich_modules_with_deltas_and_freshness(scored, all_modules, as_of_iso)
+    top_movers_1m = enrich_modules_with_deltas_and_freshness(
+        scored, all_modules, as_of_iso, metadata=metadata
+    )
     macro_quadrant = build_macro_quadrant(scored, latest)
     tactical_radar = build_tactical_radar(
         scored=scored,
@@ -2559,6 +2635,8 @@ def build_dashboard_payload(
         euph_min=euph_min,
         cfg=cfg,
         active_signal_state=active_signal_state,
+        credit_alert_tier=credit_alert_tier,
+        credit_watch_triggers=credit_watch_triggers,
     )
     fin_lens = macro_quadrant.get("financial_lens") or {}
     v4_gates = tactical_radar.get("v4_gates") or {}
@@ -2622,6 +2700,7 @@ def build_dashboard_payload(
             "sahm": sahm_now,
             "cfnai": cfnai_now,
             "indpro_yoy": indpro_yoy_now,
+            "wei": wei_now,
             "icsa_4w_k": icsa_4w_now,
             "core_pce_yoy": pce_yoy_now,
             "core_pce_3m": pce_3m_now,
@@ -2638,10 +2717,13 @@ def build_dashboard_payload(
             "hy_bp": hy_now,
             "bbb_bp": bbb_now,
             "ccc_bp": ccc_now,
+            "baa10y_bp": baa10y_now,
             "stlfsi4": stlfsi_now,
             "sloos_ci": sloos_now,
             "credit_buy": credit_buy_now,
+            "credit_alert_tier": credit_alert_tier,
             "credit_triggers": credit_triggers,
+            "credit_watch_triggers": credit_watch_triggers,
             "cyc_ma5": cyc_ma5_now,
             "xlk_xlp_pct": xlk_xlp_pct,
             "spy_tlt_pct": spy_tlt_pct,
@@ -2680,7 +2762,9 @@ def build_dashboard_payload(
             "early_warning_tech": early_warning,
             "active_signal_state": active_signal_state,
             "credit_priority_buy": credit_buy_now,
+            "credit_alert_tier": credit_alert_tier,
             "credit_priority_triggers": credit_triggers,
+            "credit_watch_triggers": credit_watch_triggers,
             "sahm": sahm_now,
             "zone_thresholds": {
                 "capitulation_max": cap_max,

@@ -299,22 +299,46 @@ export function TacticalRadarPanel({
               ? "ACTIVA"
               : `a ${proximity.to_capitulation_pts.toFixed(1)} pts`}
           </span>
-          {creditTriggers.length > 0 ? (
-            <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-              <strong>Alerta crédito ACTIVA:</strong> {creditTriggers.join(" · ")}
-            </span>
-          ) : (
-            proximity.hy_to_alert_bp !== null && (
-              <span>
-                <strong className="text-slate-700 dark:text-slate-300">
-                  Crédito HY (&gt;{proximity.hy_alert_threshold_bp.toFixed(0)} pb):
-                </strong>{" "}
-                {proximity.hy_to_alert_bp === 0
-                  ? "ACTIVA"
-                  : `a ${proximity.hy_to_alert_bp.toFixed(0)} pb`}
-              </span>
-            )
-          )}
+          {(() => {
+            const creditTier =
+              proximity.credit_alert_tier ??
+              (creditTriggers.length > 0 ? "selective" : "none");
+            const creditWatchTriggers = proximity.credit_watch_triggers ?? [];
+
+            if (creditTier === "systemic" && creditTriggers.length > 0) {
+              return (
+                <span className="font-semibold text-red-700 dark:text-red-400">
+                  <strong>Alerta crédito SISTÉMICA:</strong> {creditTriggers.join(" · ")}
+                </span>
+              );
+            }
+            if (creditTier === "selective" && creditTriggers.length > 0) {
+              return (
+                <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                  <strong>Alerta crédito selectiva:</strong> {creditTriggers.join(" · ")}
+                </span>
+              );
+            }
+            if (creditTier === "watch" && creditWatchTriggers.length > 0) {
+              return (
+                <span className="font-semibold text-amber-800 dark:text-amber-300">
+                  <strong>Vigilancia crédito:</strong> {creditWatchTriggers.join(" · ")} (sin confirmación)
+                </span>
+              );
+            }
+            return (
+              proximity.hy_to_alert_bp !== null && (
+                <span>
+                  <strong className="text-slate-700 dark:text-slate-300">
+                    Crédito HY (&gt;{proximity.hy_alert_threshold_bp.toFixed(0)} pb):
+                  </strong>{" "}
+                  {proximity.hy_to_alert_bp === 0
+                    ? "ACTIVA"
+                    : `a ${proximity.hy_to_alert_bp.toFixed(0)} pb`}
+                </span>
+              )
+            );
+          })()}
           <span>
             <strong className="text-slate-700 dark:text-slate-300">Alerta Tech:</strong>{" "}
             {proximity.ew_conditions_met}/{proximity.ew_required} mín.
@@ -347,6 +371,11 @@ export function TacticalRadarPanel({
               >
                 {bottom_confirmation.status}
               </span>
+              {v4_gates?.cap_armed && v4_gates.cap_arm_days_left != null && (
+                <span className="rounded-full border border-slate-200 bg-white/80 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-slate-700 tabular-nums dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-200">
+                  Ventana: {v4_gates.cap_arm_days_left} ses.
+                </span>
+              )}
             </div>
             <span className="text-[11px] text-slate-500 dark:text-slate-400">
               Mismas reglas causales que disparan los puntos verdes del Backtest 10A
@@ -358,6 +387,8 @@ export function TacticalRadarPanel({
           <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {bottom_confirmation.checks.map((chk) => {
               const isBlockedWall = chk.id === "b_macro_gate" && !chk.met;
+              const isOutOfWindow =
+                chk.id === "b_bounce" && !chk.met && v4_gates?.score_window_ok === false;
               return (
                 <div
                   key={chk.id}
@@ -366,6 +397,8 @@ export function TacticalRadarPanel({
                       ? "border-emerald-200 bg-emerald-50 text-emerald-950 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-200"
                       : isBlockedWall
                       ? "border-red-200 bg-red-50/80 text-red-900 dark:border-red-800/70 dark:bg-red-950/45 dark:text-red-200"
+                      : isOutOfWindow
+                      ? "border-amber-200 bg-amber-50/80 text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/45 dark:text-amber-200"
                       : "border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
                   }`}
                 >
@@ -373,6 +406,8 @@ export function TacticalRadarPanel({
                     <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                   ) : isBlockedWall ? (
                     <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-600 dark:text-red-400" />
+                  ) : isOutOfWindow ? (
+                    <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
                   ) : (
                     <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-300 dark:text-slate-600" />
                   )}

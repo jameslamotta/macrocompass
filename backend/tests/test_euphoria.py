@@ -613,3 +613,145 @@ def test_series_points_zero_dropped_signals_and_backtest_causality():
     assert bt_shifted["by_threshold"][0]["avg_3m_pct"] == pytest.approx(-15.0, abs=0.2)
     assert bt_shifted["by_threshold"][0]["threshold"] == 84
 
+
+def test_bottom_confirmation_parity_2026_12_18_scenario():
+    """Paridad 1:1 de Puertas de Confirmación en escenario tipo 2026-12-18 (Score 46.2 >= 42, Hike Wall, CCC watch)."""
+    from app.insights import build_tactical_radar
+
+    idx = pd.bdate_range("2026-09-25", periods=60)
+    scores = np.full(60, 46.2)
+    scores[-15] = 24.5  # mínimo dentro de la ventana de 25d y 15d
+    mkt = np.full(60, 33.0)
+    mkt[-12] = 13.8     # mínimo de pánico en 20d
+    vxn = np.full(60, 24.0)
+    vxn[-12] = 38.5     # pico >= 32 en 20d
+
+    df = pd.DataFrame(
+        {
+            "growth_macro_score": scores,
+            "macro_subscore": np.full(60, 53.3),
+            "market_subscore": mkt,
+            "price_qqq": np.full(60, 678.0),
+            "qqq_sma10": np.full(60, 660.0),
+            "qqq_sma15": np.full(60, 652.0),
+            "qqq_sma20": np.full(60, 648.0),
+            "qqq_sma50": np.full(60, 662.0),
+            "qqq_sma200": np.full(60, 686.0),
+            "qqq_52w_high": np.full(60, 725.0),
+            "qqq_dist_sma200_pct": np.full(60, -1.2),
+            "price_smh": np.full(60, 432.0),
+            "smh_sma20": np.full(60, 425.0),
+            "smh_sma50": np.full(60, 445.0),
+            "smh_sma200": np.full(60, 460.0),
+            "smh_52w_high": np.full(60, 510.0),
+            "price_spy": np.full(60, 696.0),
+            "core_pce_yoy_pct": np.full(60, 3.26),
+            "policy_spread_bp": np.full(60, 67.0),
+            "hy_oas_bp": np.full(60, 371.0),
+            "vix_term_ratio": np.full(60, 0.90),
+            "vxn": vxn,
+            "pct_sectors_above_sma200": np.full(60, 45.0),
+            "pct_sectors_above_sma20": np.full(60, 55.0),
+            "sectors_above_sma20_count": np.full(60, 6.0),
+            "sahm": np.full(60, -0.03),
+            "capitulation_armed": np.full(60, True),
+            "v4_hike_wall": np.full(60, True),
+            "v4_stag_bear": np.full(60, True),
+            "v4_bounce_ok": np.full(60, True),
+            "v4_turn_ok": np.full(60, True),
+            "v4_fresh_pullback_ok": np.full(60, True),
+            "v4_cap_score_window_ok": np.full(60, False),
+            "v4_sc_min_arm": np.full(60, 24.5),
+            "v4_mkt_min20": np.full(60, 13.8),
+            "v4_vxn_max20": np.full(60, 38.5),
+        },
+        index=idx,
+    )
+
+    radar = build_tactical_radar(
+        scored=df,
+        latest=df.iloc[-1],
+        score_now=46.2,
+        regime={"key": "neutral", "label": "Neutral", "playbook": ""},
+        early_warning={"active": False, "conditions_met": 0, "required": 2},
+        credit_buy=False,
+        credit_triggers=[],
+        credit_alert_tier="watch",
+        credit_watch_triggers=["US CCC OAS 1354 pb (>1200)"],
+    )
+
+    bc = radar["bottom_confirmation"]
+    assert len(bc["checks"]) == 4
+    checks = {c["id"]: c for c in bc["checks"]}
+
+    assert checks["b_armed"]["met"] is True
+    assert "24.5" in checks["b_armed"]["reading"]
+    assert "13.8" in checks["b_armed"]["reading"]
+    assert "Ventana:" in checks["b_armed"]["reading"]
+
+    assert checks["b_macro_gate"]["met"] is False
+
+    assert checks["b_bounce"]["met"] is False
+    assert "≥+2.5" in checks["b_bounce"]["reading"]
+    assert "≥+2)" not in checks["b_bounce"]["reading"]
+    assert "Fuera de ventana" in checks["b_bounce"]["reading"]
+
+    assert checks["b_price_vol"]["met"] is True
+
+    assert bc["met_count"] == 2
+    assert radar["v4_gates"]["score_window_ok"] is False
+    assert radar["monetary_headwind"]["active"] is True
+
+    next_trig = radar["decision_verdict"]["next_trigger"]
+    assert "QQQ > SMA20" not in next_trig
+    assert "<42" in next_trig
+
+    prox = radar["proximity"]
+    assert prox["credit_triggers"] == []
+    assert prox["credit_alert_tier"] == "watch"
+    assert prox["credit_watch_triggers"] == ["US CCC OAS 1354 pb (>1200)"]
+
+
+def test_enrich_modules_freshness_metadata():
+    """enrich_modules_with_deltas_and_freshness usa fechas nativas, sin '(OAS informativo)' ni 'bofa'."""
+    from app.insights import enrich_modules_with_deltas_and_freshness
+
+    idx = pd.bdate_range("2026-10-01", periods=30)
+    scored = pd.DataFrame(
+        {
+            "score_economic_growth": np.linspace(50.0, 55.0, 30),
+            "score_price_of_risk": np.linspace(45.0, 62.0, 30),
+            "cfnai": np.full(30, -0.10),
+            "core_pce_yoy_pct": np.full(30, 3.10),
+        },
+        index=idx,
+    )
+    modules = [
+        {"id": "economic_growth", "number": 3, "title": "Crecimiento", "category": "macro", "weight": 0.13, "score": 55.0},
+        {"id": "price_of_risk", "number": 5, "title": "Crédito", "category": "macro", "weight": 0.13, "score": 62.0},
+    ]
+    metadata = {
+        "series_freshness": {
+            "WEI": {"source": "fred", "max_date": "2026-12-12", "min_date": "2008-01-05"},
+            "INDPRO": {"source": "fred", "max_date": "2026-11-01", "min_date": "2004-01-01"},
+            "CFNAIMA3": {"source": "fred", "max_date": "2026-10-01", "min_date": "2004-01-01"},
+            "BAMLH0A0HYM2": {"source": "fred", "max_date": "2026-12-17", "min_date": "2023-12-19"},
+            "STLFSI4": {"source": "fred", "max_date": "2026-12-11", "min_date": "2004-01-02"},
+            "DRTSCILM": {"source": "fred", "max_date": "2026-10-01", "min_date": "2004-01-01"},
+        }
+    }
+    enrich_modules_with_deltas_and_freshness(scored, modules, "2026-12-18", metadata=metadata)
+
+    m3_fresh = modules[0]["freshness"]
+    assert "WEI 12/12" in m3_fresh["observation_period"]
+    assert "INDPRO Nov" in m3_fresh["observation_period"]
+    assert "CFNAI Oct" in m3_fresh["observation_period"]
+    assert m3_fresh["lag_days"] is not None
+
+    m5_fresh = modules[1]["freshness"]
+    assert "OAS 17/12 (T-1)" in m5_fresh["observation_period"]
+    assert "FSI 11/12" in m5_fresh["observation_period"]
+    assert "SLOOS Q4" in m5_fresh["observation_period"]
+    assert "(OAS informativo)" not in m5_fresh["lag_note"]
+    assert "bofa" not in json.dumps(modules, ensure_ascii=False).lower()
+

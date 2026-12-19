@@ -206,6 +206,7 @@ def compute_all_indicators(
     cfnai = _safe_col(df, "CFNAIMA3")
     indpro = _safe_col(df, "INDPRO")
     permit = _safe_col(df, "PERMIT")
+    wei = _safe_col(df, "WEI")
     icsa_k = _safe_col(df, "ICSA") / 1000.0  # Miles de peticiones semanales
 
     if "_native_indpro_yoy_pct" in df.columns:
@@ -219,10 +220,15 @@ def compute_all_indicators(
     icsa_4w_ma = icsa_k.rolling(window=20, min_periods=5).mean()
     icsa_52w_min = icsa_4w_ma.rolling(window=252, min_periods=63).min()
     icsa_vs_52w_min_pct = (icsa_4w_ma / icsa_52w_min.replace(0.0, np.nan) - 1.0) * 100.0
+    wei_4w_ma = wei.rolling(window=20, min_periods=5).mean()
+    wei_chg_3m = wei - wei.shift(63)
 
     res["cfnai"] = cfnai
     res["indpro_yoy_pct"] = indpro_yoy_pct
     res["permit_yoy_pct"] = permit_yoy_pct
+    res["wei"] = wei
+    res["wei_4w_ma"] = wei_4w_ma
+    res["wei_chg_3m"] = wei_chg_3m
     res["icsa_k"] = icsa_k
     res["icsa_4w_ma"] = icsa_4w_ma
     res["icsa_vs_52w_min_pct"] = icsa_vs_52w_min_pct
@@ -272,6 +278,7 @@ def compute_all_indicators(
     hy_bp = _safe_col(df, "BAMLH0A0HYM2") * 100.0
     bbb_bp = _safe_col(df, "BAMLC0A4CBBB") * 100.0
     ccc_bp = _safe_col(df, "BAMLH0A3HYC") * 100.0
+    baa10y_bp = _safe_col(df, "BAA10Y") * 100.0
     stlfsi4 = _safe_col(df, "STLFSI4")
     sloos_ci = _safe_col(df, "DRTSCILM")
 
@@ -292,6 +299,12 @@ def compute_all_indicators(
     res["ccc_chg_3m_bp"] = ccc_bp - ccc_bp.shift(63)
     res["ccc_pct_10y"] = rolling_percentile_0_100(ccc_bp, window=2520, min_periods=126)
     res["ccc_median_hist_bp"] = ccc_bp.rolling(window=2520, min_periods=63).median()
+
+    res["baa10y_bp"] = baa10y_bp
+    res["baa10y_chg_1m_bp"] = baa10y_bp - baa10y_bp.shift(21)
+    res["baa10y_chg_3m_bp"] = baa10y_bp - baa10y_bp.shift(63)
+    res["baa10y_pct_10y"] = rolling_percentile_0_100(baa10y_bp, window=2520, min_periods=126)
+    res["baa10y_median_10y_bp"] = baa10y_bp.rolling(window=2520, min_periods=63).median()
 
     res["stlfsi4"] = stlfsi4
     res["sloos_ci"] = sloos_ci
@@ -353,7 +366,9 @@ def compute_all_indicators(
 
     qqq = res["price_qqq"]
     qqq_sma200 = qqq.rolling(window=200, min_periods=200).mean()
-    qqq_below_sma200 = qqq.notna() & qqq_sma200.notna() & (qqq < qqq_sma200)
+    qqq_dist_pct_raw = (qqq / qqq_sma200.replace(0.0, np.nan) - 1.0) * 100.0
+    sel_qqq_th = float(th.get("credit_selective_qqq_max_dist_pct", -3.0))
+    qqq_below_sma200_confirmed = qqq.notna() & qqq_sma200.notna() & (qqq_dist_pct_raw <= sel_qqq_th)
 
     hy_buy_th = float(th.get("hy_priority_buy_bp", 500.0))
     bbb_buy_th = float(th.get("bbb_priority_buy_bp", 130.0))
@@ -373,12 +388,15 @@ def compute_all_indicators(
         stlfsi_trig
         | (hi_dd126.notna() & hl_dd126.notna() & (hi_dd126 <= -12.0) & (hl_dd126 <= -8.0))
     ).fillna(False)
-    res["credit_priority_buy"] = (
-        hy_trig
-        | stlfsi_trig
-        | (trig_count >= 2)
-        | ((bbb_trig | ccc_trig) & qqq_below_sma200)
-    )
+    credit_systemic_buy = (hy_trig | stlfsi_trig | (trig_count >= 2)).fillna(False)
+    credit_selective_buy = ((~credit_systemic_buy) & (bbb_trig | ccc_trig) & qqq_below_sma200_confirmed).fillna(False)
+    credit_isolated_watch = ((~credit_systemic_buy) & (~credit_selective_buy) & (bbb_trig | ccc_trig)).fillna(False)
+    res["credit_systemic_buy"] = credit_systemic_buy
+    res["credit_selective_buy"] = credit_selective_buy
+    res["credit_isolated_watch"] = credit_isolated_watch
+    res["credit_priority_buy"] = (credit_systemic_buy | credit_selective_buy).fillna(False)
+
+    res = res.copy()
 
     # ==================================================================
     # BLOQUE B — MERCADO, POSICIONAMIENTO Y TÉCNICOS · BOFA (30%)

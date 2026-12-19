@@ -108,6 +108,7 @@ function ComponentTable({
         <thead>
           <tr className="border-b border-slate-100 bg-slate-50/50 text-[10.5px] font-semibold tracking-wide text-slate-500 uppercase dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-400">
             <th className="py-2 pr-2 pl-4">Módulo</th>
+            <th className="hidden py-2 px-2 sm:table-cell">Dato</th>
             <th className="hidden py-2 px-2 md:table-cell">Aporte</th>
             <th className="py-2 px-2 text-right">Δ 1M</th>
             <th className="py-2 px-2 text-right">Score</th>
@@ -132,6 +133,9 @@ function ComponentTable({
                 ? "text-amber-700 dark:text-amber-400"
                 : "text-teal-700 dark:text-teal-400";
 
+            const datoLabel = m.freshness?.observation_period || m.freshness?.frequency || "—";
+            const isStale = Boolean(m.freshness?.stale_warning);
+
             return (
               <tr
                 key={m.id}
@@ -151,6 +155,23 @@ function ComponentTable({
                     </span>
                     <span className="truncate">{SHORT_NAMES[m.id] || m.title}</span>
                   </a>
+                </td>
+                <td
+                  className="hidden max-w-[140px] py-2.5 px-2 sm:table-cell"
+                  title={m.freshness?.lag_note}
+                >
+                  <span
+                    className={`inline-flex max-w-full items-center gap-1 truncate font-mono text-[10.5px] tabular-nums ${
+                      isStale
+                        ? "font-semibold text-amber-700 dark:text-amber-400"
+                        : "text-slate-500 dark:text-slate-400"
+                    }`}
+                  >
+                    {isStale && (
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
+                    )}
+                    <span className="truncate">{datoLabel}</span>
+                  </span>
                 </td>
                 <td
                   className="hidden py-2.5 px-2 md:table-cell"

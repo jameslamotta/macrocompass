@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Landmark, Layers, TrendingUp } from "lucide-react";
 import { BacktestPanel } from "@/components/BacktestPanel";
 import { CollapsibleSection } from "@/components/CollapsibleSection";
+import { DataFreshnessStrip } from "@/components/DataFreshnessStrip";
 import { EuphoriaSellPanel } from "@/components/EuphoriaSellPanel";
 import { GlobalContextPanel } from "@/components/GlobalContextPanel";
 import { HeaderBar } from "@/components/HeaderBar";
@@ -351,6 +352,11 @@ export default function MacroCompassPage() {
             </>
           }
         >
+          <DataFreshnessStrip
+            metadata={dashboard.metadata}
+            asOfDate={dashboard.as_of_date}
+          />
+
           {dashboard.summary.tactical_radar && (
             <TacticalRadarPanel
               score={dashboard.summary.growth_macro_score}

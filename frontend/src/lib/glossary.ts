@@ -74,6 +74,10 @@ export const MODULE_GLOSSARY: Record<string, GlossaryEntry[]> = {
       meaning: "Media de 4 semanas de peticiones iniciales de subsidio por desempleo (en miles).",
     },
     {
+      term: "WEI (Weekly Economic Index)",
+      meaning: "Índice semanal de actividad real de la Fed de Dallas/NY (10 series de alta frecuencia escaladas a crecimiento anualizado del PIB).",
+    },
+    {
       term: "Regla de Sahm",
       meaning: "Repunte de la media de 3 meses del paro frente a su mínimo de 12 meses; ≥ 0,50 señala recesión.",
     },
@@ -116,6 +120,10 @@ export const MODULE_GLOSSARY: Record<string, GlossaryEntry[]> = {
     {
       term: "CCC OAS",
       meaning: "Diferencial de deuda distressed (calificación CCC o inferior); suele tensionarse primero en crisis.",
+    },
+    {
+      term: "Baa−10Y (Moody's)",
+      meaning: "Diferencial diario entre bonos corporativos grado de inversión Moody's Baa y el Tesoro a 10 años; aporta historial completo de 10+ años frente a la ventana de 3 años de los OAS.",
     },
     {
       term: "STLFSI4",

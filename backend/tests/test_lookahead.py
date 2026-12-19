@@ -103,6 +103,8 @@ def test_publication_lags_prevent_future_leakage():
     assert lags["PCEPILFE"] == {"unit": "calendar_days", "lag": 62}
     assert lags["CPILFESL"] == {"unit": "calendar_days", "lag": 46}
     assert lags["DRTSCILM"] == {"unit": "calendar_days", "lag": 42}
+    assert lags["WEI"] == {"unit": "calendar_days", "lag": 5}
+    assert lags["BAA10Y"] == {"unit": "business_days", "lag": 0}
 
 
 def test_strict_no_lookahead_prefix_invariance():
@@ -172,3 +174,53 @@ def test_strict_no_lookahead_prefix_invariance():
         assert (scored_trunc[bool_col].fillna(False) == scored_full_prefix[bool_col].fillna(False)).all(), (
             f"Look-ahead bias detectado en flag '{bool_col}'"
         )
+
+
+def test_live_as_of_unlocks_published_latest_without_altering_history():
+    """live_as_of desbloquea datos ya publicados (<= live_as_of) solo en la fecha final, sin alterar histórico ni filtrar futuro."""
+    cal = pd.bdate_range("2026-10-01", "2026-12-18")
+    live_ts = cal[-1]
+    spy = pd.Series(np.linspace(550.0, 580.0, len(cal)), index=cal, name="SPY")
+    indpro = pd.Series(
+        [100.0, 102.0, 105.0, 120.0],
+        index=pd.to_datetime(["2026-09-01", "2026-10-01", "2026-11-01", "2026-12-22"]),
+        name="INDPRO",
+    )
+    permit = pd.Series(
+        [1400.0, 1450.0, 1500.0, 1800.0],
+        index=pd.to_datetime(["2026-09-01", "2026-10-01", "2026-11-01", "2026-12-25"]),
+        name="PERMIT",
+    )
+    lags = {
+        "INDPRO": {"unit": "calendar_days", "lag": 49},  # 2026-11-01 + 49d = 2026-12-20 (> 12-18)
+        "PERMIT": {"unit": "calendar_days", "lag": 52},  # 2026-11-01 + 52d = 2026-12-23 (> 12-18)
+    }
+
+    df_causal = align_all_to_trading_calendar({"SPY": spy}, {"INDPRO": indpro, "PERMIT": permit}, lags)
+    unlocked: list[str] = []
+    df_live = align_all_to_trading_calendar(
+        {"SPY": spy},
+        {"INDPRO": indpro, "PERMIT": permit},
+        lags,
+        live_as_of=live_ts,
+        unlocked_out=unlocked,
+    )
+
+    assert "INDPRO" in unlocked
+    assert "PERMIT" in unlocked
+    # Todo el histórico previo a live_ts es estrictamente idéntico
+    assert np.allclose(
+        df_causal["INDPRO"].iloc[:-1].to_numpy(dtype=float),
+        df_live["INDPRO"].iloc[:-1].to_numpy(dtype=float),
+        equal_nan=True,
+    )
+    assert np.allclose(
+        df_causal["PERMIT"].iloc[:-1].to_numpy(dtype=float),
+        df_live["PERMIT"].iloc[:-1].to_numpy(dtype=float),
+        equal_nan=True,
+    )
+    # En live_ts se desbloquea el dato de noviembre (105 / 1500), NO el futuro de diciembre (120 / 1800)
+    assert df_causal["INDPRO"].iloc[-1] == 102.0
+    assert df_live["INDPRO"].iloc[-1] == 105.0
+    assert df_causal["PERMIT"].iloc[-1] == 1450.0
+    assert df_live["PERMIT"].iloc[-1] == 1500.0

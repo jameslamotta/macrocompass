@@ -690,6 +690,93 @@ def test_gemini_helium_supports_minimal_thinking_level(monkeypatch):
     assert res["model_label"] == "Gemini Helium"
 
 
+def test_briefing_cache_invalidates_on_intraday_to_eod_and_anchor_drift():
+    """Valida key_levels tipo lista, invalidación intradía->cierre NY, drifts ancla y tolerancia 1.0."""
+
+    def _make_dash(
+        *,
+        fetched_utc: str,
+        score: float = 44.9,
+        qqq_px: float = 676.54,
+        policy_bp: float = 57.0,
+        credit_buy: bool = False,
+    ) -> dict[str, Any]:
+        dash = _calm_tuesday_dashboard()
+        dash["as_of_date"] = "2026-12-18"
+        dash["metadata"] = {
+            "last_fetched_utc": fetched_utc,
+            "data_quality": {"fetched_after_ny_close": fetched_utc >= "2026-12-18T21:15:00Z"},
+        }
+        dash["summary"]["growth_macro_score"] = score
+        dash["summary"]["credit_priority_buy"] = credit_buy
+        dash["summary"]["tactical_radar"] = {
+            "key_levels": [
+                {"ticker": "QQQ", "price": qqq_px},
+                {"ticker": "SMH", "price": 432.0},
+            ]
+        }
+        dash["modules"] = [
+            {"id": "real_rates", "number": 2, "category": "macro", "kpis": {"policy_spread_bp": policy_bp}}
+        ]
+        return dash
+
+    intraday = _make_dash(fetched_utc="2026-12-18T17:04:00Z")
+    intraday["summary"]["daily_briefing"].update(_valid_gemini_briefing_json())
+    intraday["summary"]["daily_briefing"]["source"] = "gemini"
+    intraday["summary"]["daily_briefing"]["model"] = "gemini-helium"
+    intraday["summary"]["daily_briefing"]["model_label"] = "Gemini Helium"
+    intraday["summary"]["daily_briefing"]["grounded"] = False
+
+    snap = build_briefing_cache_snapshot(intraday)
+    assert snap is not None
+    assert snap["fetched_after_ny_close"] is False
+    assert snap["qqq_price"] == 676.54
+    assert snap["policy_spread_bp"] == 57.0
+    assert snap["credit_priority_buy"] is False
+
+    # Intradía -> cierre oficial NY invalida caché
+    eod_same = _make_dash(fetched_utc="2026-12-19T06:16:00Z")
+    ok, reason = is_cached_briefing_reusable(snap, eod_same, model="gemini-helium")
+    assert ok is False
+    assert reason == "intraday_to_eod_upgrade"
+
+    # Base EOD cache para probar drifts individuales
+    eod_base = _make_dash(fetched_utc="2026-12-19T06:16:00Z")
+    eod_base["summary"]["daily_briefing"] = intraday["summary"]["daily_briefing"]
+    eod_snap = build_briefing_cache_snapshot(eod_base)
+    assert eod_snap is not None and eod_snap["fetched_after_ny_close"] is True
+
+    # Micro-variación 0.4 -> HIT
+    ok_hit, reason_hit = is_cached_briefing_reusable(
+        eod_snap, _make_dash(fetched_utc="2026-12-19T07:00:00Z", score=45.3), model="gemini-helium"
+    )
+    assert ok_hit is True and reason_hit == "cache_hit"
+
+    # Deriva 1.2 (>= 1.0) -> invalida
+    ok_sc, reason_sc = is_cached_briefing_reusable(
+        eod_snap, _make_dash(fetched_utc="2026-12-19T07:00:00Z", score=46.1), model="gemini-helium"
+    )
+    assert ok_sc is False and reason_sc.startswith("score_drifted:")
+
+    # Policy spread drift >= 5 pb -> invalida
+    ok_pol, reason_pol = is_cached_briefing_reusable(
+        eod_snap, _make_dash(fetched_utc="2026-12-19T07:00:00Z", policy_bp=67.0), model="gemini-helium"
+    )
+    assert ok_pol is False and reason_pol.startswith("policy_spread_drifted:")
+
+    # QQQ price drift >= 0.5% -> invalida
+    ok_qqq, reason_qqq = is_cached_briefing_reusable(
+        eod_snap, _make_dash(fetched_utc="2026-12-19T07:00:00Z", qqq_px=681.0), model="gemini-helium"
+    )
+    assert ok_qqq is False and reason_qqq.startswith("qqq_price_drifted:")
+
+    # Cambio en credit_priority_buy -> invalida
+    ok_cr, reason_cr = is_cached_briefing_reusable(
+        eod_snap, _make_dash(fetched_utc="2026-12-19T07:00:00Z", credit_buy=True), model="gemini-helium"
+    )
+    assert ok_cr is False and reason_cr == "credit_buy_changed"
+
+
 
 
 

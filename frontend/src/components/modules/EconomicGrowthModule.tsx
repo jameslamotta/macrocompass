@@ -87,6 +87,26 @@ export function EconomicGrowthModule({ data }: { data: EconomicGrowthModuleData 
             </div>
           </div>
 
+          {kpis.wei != null && (
+            <div>
+              <div className="text-[11px] font-medium text-[#6B7280]">
+                Actividad Semanal (WEI)
+              </div>
+              <div
+                className={`text-[20px] leading-tight font-bold tabular-nums ${
+                  kpis.wei < 0 ? "text-[#15803D]" : "text-[#111827]"
+                }`}
+              >
+                {formatSigned(kpis.wei, "%", 2)}
+                {kpis.wei_4w_ma != null && (
+                  <span className="ml-1.5 text-[11px] font-normal text-[#6B7280]">
+                    (4S {formatSigned(kpis.wei_4w_ma, "%", 2)})
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
           <div>
             <div className="text-[11px] font-medium text-[#6B7280]">
               Paro Semanal (ICSA 4S)

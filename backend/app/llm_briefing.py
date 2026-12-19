@@ -38,7 +38,7 @@ _MODEL_LABELS: dict[str, str] = {
     "gemini-4-neon": "Gemini 4 Neon",
     "gemini-4-carbon": "Gemini 4 Carbon",
 }
-BRIEFING_CACHE_SCORE_TOLERANCE = 1.5
+BRIEFING_CACHE_SCORE_TOLERANCE = 1.0
 _CACHED_EDITORIAL_KEYS: tuple[str, ...] = (
     "headline",
     "paragraphs",
@@ -234,8 +234,10 @@ def _compact_facts_for_llm(
                 }
 
     gc_kpis = gc.get("kpis") or {}
+    meta_dq = (dashboard.get("metadata") or {}).get("data_quality")
     return {
         "as_of_date": dashboard.get("as_of_date"),
+        "data_quality": meta_dq,
         "score": summary.get("growth_macro_score"),
         "macro_subscore": summary.get("macro_subscore"),
         "market_subscore": summary.get("market_subscore"),
@@ -244,7 +246,9 @@ def _compact_facts_for_llm(
         "score_1m_delta": summary.get("score_1m_delta"),
         "early_warning_tech_active": bool((summary.get("early_warning_tech") or {}).get("active")),
         "credit_priority_buy_active": bool(summary.get("credit_priority_buy")),
+        "credit_alert_tier": summary.get("credit_alert_tier"),
         "credit_priority_triggers": summary.get("credit_priority_triggers") or [],
+        "credit_watch_triggers": summary.get("credit_watch_triggers") or [],
         "quadrant": {
             "label": quad.get("label"),
             "confidence": (quad.get("confidence") or {}).get("label"),
@@ -258,6 +262,7 @@ def _compact_facts_for_llm(
             "top_canaries": radar.get("top_canaries"),
             "top_confirmation": radar.get("top_confirmation"),
             "bottom_confirmation": radar.get("bottom_confirmation"),
+            "v4_gates": radar.get("v4_gates"),
             "equity_exposure_guide": radar.get("equity_exposure_guide"),
             "key_levels": radar.get("key_levels"),
         },
@@ -609,6 +614,51 @@ def _resolve_grounding_setting(
     return enabled, (["forced_on"] if enabled else [])
 
 
+def _extract_snapshot_anchor_metrics(dashboard: dict[str, Any]) -> dict[str, Any]:
+    """Extrae métricas ancla (cierre NY, QQQ, Policy spread y alerta crédito) para validar caché Gemini."""
+    meta = dashboard.get("metadata") or {}
+    dq = meta.get("data_quality") or {}
+    after_close = dq.get("fetched_after_ny_close")
+    if after_close is None:
+        from app.data_fetcher import is_fetched_after_ny_close
+
+        after_close = is_fetched_after_ny_close(
+            str(dashboard.get("as_of_date") or "").strip() or None,
+            meta.get("last_fetched_utc"),
+        )
+
+    summary = dashboard.get("summary") or {}
+    qqq_price: float | None = None
+    key_levels = (summary.get("tactical_radar") or {}).get("key_levels")
+    if isinstance(key_levels, list):
+        for lv in key_levels:
+            if isinstance(lv, dict) and str(lv.get("ticker", "")).upper() == "QQQ":
+                qqq_price = _safe_float(lv.get("price"))
+                break
+    elif isinstance(key_levels, dict):
+        qqq_block = key_levels.get("qqq") or key_levels.get("QQQ") or {}
+        if isinstance(qqq_block, dict):
+            qqq_price = _safe_float(qqq_block.get("price"))
+
+    policy_spread_bp: float | None = None
+    for mod in dashboard.get("modules") or []:
+        if not isinstance(mod, dict):
+            continue
+        mod_id = mod.get("id")
+        kpis = mod.get("kpis") or {}
+        if mod_id == "real_rates" and policy_spread_bp is None:
+            policy_spread_bp = _safe_float(kpis.get("policy_spread_bp"))
+        elif mod_id == "tech_extension" and qqq_price is None:
+            qqq_price = _safe_float(kpis.get("qqq_price"))
+
+    return {
+        "fetched_after_ny_close": bool(after_close) if isinstance(after_close, bool) else None,
+        "qqq_price": qqq_price,
+        "policy_spread_bp": policy_spread_bp,
+        "credit_priority_buy": bool(summary.get("credit_priority_buy")),
+    }
+
+
 def build_briefing_cache_snapshot(
     dashboard: dict[str, Any],
     euphoria: dict[str, Any] | None = None,
@@ -622,6 +672,7 @@ def build_briefing_cache_snapshot(
     if _validate_briefing_json(briefing) is None:
         return None
 
+    anchors = _extract_snapshot_anchor_metrics(dashboard)
     editorial = {k: briefing[k] for k in _CACHED_EDITORIAL_KEYS if k in briefing}
     return {
         "as_of_date": as_of_date,
@@ -631,6 +682,10 @@ def build_briefing_cache_snapshot(
         "euphoria_mode_active": (
             _compute_euphoria_mode_active(dashboard, euphoria=euphoria) if euphoria is not None else None
         ),
+        "fetched_after_ny_close": anchors["fetched_after_ny_close"],
+        "qqq_price": anchors["qqq_price"],
+        "policy_spread_bp": anchors["policy_spread_bp"],
+        "credit_priority_buy": anchors["credit_priority_buy"],
         "model": briefing.get("model"),
         "briefing": editorial,
     }
@@ -711,6 +766,11 @@ def is_cached_briefing_reusable(
     if expected_model and cached_model and cached_model != expected_model:
         return False, f"model_mismatch:{cached_model}!={expected_model}"
 
+    cur_anchors = _extract_snapshot_anchor_metrics(dashboard)
+    cached_after_close = snapshot.get("fetched_after_ny_close")
+    if cached_after_close is False and cur_anchors["fetched_after_ny_close"] is True:
+        return False, "intraday_to_eod_upgrade"
+
     summary = dashboard.get("summary") or {}
     cur_regime = (summary.get("regime") or {}).get("key")
     cached_regime = snapshot.get("regime_key")
@@ -721,6 +781,21 @@ def is_cached_briefing_reusable(
     cached_score = _safe_float(snapshot.get("score"))
     if cur_score is not None and cached_score is not None and abs(cur_score - cached_score) >= max_score_drift:
         return False, f"score_drifted:{cached_score:.1f}->{cur_score:.1f}"
+
+    cached_credit_buy = snapshot.get("credit_priority_buy")
+    if isinstance(cached_credit_buy, bool) and cur_anchors["credit_priority_buy"] != cached_credit_buy:
+        return False, "credit_buy_changed"
+
+    cached_pol = _safe_float(snapshot.get("policy_spread_bp"))
+    cur_pol = cur_anchors["policy_spread_bp"]
+    if cached_pol is not None and cur_pol is not None and abs(cur_pol - cached_pol) >= 5.0:
+        return False, f"policy_spread_drifted:{cached_pol:.0f}->{cur_pol:.0f}"
+
+    cached_qqq = _safe_float(snapshot.get("qqq_price"))
+    cur_qqq = cur_anchors["qqq_price"]
+    if cached_qqq is not None and cur_qqq is not None and cached_qqq > 0.0:
+        if abs(cur_qqq - cached_qqq) / cached_qqq >= 0.005:
+            return False, f"qqq_price_drifted:{cached_qqq:.2f}->{cur_qqq:.2f}"
 
     cached_ew = snapshot.get("early_warning_tech_active")
     if isinstance(cached_ew, bool):

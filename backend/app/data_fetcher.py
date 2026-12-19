@@ -6,6 +6,7 @@ import io
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
@@ -213,14 +214,250 @@ def apply_publication_lag(
     return s
 
 
+_NY_TZ = ZoneInfo("America/New_York")
+_MONTHS_ES_SHORT = ("Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic")
+
+
+def is_fetched_after_ny_close(
+    as_of_date: str | None,
+    fetched_utc: str | None,
+) -> bool | None:
+    """Indica si `fetched_utc` ocurrió tras el cierre oficial de NY (16:15 ET) de `as_of_date`."""
+    if not as_of_date or not fetched_utc:
+        return None
+    try:
+        as_of_d = datetime.strptime(str(as_of_date)[:10], "%Y-%m-%d").date()
+        raw_ts = str(fetched_utc).strip()
+        if raw_ts.endswith("Z"):
+            raw_ts = raw_ts[:-1] + "+00:00"
+        dt = datetime.fromisoformat(raw_ts)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        dt_ny = dt.astimezone(_NY_TZ)
+    except ValueError:
+        return None
+    if dt_ny.date() > as_of_d:
+        return True
+    if dt_ny.date() == as_of_d and (dt_ny.hour, dt_ny.minute) >= (16, 15):
+        return True
+    return False
+
+
+def _fmt_short_date_es(iso_date: str | None) -> str | None:
+    if not iso_date:
+        return None
+    parts = str(iso_date)[:10].split("-")
+    if len(parts) != 3:
+        return iso_date
+    return f"{parts[2]}/{parts[1]}"
+
+
+def _fmt_month_es(iso_date: str | None) -> str | None:
+    if not iso_date:
+        return None
+    parts = str(iso_date)[:10].split("-")
+    if len(parts) != 3:
+        return None
+    try:
+        m_idx = int(parts[1]) - 1
+    except ValueError:
+        return None
+    if not (0 <= m_idx < 12):
+        return None
+    return _MONTHS_ES_SHORT[m_idx]
+
+
+def _fmt_quarter_es(iso_date: str | None) -> str | None:
+    if not iso_date:
+        return None
+    parts = str(iso_date)[:10].split("-")
+    if len(parts) != 3:
+        return None
+    try:
+        m_num = int(parts[1])
+    except ValueError:
+        return None
+    q = (m_num - 1) // 3 + 1
+    return f"Q{q}"
+
+
+def _days_between_iso(as_of_iso: str | None, other_iso: str | None) -> int | None:
+    if not as_of_iso or not other_iso:
+        return None
+    try:
+        a = pd.Timestamp(str(as_of_iso)[:10])
+        b = pd.Timestamp(str(other_iso)[:10])
+        return max(0, int((a - b).days))
+    except Exception:
+        return None
+
+
+def build_data_quality_metadata(
+    as_of_date: str | None,
+    last_fetched_utc: str | None,
+    series_freshness: dict[str, dict[str, Any]],
+    credit_history: dict[str, Any],
+    live_unlocked_series: list[str] | None = None,
+) -> dict[str, Any]:
+    """Resume frescura nativa real por bloque y estado intradía/cierre NY para UI y caché LLM."""
+    unlocked = sorted(dict.fromkeys(str(s) for s in (live_unlocked_series or []) if s))
+    after_close = is_fetched_after_ny_close(as_of_date, last_fetched_utc)
+
+    def _max_dt(sid: str) -> str | None:
+        entry = series_freshness.get(sid) or {}
+        val = entry.get("max_date")
+        return str(val)[:10] if val else None
+
+    def _latest_of(sids: tuple[str, ...]) -> str | None:
+        dates = [d for d in (_max_dt(s) for s in sids) if d]
+        return max(dates) if dates else None
+
+    def _oldest_of(sids: tuple[str, ...]) -> str | None:
+        dates = [d for d in (_max_dt(s) for s in sids) if d]
+        return min(dates) if dates else None
+
+    # 1. Mercado y Volatilidad (Yahoo Finance)
+    mkt_dt = _latest_of(("QQQ", "SPY", "^VXN")) or as_of_date
+    mkt_lag = _days_between_iso(as_of_date, mkt_dt)
+    mkt_group = {
+        "id": "market",
+        "label": "Mercado y Vol.",
+        "latest_date": mkt_dt,
+        "period_label": _fmt_short_date_es(mkt_dt) or "N/D",
+        "lag_days": mkt_lag,
+        "status": "fresh" if (mkt_lag is not None and mkt_lag <= 1) else "lagged",
+        "detail": "Precios ETFs, amplitud, ^VXN, VIX, Cobre/Oro y dólar al cierre de NY.",
+        "caveat": None,
+    }
+
+    # 2. Crédito OAS y Tipos diarios (FRED)
+    rc_dt = _latest_of(("BAMLH0A0HYM2", "DFII10", "DGS2")) or _max_dt("BAA10Y")
+    rc_lag = _days_between_iso(as_of_date, rc_dt)
+    rc_caveat = None
+    if credit_history.get("is_limited_csv_window"):
+        span = credit_history.get("span_years")
+        span_txt = f"{span}A" if span else "3A"
+        rc_caveat = (
+            f"OAS en ventana {span_txt} · contraste 10A vía Baa−10Y"
+            if credit_history.get("baa10y_span_years")
+            else f"OAS en ventana limitada ({span_txt})"
+        )
+    rc_group = {
+        "id": "rates_credit",
+        "label": "Crédito OAS y Tipos",
+        "latest_date": rc_dt,
+        "period_label": (
+            f"{_fmt_short_date_es(rc_dt)} (T-1)"
+            if (rc_dt and rc_lag is not None and rc_lag >= 1)
+            else (_fmt_short_date_es(rc_dt) or "N/D")
+        ),
+        "lag_days": rc_lag,
+        "status": "fresh" if rc_lag == 0 else ("t_minus_1" if (rc_lag is not None and rc_lag <= 3) else "lagged"),
+        "detail": "FRED diario: DFII10, DGS2, T5YIE, OAS (HY/BBB/CCC) y Baa−10Y.",
+        "caveat": rc_caveat,
+    }
+
+    # 3. Macro Semanal (WEI, ICSA, WALCL, STLFSI4, NFCI)
+    wk_dt = _latest_of(("WEI", "ICSA", "WALCL", "STLFSI4", "NFCI"))
+    wk_lag = _days_between_iso(as_of_date, wk_dt)
+    wk_parts = []
+    for code, sid in (("WEI", "WEI"), ("ICSA", "ICSA"), ("Fed", "WALCL"), ("FSI", "STLFSI4")):
+        sd = _fmt_short_date_es(_max_dt(sid))
+        if sd:
+            wk_parts.append(f"{code} {sd}")
+    wk_group = {
+        "id": "weekly_macro",
+        "label": "Macro Semanal",
+        "latest_date": wk_dt,
+        "period_label": _fmt_short_date_es(wk_dt) or "N/D",
+        "lag_days": wk_lag,
+        "status": "weekly" if (wk_lag is not None and wk_lag <= 10) else "lagged",
+        "detail": " · ".join(wk_parts) if wk_parts else "Series semanales FRED.",
+        "caveat": None,
+    }
+
+    # 4. Macro Mensual / Trimestral
+    mo_sids = ("PCEPILFE", "CPILFESL", "CFNAIMA3", "INDPRO", "PERMIT", "SAHMREALTIME", "DRTSCILM")
+    mo_latest = _latest_of(("PCEPILFE", "CPILFESL", "CFNAIMA3", "INDPRO", "PERMIT", "SAHMREALTIME"))
+    mo_oldest = _oldest_of(mo_sids)
+    mo_lag = _days_between_iso(as_of_date, mo_oldest or mo_latest)
+
+    pce_m = _fmt_month_es(_max_dt("PCEPILFE"))
+    cpi_m = _fmt_month_es(_max_dt("CPILFESL"))
+    ind_m = _fmt_month_es(_max_dt("INDPRO"))
+    cfn_m = _fmt_month_es(_max_dt("CFNAIMA3"))
+    prm_m = _fmt_month_es(_max_dt("PERMIT"))
+    sloos_q = _fmt_quarter_es(_max_dt("DRTSCILM"))
+
+    pl_bits: list[str] = []
+    if pce_m:
+        pl_bits.append(f"PCE {pce_m}")
+    if cpi_m and ind_m and cpi_m == ind_m:
+        pl_bits.append(f"CPI/INDPRO {cpi_m}")
+    else:
+        if cpi_m:
+            pl_bits.append(f"CPI {cpi_m}")
+        if ind_m:
+            pl_bits.append(f"INDPRO {ind_m}")
+    if cfn_m and cfn_m != pce_m:
+        pl_bits.append(f"CFNAI {cfn_m}")
+    if sloos_q:
+        pl_bits.append(f"SLOOS {sloos_q}")
+
+    det_bits: list[str] = []
+    for lbl, sid, is_q in (
+        ("Core PCE", "PCEPILFE", False),
+        ("Core CPI", "CPILFESL", False),
+        ("CFNAI", "CFNAIMA3", False),
+        ("INDPRO", "INDPRO", False),
+        ("Permisos", "PERMIT", False),
+        ("Sahm", "SAHMREALTIME", False),
+        ("SLOOS", "DRTSCILM", True),
+    ):
+        raw_d = _max_dt(sid)
+        tok = _fmt_quarter_es(raw_d) if is_q else _fmt_month_es(raw_d)
+        if tok and raw_d:
+            det_bits.append(f"{lbl} {tok} ({raw_d[:4]})")
+    if prm_m and not det_bits:
+        det_bits.append(f"Permisos {prm_m}")
+
+    mo_group = {
+        "id": "monthly_macro",
+        "label": "Macro Mensual / Trim.",
+        "latest_date": mo_latest,
+        "period_label": " · ".join(pl_bits) if pl_bits else (_fmt_short_date_es(mo_latest) or "N/D"),
+        "lag_days": mo_lag,
+        "status": "lagged" if (mo_lag is not None and mo_lag > 35) else "fresh",
+        "detail": " · ".join(det_bits) if det_bits else "Publicaciones mensuales/trimestrales FRED.",
+        "caveat": (
+            f"Integrados sin retardo artificial en la lectura actual: {', '.join(unlocked)}"
+            if unlocked
+            else None
+        ),
+    }
+
+    return {
+        "as_of_date": as_of_date,
+        "last_fetched_utc": last_fetched_utc,
+        "fetched_after_ny_close": after_close,
+        "live_unlocked_series": unlocked,
+        "groups": [mkt_group, rc_group, wk_group, mo_group],
+    }
+
+
 def align_series_to_calendar(
     series: pd.Series,
     trading_calendar: pd.DatetimeIndex,
     lag_spec: dict[str, Any] | None = None,
+    live_as_of: pd.Timestamp | None = None,
+    unlocked_out: list[str] | None = None,
+    unlock_label: str | None = None,
 ) -> pd.Series:
     """Alinea una serie de cualquier frecuencia al calendario bursátil usando solo ffill() causal.
 
-    Nunca utiliza bfill() ni observaciones posteriores a la fecha t.
+    Nunca utiliza bfill() ni observaciones posteriores a la fecha t. Si se proporciona
+    `live_as_of`, desbloquea únicamente en esa fecha final las observaciones ya publicadas
+    (`obs_date <= live_as_of`) cuyo lag estático de backtest aún las ocultaba (`shifted > live_as_of`).
     """
     if trading_calendar.empty:
         return pd.Series(dtype=float, name=series.name)
@@ -229,7 +466,32 @@ def align_series_to_calendar(
 
     unit = (lag_spec or {}).get("unit", "business_days")
     lag = int((lag_spec or {}).get("lag", 0))
-    shifted = apply_publication_lag(series, unit=unit, lag=lag)
+    clean = series.sort_index().copy()
+    clean.index = pd.to_datetime(clean.index).normalize()
+    clean = clean[~clean.index.duplicated(keep="last")]
+    raw_dates = clean.index
+
+    shifted = apply_publication_lag(clean, unit=unit, lag=lag)
+    if live_as_of is not None and lag > 0 and not clean.empty:
+        live_ts = pd.Timestamp(live_as_of).normalize()
+        # Reconstruir desplazamiento 1:1 contra raw_dates para poder detectar observaciones ya publicadas
+        shifted_raw_idx = (
+            raw_dates + pd.offsets.BDay(lag)
+            if unit == "business_days"
+            else raw_dates + pd.Timedelta(days=lag)
+        )
+        unlock_mask = (raw_dates <= live_ts) & (shifted_raw_idx > live_ts)
+        if bool(unlock_mask.any()):
+            adj_idx = pd.DatetimeIndex(
+                [live_ts if flag else ts for flag, ts in zip(unlock_mask, shifted_raw_idx)]
+            )
+            shifted = pd.Series(clean.to_numpy(dtype=float), index=adj_idx, name=clean.name, dtype=float)
+            shifted = shifted.sort_index()
+            shifted = shifted[~shifted.index.duplicated(keep="last")]
+            if unlocked_out is not None:
+                lbl = unlock_label if unlock_label is not None else (str(series.name) if series.name else "")
+                if lbl and not lbl.startswith("_native_") and lbl not in unlocked_out:
+                    unlocked_out.append(lbl)
 
     union_idx = shifted.index.union(trading_calendar).sort_values()
     aligned = shifted.reindex(union_idx).ffill().reindex(trading_calendar)
@@ -241,6 +503,8 @@ def align_all_to_trading_calendar(
     market_series: dict[str, pd.Series],
     fred_series: dict[str, pd.Series],
     publication_lags: dict[str, dict[str, Any]] | None = None,
+    live_as_of: pd.Timestamp | None = None,
+    unlocked_out: list[str] | None = None,
 ) -> pd.DataFrame:
     """Construye el DataFrame maestro diario alineado al calendario de SPY/QQQ sin look-ahead bias."""
     ref_ticker = "SPY" if "SPY" in market_series and not market_series["SPY"].empty else "QQQ"
@@ -256,7 +520,14 @@ def align_all_to_trading_calendar(
         columns[ticker] = align_series_to_calendar(s, calendar, lag_spec={"unit": "business_days", "lag": 0})
 
     for sid, s in fred_series.items():
-        columns[sid] = align_series_to_calendar(s, calendar, lag_spec=lags.get(sid))
+        columns[sid] = align_series_to_calendar(
+            s,
+            calendar,
+            lag_spec=lags.get(sid),
+            live_as_of=live_as_of,
+            unlocked_out=unlocked_out,
+            unlock_label=sid,
+        )
 
     # Derivadas mensuales sobre malla nativa MS (sin diente de sierra ni desfase por lagunas BLS)
     monthly_specs = (
@@ -285,7 +556,14 @@ def align_all_to_trading_calendar(
             dtype=float,
             name=out_col,
         )
-        columns[out_col] = align_series_to_calendar(rate.dropna(), calendar, lag_spec=lags.get(sid))
+        columns[out_col] = align_series_to_calendar(
+            rate.dropna(),
+            calendar,
+            lag_spec=lags.get(sid),
+            live_as_of=live_as_of,
+            unlocked_out=unlocked_out,
+            unlock_label=sid,
+        )
 
     # Diferencial de política monetaria (DGS2 - EFFR) sobre intersección exacta de fechas nativas
     if "DGS2" in fred_series and "EFFR" in fred_series:
@@ -305,7 +583,12 @@ def align_all_to_trading_calendar(
                     int((lags.get("EFFR") or {}).get("lag", 0)),
                 )
                 columns["_native_policy_spread_bp"] = align_series_to_calendar(
-                    pol_nat, calendar, lag_spec={"unit": "business_days", "lag": pol_lag}
+                    pol_nat,
+                    calendar,
+                    lag_spec={"unit": "business_days", "lag": pol_lag},
+                    live_as_of=live_as_of,
+                    unlocked_out=unlocked_out,
+                    unlock_label="EFFR",
                 )
 
     df = pd.DataFrame(columns, index=calendar)
@@ -388,7 +671,12 @@ class DataRepository:
             "errors": errors,
         }
 
-    def load_aligned_dataframe(self, refresh_if_stale: bool = True, force_refresh: bool = False) -> tuple[pd.DataFrame, dict[str, Any]]:
+    def load_aligned_dataframe(
+        self,
+        refresh_if_stale: bool = True,
+        force_refresh: bool = False,
+        use_live_latest: bool = True,
+    ) -> tuple[pd.DataFrame, dict[str, Any]]:
         """Devuelve el DataFrame maestro diario y metadatos de fuentes/frescura."""
         refresh_info = {"refreshed_fred": [], "refreshed_yfinance": [], "errors": []}
         if refresh_if_stale or force_refresh:
@@ -410,43 +698,86 @@ class DataRepository:
             if not s.empty:
                 fred_data[sid] = s
 
+        live_as_of: pd.Timestamp | None = None
+        if use_live_latest:
+            ref_s = market_data.get("SPY")
+            if ref_s is None or ref_s.dropna().empty:
+                ref_s = market_data.get("QQQ")
+            if ref_s is not None and not ref_s.dropna().empty:
+                live_as_of = pd.Timestamp(ref_s.dropna().index.max()).normalize()
+
+        unlocked_series: list[str] = []
         df = align_all_to_trading_calendar(
             market_series=market_data,
             fred_series=fred_data,
             publication_lags=self.cfg.get("publication_lags", {}),
+            live_as_of=live_as_of,
+            unlocked_out=unlocked_series,
         )
 
         meta_rows = self.db.get_all_meta()
         fred_meta = {m["series_id"]: m for m in meta_rows if m["source"] == "fred"}
+        series_freshness: dict[str, dict[str, Any]] = {
+            m["series_id"]: {
+                "source": m["source"],
+                "max_date": m.get("max_date"),
+                "min_date": m.get("min_date"),
+            }
+            for m in meta_rows
+        }
         any_api = any(m.get("fetch_mode") == "fred_api" for m in fred_meta.values())
         any_csv = any(m.get("fetch_mode") == "fred_csv_fallback" for m in fred_meta.values())
         fred_source_mode = "fred_api" if (any_api and not any_csv) else ("mixed" if any_api else "fred_csv_fallback")
 
         hy_meta = fred_meta.get("BAMLH0A0HYM2", {})
         bbb_meta = fred_meta.get("BAMLC0A4CBBB", {})
+        ccc_meta = fred_meta.get("BAMLH0A3HYC", {})
+        baa_meta = fred_meta.get("BAA10Y", {})
         last_updated = max((m["last_fetched_utc"] for m in meta_rows), default=None)
 
-        hy_span_years = None
-        if hy_meta.get("min_date") and hy_meta.get("max_date"):
+        def _span_years(meta_entry: dict[str, Any]) -> int | None:
+            if not (meta_entry.get("min_date") and meta_entry.get("max_date")):
+                return None
             try:
                 days_span = (
-                    pd.Timestamp(hy_meta["max_date"]) - pd.Timestamp(hy_meta["min_date"])
+                    pd.Timestamp(meta_entry["max_date"]) - pd.Timestamp(meta_entry["min_date"])
                 ).days
-                hy_span_years = max(1, round(days_span / 365.25))
+                return max(1, round(days_span / 365.25))
             except Exception:
-                hy_span_years = None
+                return None
+
+        hy_span_years = _span_years(hy_meta)
+        baa10y_span_years = _span_years(baa_meta)
+        as_of_iso = df.index[-1].strftime("%Y-%m-%d") if not df.empty else None
+        credit_history = {
+            "hy_min_date": hy_meta.get("min_date"),
+            "hy_max_date": hy_meta.get("max_date"),
+            "bbb_min_date": bbb_meta.get("min_date"),
+            "bbb_max_date": bbb_meta.get("max_date"),
+            "ccc_min_date": ccc_meta.get("min_date"),
+            "ccc_max_date": ccc_meta.get("max_date"),
+            "baa10y_min_date": baa_meta.get("min_date"),
+            "baa10y_max_date": baa_meta.get("max_date"),
+            "baa10y_span_years": baa10y_span_years,
+            "span_years": hy_span_years,
+            "is_limited_csv_window": (hy_span_years is not None and hy_span_years < 5)
+            or fred_source_mode != "fred_api",
+        }
+        data_quality = build_data_quality_metadata(
+            as_of_date=as_of_iso,
+            last_fetched_utc=last_updated,
+            series_freshness=series_freshness,
+            credit_history=credit_history,
+            live_unlocked_series=unlocked_series,
+        )
 
         metadata = {
             "fred_source_mode": fred_source_mode,
             "last_fetched_utc": last_updated,
-            "as_of_date": df.index[-1].strftime("%Y-%m-%d") if not df.empty else None,
-            "credit_history": {
-                "hy_min_date": hy_meta.get("min_date"),
-                "bbb_min_date": bbb_meta.get("min_date"),
-                "span_years": hy_span_years,
-                "is_limited_csv_window": (hy_span_years is not None and hy_span_years < 5)
-                or fred_source_mode != "fred_api",
-            },
+            "as_of_date": as_of_iso,
+            "credit_history": credit_history,
+            "series_freshness": series_freshness,
+            "data_quality": data_quality,
             "refresh_errors": refresh_info.get("errors", []),
         }
         return df, metadata

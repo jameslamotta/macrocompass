@@ -176,6 +176,19 @@ def generate_synthetic_raw_data(
         fred["BAMLC0A4CBBB"] = fred["BAMLC0A4CBBB"].iloc[750:]
         fred["BAMLH0A3HYC"] = fred["BAMLH0A3HYC"].iloc[750:]
 
+    # Series adicionales de alta frecuencia / largo plazo con RNG independiente (no altera series previas)
+    rng_extra = np.random.default_rng(seed + 2000)
+    fred["WEI"] = pd.Series(
+        np.clip(2.0 + np.cumsum(rng_extra.normal(0.0, 0.15, size=len(sat_dates))), -4.0, 6.0),
+        index=sat_dates,
+        name="WEI",
+    )
+    fred["BAA10Y"] = pd.Series(
+        np.clip(2.1 + np.cumsum(rng_extra.normal(0.0, 0.03, size=n_days)), 1.2, 5.5),
+        index=dates,
+        name="BAA10Y",
+    )
+
     assert set(fred.keys()) == set(FRED_SERIES)
 
     # Universo «Venta en Euforia»: rng independiente (no altera las series anteriores).

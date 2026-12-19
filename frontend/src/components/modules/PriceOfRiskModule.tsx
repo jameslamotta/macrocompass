@@ -170,6 +170,10 @@ export function PriceOfRiskModule({ data }: { data: PriceOfRiskModuleData }) {
           <span className="rounded-full border border-[#BBF7D0] bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-bold text-[#15803D]">
             🟢 Alerta Prioritaria de Estrés Crediticio
           </span>
+        ) : data.credit_alert_tier === "watch" && data.watch_triggers && data.watch_triggers.length > 0 ? (
+          <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-300">
+            Vigilancia aislada de crédito
+          </span>
         ) : undefined
       }
     >
@@ -177,7 +181,7 @@ export function PriceOfRiskModule({ data }: { data: PriceOfRiskModuleData }) {
         <div className="mb-3 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3.5 py-2 text-[11.5px] leading-snug text-[#92400E]">
           <strong className="font-semibold">Nota de ventana histórica ({data.window_label}):</strong>{" "}
           los percentiles y medianas de HY/BBB/CCC OAS comparan contra los últimos 3 años (sin los shocks de 2020 ni 2022). Contrasta siempre con{" "}
-          <strong>STLFSI4</strong> y <strong>HYG/IEF</strong> abajo, que sí cubren el ciclo completo de 5–10 años.
+          <strong>Moody&apos;s Baa−10Y</strong>, <strong>STLFSI4</strong> y <strong>HYG/IEF</strong> abajo, que sí cubren el ciclo completo de 5–10 años.
         </div>
       )}
 
@@ -198,6 +202,19 @@ export function PriceOfRiskModule({ data }: { data: PriceOfRiskModuleData }) {
               </span>
               {kpis && (
                 <>
+                  {kpis.baa10y_bp != null && (
+                    <span className="text-[#4B5563] tabular-nums">
+                      Moody&apos;s Baa−10Y (10A):{" "}
+                      <strong className="text-[#111827]">
+                        {kpis.baa10y_bp.toFixed(0)} pb
+                      </strong>
+                      {kpis.baa10y_pct_10y != null && (
+                        <span className="ml-1 text-[11px] text-[#6B7280]">
+                          · P{kpis.baa10y_pct_10y.toFixed(0)}
+                        </span>
+                      )}
+                    </span>
+                  )}
                   <span className="text-[#4B5563] tabular-nums">
                     STLFSI4:{" "}
                     <strong className="text-[#111827]">

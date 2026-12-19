@@ -183,3 +183,48 @@ def test_equal_weight_index_tolerates_leading_nans():
     assert eq.iloc[0] == pytest.approx(100.0)
     assert eq.notna().all()
     assert np.isfinite(eq).all()
+
+
+def test_wei_baa10y_and_selective_credit_tiers():
+    """WEI, BAA10Y (10A) y la regla selectiva CCC con umbral QQQ <= -3.0% vs SMA200."""
+    n_warm = 200
+    idx = pd.bdate_range("2024-01-02", periods=n_warm + 2)
+    # Últimas 2 sesiones: CCC=1354 (>1200), HY=371, BBB=125, STLFSI4=-0.22
+    # Penúltima: QQQ = 395.2 (~-1.2% vs SMA200 400) -> solo vigilancia aislada
+    # Última: QQQ = 380.0 (~-5.0% vs SMA200 400) -> compra selectiva confirmada
+    qqq = [400.0] * n_warm + [395.2, 380.0]
+    wei = np.linspace(1.0, 2.5, n_warm + 2)
+    baa = np.linspace(1.5, 2.8, n_warm + 2)
+    df = pd.DataFrame(
+        {
+            "WEI": wei,
+            "BAA10Y": baa,
+            "BAMLH0A0HYM2": [3.50] * n_warm + [3.71, 3.71],
+            "BAMLC0A4CBBB": [1.10] * n_warm + [1.25, 1.25],
+            "BAMLH0A3HYC": [9.00] * n_warm + [13.54, 13.54],
+            "STLFSI4": [-0.22] * (n_warm + 2),
+            "QQQ": qqq,
+            "SMH": [200.0] * (n_warm + 2),
+            "SPY": [500.0] * (n_warm + 2),
+        },
+        index=idx,
+    )
+    ind = compute_all_indicators(df, thresholds={"credit_selective_qqq_max_dist_pct": -3.0})
+    assert pytest.approx(ind["wei"].iloc[-1], abs=1e-6) == 2.5
+    assert ind["wei_4w_ma"].iloc[-1] < ind["wei"].iloc[-1]
+    assert ind["wei_chg_3m"].iloc[-1] > 0.0
+    assert pytest.approx(ind["baa10y_bp"].iloc[-1], abs=1e-6) == 280.0
+    assert pytest.approx(ind["baa10y_pct_10y"].iloc[-1], abs=1e-6) == 100.0
+    assert ind["baa10y_median_10y_bp"].iloc[-1] < 280.0
+
+    # Penúltima fila: -1.2% > -3.0% -> watch, no buy
+    row_watch = ind.iloc[-2]
+    assert bool(row_watch["credit_priority_buy"]) is False
+    assert bool(row_watch["credit_selective_buy"]) is False
+    assert bool(row_watch["credit_isolated_watch"]) is True
+
+    # Última fila: -5.0% <= -3.0% -> selective buy, no isolated watch
+    row_buy = ind.iloc[-1]
+    assert bool(row_buy["credit_priority_buy"]) is True
+    assert bool(row_buy["credit_selective_buy"]) is True
+    assert bool(row_buy["credit_isolated_watch"]) is False
