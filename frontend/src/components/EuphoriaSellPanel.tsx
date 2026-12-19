@@ -62,6 +62,10 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
 
   if (!data || data.assets.length === 0) return null;
 
+  const individualStockCount = data.assets.filter(
+    (a) => !["MAG7", "SMH", "SOXX"].includes(a.ticker)
+  ).length;
+
   const current =
     data.assets.find((a) => a.ticker === selected) ??
     [...rows].sort((a, b) => (b.euphoria_score ?? -1) - (a.euphoria_score ?? -1))[0] ??
@@ -450,9 +454,9 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
               <div><dt className="inline font-bold text-slate-900 dark:text-slate-100">Parab. (Parabolicidad · 15%):</dt> <dd className="inline">aceleración vertical: mide si los últimos 3 meses suben mucho más rápido que el ritmo medio anual positivo (solo penaliza en tendencia alcista madura).</dd></div>
               <div><dt className="inline font-bold text-slate-900 dark:text-slate-100">F. rel. (Fuerza relativa · 14%):</dt> <dd className="inline">comportamiento del activo frente a su referencia (QQQ en Big Tech, SMH en Semis) medido frente a la SMA200 de ese ratio.</dd></div>
               <div><dt className="inline font-bold text-slate-900 dark:text-slate-100">Ctx. (Contexto · 15%):</dt> <dd className="inline">temperatura macro-tech compartida por toda la tabla: Score MacroCompass, complacencia (^VXN), concentración (QQQE/QQQ) y ciclo industrial de semis (IPG3344S).</dd></div>
-              <div><dt className="inline font-bold text-slate-900 dark:text-slate-100">Big Tech (MAG7):</dt> <dd className="inline">cesta tecnológica seguida: NVIDIA (NVDA), Alphabet (GOOGL), Amazon (AMZN), Meta (META) y Tesla (TSLA).</dd></div>
+              <div><dt className="inline font-bold text-slate-900 dark:text-slate-100">Big Tech (MAG7):</dt> <dd className="inline">cesta tecnológica seguida: NVIDIA (NVDA), Alphabet (GOOGL), Amazon (AMZN), Meta (META), Tesla (TSLA), Opendoor (OPEN) y Nebius (NBIS).</dd></div>
               <div><dt className="inline font-bold text-slate-900 dark:text-slate-100">Semiconductores:</dt> <dd className="inline">ETFs SMH y SOXX junto a NVDA, TSMC (TSM), AMD, ASML, Micron (MU) y Marvell (MRVL).</dd></div>
-              <div><dt className="inline font-bold text-slate-900 dark:text-slate-100">Perfiles de activo:</dt> <dd className="inline">umbrales R1/R2/Venta calibrados con percentiles propios (10A causales): Cesta/ETF (MAG7, SMH, SOXX) exige cuantiles más altos para no sobreoperar; Alto beta (NVDA, MU, MRVL, AMD, TSLA) y Megacap se adaptan a su distribución histórica.</dd></div>
+              <div><dt className="inline font-bold text-slate-900 dark:text-slate-100">Perfiles de activo:</dt> <dd className="inline">umbrales R1/R2/Venta calibrados con percentiles propios (10A causales): Cesta/ETF (MAG7, SMH, SOXX) exige cuantiles más altos para no sobreoperar; Alto beta (NVDA, MU, MRVL, AMD, TSLA, OPEN, NBIS) y Megacap se adaptan a su distribución histórica.</dd></div>
               <div><dt className="inline font-bold text-slate-900 dark:text-slate-100">Venta táctica armada (30 ses.):</dt> <dd className="inline">cuando un activo toca su umbral de Venta táctica queda armado durante 30 sesiones; si dentro de esa ventana se activan ≥ 3 de 6 señales de giro, dispara el tramo del +20% aunque el Score ya haya empezado a enfriarse.</dd></div>
               <div><dt className="inline font-bold text-slate-900 dark:text-slate-100">Inercia vertical sin grietas:</dt> <dd className="inline">si el Score sube en línea recta con 0/6 señales de techo y sin puerta macro activa, difiere el recorte hasta la primera pérdida de impulso (≥ 2,5 pts desde el pico de 20 sesiones) para no cortar cohetes prematuramente.</dd></div>
               <div><dt className="inline font-bold text-slate-900 dark:text-slate-100">SMA200 / SMA50 / SMA20:</dt> <dd className="inline">medias simples de 200, 50 y 20 sesiones. La SMA200 marca la tendencia de fondo y la SMA50 el primer soporte táctico.</dd></div>
@@ -464,7 +468,7 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
               <div><dt className="inline font-bold text-slate-900 dark:text-slate-100">Puerta macro:</dt> <dd className="inline">Score MacroCompass ≥ 76 con Macro caliente en ciclo maduro o Top Risk de mercado ≥ 54: adelanta el Recorte 2 al cruzar el primer umbral del perfil.</dd></div>
               <div><dt className="inline font-bold text-slate-900 dark:text-slate-100">Top Risk Score:</dt> <dd className="inline">riesgo de techo del mercado tecnológico (0–100): 70% amplitud y participación, 15% ruptura de VXN y 15% agotamiento generalizado, condicionado a cercanía a máximos y a calor previo en la cesta.</dd></div>
               <div><dt className="inline font-bold text-slate-900 dark:text-slate-100">Frenos macro/crédito (peso 0%):</dt> <dd className="inline">4 señales informativas que suelen deteriorarse antes de un techo mayor: HYG/LQD o HY OAS, shock de tipos reales DFII10, drenaje de liquidez neta Fed y caída del ratio Cobre/Oro.</dd></div>
-              <div><dt className="inline font-bold text-slate-900 dark:text-slate-100">Amplitud:</dt> <dd className="inline">porcentaje de los 10 valores individuales (Big Tech y semis) que cotizan sobre su SMA50 y su SMA200. Un índice en máximos con poca amplitud es la señal clásica de techo.</dd></div>
+              <div><dt className="inline font-bold text-slate-900 dark:text-slate-100">Amplitud:</dt> <dd className="inline">porcentaje de los {individualStockCount} valores individuales (Big Tech y semis) que cotizan sobre su SMA50 y su SMA200. Un índice en máximos con poca amplitud es la señal clásica de techo.</dd></div>
               <div><dt className="inline font-bold text-slate-900 dark:text-slate-100">VXN:</dt> <dd className="inline">índice de volatilidad implícita del Nasdaq-100. Su ruptura al alza desde mínimos de 20 sesiones actúa como disparador; la complacencia y la curva VIX/VIX3M se muestran solo como información.</dd></div>
               <div><dt className="inline font-bold text-slate-900 dark:text-slate-100">Sharpe (escalera vs mantener):</dt> <dd className="inline">rentabilidad anual ajustada por volatilidad, remunerando la caja de recortes al tipo EFFR diario.</dd></div>
             </dl>

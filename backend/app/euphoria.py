@@ -21,7 +21,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from app.config import MAG7_TICKERS, SEMIS_TICKERS
+from app.config import EUPHORIA_TICKERS, MAG7_TICKERS, SEMIS_TICKERS
 
 PERCENTILE_WINDOW = 2520  # ~10 años de sesiones
 PERCENTILE_MIN_PERIODS = 252
@@ -49,6 +49,8 @@ ASSET_NAMES: dict[str, str] = {
     "AMZN": "Amazon",
     "META": "Meta Platforms",
     "TSLA": "Tesla",
+    "OPEN": "Opendoor Technologies",
+    "NBIS": "Nebius Group",
     "SMH": "VanEck Semiconductor ETF",
     "SOXX": "iShares Semiconductor ETF",
     "TSM": "TSMC (ADR)",
@@ -81,7 +83,7 @@ TOP_RISK_LEVELS: list[dict[str, Any]] = [
 TOP_RISK_GATE = 54.0
 
 # Fase B · Perfiles de volatilidad y ventana causal de armado tras pico de euforia
-HIGH_BETA_TICKERS: frozenset[str] = frozenset({"NVDA", "TSLA", "AMD", "MU", "MRVL"})
+HIGH_BETA_TICKERS: frozenset[str] = frozenset({"NVDA", "TSLA", "AMD", "MU", "MRVL", "OPEN", "NBIS"})
 BASKET_ETF_TICKERS: frozenset[str] = frozenset({"MAG7", "SMH", "SOXX"})
 ARMED_SELL_WINDOW = 30   # ~6 semanas bursátiles de memoria causal tras alcanzar el umbral de venta táctica
 TRIM_HOOK_WINDOW = 20    # ~4 semanas para detectar primera pérdida de inercia antes de recortar cohetes verticales
@@ -1332,8 +1334,13 @@ def build_top_risk_payload(
             "group": group,
         }
 
+    n_stocks = (
+        len([t for t in frames if t not in _BREADTH_EXCLUDE])
+        if frames
+        else len([t for t in EUPHORIA_TICKERS if t not in _BREADTH_EXCLUDE])
+    )
     checklist = [
-        _item("breadth50", "Amplitud corta (sobre SMA50)", pct50 is not None and pct50 < 60, f"{pct50:.0f}% de los 10 valores sobre SMA50 (alerta < 60%)" if pct50 is not None else "N/D"),
+        _item("breadth50", "Amplitud corta (sobre SMA50)", pct50 is not None and pct50 < 60, f"{pct50:.0f}% de los {n_stocks} valores sobre SMA50 (alerta < 60%)" if pct50 is not None else "N/D"),
         _item("breadth200", "Amplitud larga (sobre SMA200)", pct200 is not None and pct200 < 70, f"{pct200:.0f}% sobre SMA200 (alerta < 70%)" if pct200 is not None else "N/D"),
         _item("concentration", "Concentración del liderazgo", conc is not None and conc <= -2.0, f"QQQE/QQQ {conc:+.1f}% a 3M (alerta ≤ −2%)" if conc is not None else "N/D"),
         _item("divergence", "Máximos sin amplitud (divergencia)", near_high and pct50 is not None and pct50 < 60, f"QQQ a {qd:+.1f}% de su máx. 52s con {pct50:.0f}% de valores sobre SMA50" if (qd is not None and pct50 is not None) else "N/D"),
