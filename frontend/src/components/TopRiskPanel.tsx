@@ -311,12 +311,47 @@ export function TopRiskPanel({ data }: { data: TopRiskPayload }) {
                 <YAxis yAxisId="r" domain={[0, 100]} tick={{ fontSize: 10, fill: "#94A3B8" }} />
                 <YAxis yAxisId="q" orientation="right" hide domain={["auto", "auto"]} />
                 <Tooltip
-                  contentStyle={{ fontSize: 11, borderRadius: 8 }}
-                  labelFormatter={(v) => formatDateES(String(v))}
-                  formatter={(v, n) => [
-                    typeof v === "number" ? v.toFixed(0) : String(v),
-                    String(n),
-                  ]}
+                  wrapperStyle={{ zIndex: 25, pointerEvents: "none" }}
+                  content={({ active, label, payload }) => {
+                    if (!active || !payload || payload.length === 0) return null;
+                    const pt = payload[0]?.payload as
+                      | {
+                          top_risk?: number | null;
+                          qqq?: number | null;
+                          breadth?: number | null;
+                        }
+                      | undefined;
+                    if (!pt) return null;
+                    return (
+                      <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md dark:border-slate-700 dark:bg-slate-900">
+                        <div className="font-semibold text-slate-900 dark:text-slate-100">
+                          {formatDateES(String(label ?? ""))}
+                        </div>
+                        <div className="mt-1 flex items-center justify-between gap-4 tabular-nums">
+                          <span className="text-slate-500 dark:text-slate-400">Top Risk</span>
+                          <span className="font-bold text-blue-600 dark:text-blue-400">
+                            {pt.top_risk != null ? `${pt.top_risk.toFixed(0)} / 100` : "N/D"}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-4 tabular-nums">
+                          <span className="text-slate-500 dark:text-slate-400">QQQ</span>
+                          <span className="font-semibold text-slate-900 dark:text-slate-100">
+                            {pt.qqq != null ? `$${pt.qqq.toFixed(2)}` : "N/D"}
+                          </span>
+                        </div>
+                        {pt.breadth != null && (
+                          <div className="flex items-center justify-between gap-4 tabular-nums">
+                            <span className="text-slate-500 dark:text-slate-400">
+                              Amplitud &gt; SMA50
+                            </span>
+                            <span className="font-medium text-slate-700 dark:text-slate-300">
+                              {pt.breadth.toFixed(0)}%
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }}
                 />
                 {data.levels
                   .filter((l) => l.min > 0)

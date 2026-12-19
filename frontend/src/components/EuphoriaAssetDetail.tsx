@@ -63,6 +63,25 @@ const SIGNAL_DOT_COLOR: Record<string, string> = {
   rebuy: "#16A34A",
 };
 
+const SIGNAL_LABELS: Record<string, { label: string; className: string }> = {
+  trim1: {
+    label: "Recorte 1 (10%)",
+    className: "text-amber-700 dark:text-amber-400",
+  },
+  trim2: {
+    label: "Recorte 2 (+15%)",
+    className: "text-orange-700 dark:text-orange-400",
+  },
+  sell: {
+    label: "Venta táctica (+20%)",
+    className: "text-red-700 dark:text-red-400",
+  },
+  rebuy: {
+    label: "Zona recompra",
+    className: "text-emerald-700 dark:text-emerald-400",
+  },
+};
+
 function fmtPrice(v: number | null | undefined): string {
   if (v === null || v === undefined) return "N/D";
   return v >= 1000 ? `$${v.toFixed(0)}` : `$${v.toFixed(2)}`;
@@ -295,15 +314,51 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
                     tickLine={false}
                   />
                   <Tooltip
-                    labelFormatter={(l) => formatDateES(String(l))}
-                    formatter={(value, name) => [
-                      `$${Number(value).toFixed(2)}`,
-                      name === "price"
-                        ? asset.ticker
-                        : name === "chandelier_stop"
-                        ? "Stop chandelier"
-                        : "SMA200",
-                    ]}
+                    wrapperStyle={{ zIndex: 25, pointerEvents: "none" }}
+                    content={({ active, label, payload }) => {
+                      if (!active || !payload || payload.length === 0) return null;
+                      const pt = payload[0]?.payload as EuphoriaSeriesPoint | undefined;
+                      if (!pt || pt.price == null) return null;
+                      const sig = pt.level ? SIGNAL_LABELS[pt.level] : undefined;
+                      return (
+                        <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md dark:border-slate-700 dark:bg-slate-900">
+                          <div className="font-semibold text-slate-900 dark:text-slate-100">
+                            {formatDateES(String(label ?? ""))}
+                          </div>
+                          <div className="mt-1 flex items-center justify-between gap-4 tabular-nums">
+                            <span className="text-slate-500 dark:text-slate-400">
+                              {asset.ticker}
+                            </span>
+                            <span className="font-bold text-slate-900 dark:text-slate-100">
+                              {fmtPrice(pt.price)}
+                            </span>
+                          </div>
+                          {pt.sma200 != null && (
+                            <div className="flex items-center justify-between gap-4 tabular-nums">
+                              <span className="text-slate-500 dark:text-slate-400">SMA200</span>
+                              <span className="font-medium text-slate-700 dark:text-slate-300">
+                                {fmtPrice(pt.sma200)}
+                              </span>
+                            </div>
+                          )}
+                          {pt.chandelier_stop != null && (
+                            <div className="flex items-center justify-between gap-4 tabular-nums">
+                              <span className="text-slate-500 dark:text-slate-400">
+                                Stop chandelier
+                              </span>
+                              <span className="font-semibold text-sky-600 dark:text-sky-400">
+                                {fmtPrice(pt.chandelier_stop)}
+                              </span>
+                            </div>
+                          )}
+                          {sig && (
+                            <div className={`mt-1 font-semibold ${sig.className}`}>
+                              ● {sig.label}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    }}
                   />
                   <Line
                     type="monotone"
@@ -429,8 +484,33 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
                     tickLine={false}
                   />
                   <Tooltip
-                    labelFormatter={(l) => formatDateES(String(l))}
-                    formatter={(value) => [`${Number(value).toFixed(1)} / 100`, "Euphoria Score"]}
+                    wrapperStyle={{ zIndex: 25, pointerEvents: "none" }}
+                    content={({ active, label, payload }) => {
+                      if (!active || !payload || payload.length === 0) return null;
+                      const pt = payload[0]?.payload as EuphoriaSeriesPoint | undefined;
+                      if (!pt) return null;
+                      const sig = pt.level ? SIGNAL_LABELS[pt.level] : undefined;
+                      return (
+                        <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md dark:border-slate-700 dark:bg-slate-900">
+                          <div className="font-semibold text-slate-900 dark:text-slate-100">
+                            {formatDateES(String(label ?? ""))}
+                          </div>
+                          <div className="mt-1 flex items-center justify-between gap-4 tabular-nums">
+                            <span className="text-slate-500 dark:text-slate-400">
+                              Euphoria Score
+                            </span>
+                            <span className="font-bold text-blue-600 dark:text-blue-400">
+                              {pt.euphoria != null ? `${pt.euphoria.toFixed(1)} / 100` : "Sin datos"}
+                            </span>
+                          </div>
+                          {sig && (
+                            <div className={`mt-1 font-semibold ${sig.className}`}>
+                              ● {sig.label}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    }}
                   />
                   <Line
                     type="monotone"

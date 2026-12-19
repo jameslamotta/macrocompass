@@ -5,6 +5,7 @@ import { ChevronDown, ChevronUp, Info } from "lucide-react";
 import { CollapsibleLegend } from "@/components/CollapsibleLegend";
 import { CollapsibleSection } from "@/components/CollapsibleSection";
 import { EuphoriaAssetDetail, LEVEL_STYLES } from "@/components/EuphoriaAssetDetail";
+import { InfoTooltip } from "@/components/InfoTooltip";
 import { TopRiskPanel } from "@/components/TopRiskPanel";
 import { formatDateES, formatSigned } from "@/lib/api";
 import type { EuphoriaAsset, EuphoriaPayload } from "@/lib/types";
@@ -301,35 +302,55 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
                 <th className="py-2 pr-2 text-right">Precio</th>
                 <th className="py-2 pr-2 text-center">Score</th>
                 <th className="py-2 pr-2 text-right">Δ 1M</th>
-                <th
-                  className="py-2 pr-1 text-center cursor-help underline decoration-dotted underline-offset-2"
-                  title="Extensión (34%): distancia del precio sobre SMA200 (75%) y SMA50 (25%) frente a su histórico de 10 años."
-                >
-                  Ext.
+                <th className="py-2 pr-1 text-center">
+                  <InfoTooltip
+                    as="button"
+                    title="Extensión (34%)"
+                    content="Distancia del precio sobre SMA200 (75%) y SMA50 (25%) frente a su histórico de 10 años."
+                    className="cursor-help rounded-xs underline decoration-dotted underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  >
+                    Ext.
+                  </InfoTooltip>
                 </th>
-                <th
-                  className="py-2 pr-1 text-center cursor-help underline decoration-dotted underline-offset-2"
-                  title="Momento (22%): madurez del impulso alcista combinando RSI semanal causal 14S (55%) y rentabilidad 6M / ROC 126 (45%)."
-                >
-                  Mom.
+                <th className="py-2 pr-1 text-center">
+                  <InfoTooltip
+                    as="button"
+                    title="Momento (22%)"
+                    content="Madurez del impulso alcista combinando RSI semanal causal 14S (55%) y rentabilidad 6M / ROC 126 (45%)."
+                    className="cursor-help rounded-xs underline decoration-dotted underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  >
+                    Mom.
+                  </InfoTooltip>
                 </th>
-                <th
-                  className="py-2 pr-1 text-center cursor-help underline decoration-dotted underline-offset-2"
-                  title="Parabolicidad (15%): aceleración vertical de los últimos 3 meses frente al ritmo anual positivo (solo en tendencia alcista madura)."
-                >
-                  Parab.
+                <th className="py-2 pr-1 text-center">
+                  <InfoTooltip
+                    as="button"
+                    title="Parabolicidad (15%)"
+                    content="Aceleración vertical de los últimos 3 meses frente al ritmo anual positivo (solo en tendencia alcista madura)."
+                    className="cursor-help rounded-xs underline decoration-dotted underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  >
+                    Parab.
+                  </InfoTooltip>
                 </th>
-                <th
-                  className="py-2 pr-1 text-center cursor-help underline decoration-dotted underline-offset-2"
-                  title="Fuerza relativa (14%): comportamiento del activo frente a su referencia (QQQ en Big Tech, SMH en Semis) respecto a la SMA200 de ese ratio."
-                >
-                  F. rel.
+                <th className="py-2 pr-1 text-center">
+                  <InfoTooltip
+                    as="button"
+                    title="Fuerza relativa (14%)"
+                    content="Comportamiento del activo frente a su referencia (QQQ en Big Tech, SMH en Semis) respecto a la SMA200 de ese ratio."
+                    className="cursor-help rounded-xs underline decoration-dotted underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  >
+                    F. rel.
+                  </InfoTooltip>
                 </th>
-                <th
-                  className="py-2 pr-2 text-center cursor-help underline decoration-dotted underline-offset-2"
-                  title="Contexto (15%): temperatura macro-tech común (Score MacroCompass, complacencia ^VXN, concentración QQQE/QQQ y ciclo semis IPG3344S)."
-                >
-                  Ctx.
+                <th className="py-2 pr-2 text-center">
+                  <InfoTooltip
+                    as="button"
+                    title="Contexto (15%)"
+                    content="Temperatura macro-tech común (Score MacroCompass, complacencia ^VXN, concentración QQQE/QQQ y ciclo semis IPG3344S)."
+                    className="cursor-help rounded-xs underline decoration-dotted underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  >
+                    Ctx.
+                  </InfoTooltip>
                 </th>
                 <th className="py-2 pr-2">Nivel</th>
                 <th className="py-2 pr-3">Acción</th>
@@ -385,14 +406,20 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
                     </td>
                     {a.components.map((c) => (
                       <td key={c.key} className="py-2 pr-1 text-center">
-                        <span
-                          title={c.reading}
-                          className={`inline-block min-w-[34px] rounded px-1 py-0.5 text-[11px] font-semibold ${heat(
-                            c.score
-                          )}`}
+                        <InfoTooltip
+                          as="span"
+                          title={`${a.ticker} · ${c.label} (${Math.round(c.weight * 100)}%)`}
+                          content={`${c.score !== null ? `${c.score.toFixed(0)}/100 · ` : ""}${c.reading}`}
+                          className="inline-block"
                         >
-                          {c.score !== null ? c.score.toFixed(0) : "–"}
-                        </span>
+                          <span
+                            className={`inline-block min-w-[34px] rounded px-1 py-0.5 text-[11px] font-semibold ${heat(
+                              c.score
+                            )}`}
+                          >
+                            {c.score !== null ? c.score.toFixed(0) : "–"}
+                          </span>
+                        </InfoTooltip>
                       </td>
                     ))}
                     <td className="py-2 pr-2">
