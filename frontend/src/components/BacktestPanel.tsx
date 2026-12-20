@@ -84,7 +84,7 @@ export function BacktestPanel({
   const [showEpisodes, setShowEpisodes] = useState(false);
   const [epFilter, setEpFilter] = useState<"all" | "green" | "red" | "amber">("all");
   const series = data?.series ?? [];
-  const zoom = useChartZoom(series, ["3M", "6M", "1A", "2A", "5A", "Todo"], "Todo");
+  const zoom = useChartZoom(series, ["3M", "6M", "1A", "2A", "5A", "Todo"], "5A");
 
   const macroW = data?.macro_weight_pct ?? 65;
   const marketW = data?.market_weight_pct ?? 35;
@@ -120,7 +120,7 @@ export function BacktestPanel({
       <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
         <div className="min-w-0">
           <h2 className="text-[17px] sm:text-[19px] font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-50">
-            Backtest Histórico (10 años) · Señales Macro vs. {ticker}
+            Histórico MacroCompass alerts
           </h2>
           <p className="mt-0.5 text-[12px] text-slate-500 dark:text-slate-400">
             Señales causales evaluadas al cierre del día siguiente (t+1)
