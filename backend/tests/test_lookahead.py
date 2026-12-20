@@ -104,6 +104,7 @@ def test_publication_lags_prevent_future_leakage():
     assert lags["CPILFESL"] == {"unit": "calendar_days", "lag": 46}
     assert lags["DRTSCILM"] == {"unit": "calendar_days", "lag": 42}
     assert lags["WEI"] == {"unit": "calendar_days", "lag": 5}
+    assert lags["CCSA"] == {"unit": "calendar_days", "lag": 12}
     assert lags["BAA10Y"] == {"unit": "business_days", "lag": 0}
 
 

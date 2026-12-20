@@ -622,6 +622,9 @@ export interface EconomicGrowthModuleData extends BaseModule {
     wei_chg_3m?: number | null;
     icsa_4w_k: number | null;
     icsa_vs_52w_min_pct: number | null;
+    icsa_yoy_pct?: number | null;
+    ccsa_4w_k?: number | null;
+    ccsa_yoy_pct?: number | null;
     sahm: number | null;
   };
   series: EconomicGrowthPoint[];
@@ -643,6 +646,7 @@ export interface InflationModuleData extends BaseModule {
     core_pce_yoy_pct: number | null;
     core_pce_3m_ann_pct: number | null;
     core_cpi_yoy_pct: number | null;
+    core_cpi_3m_ann_pct?: number | null;
     t5yie: number | null;
     t10yie: number | null;
     t5yifr: number | null;
@@ -665,6 +669,8 @@ export interface TechExtensionModuleData extends BaseModule {
     qqq_dist_sma200_pct: number | null;
     smh_dist_sma200_pct: number | null;
     iwf_iwd_2y_minmax: number | null;
+    iwf_iwd_5y_pct?: number | null;
+    qqq_rsi14?: number | null;
     qqq_price: number | null;
     smh_price: number | null;
   };
@@ -713,6 +719,8 @@ export interface VolatilityModuleData extends BaseModule {
     vix: number | null;
     vix3m: number | null;
     vix_term_ratio: number | null;
+    vxn_vix_ratio?: number | null;
+    qqq_rv20?: number | null;
   };
   series: VolatilityPoint[];
 }
@@ -767,6 +775,7 @@ export interface PriceOfRiskModuleData extends BaseModule {
     baa10y_chg_3m_bp?: number | null;
     baa10y_pct_10y?: number | null;
     baa10y_median_10y_bp?: number | null;
+    ccc_hy_spread_bp?: number | null;
   };
   hy: CreditSpreadCard;
   bbb: CreditSpreadCard;
@@ -791,6 +800,9 @@ export interface CyclicalsModuleData extends BaseModule {
     xlk_xlp_2y_pct: number | null;
     spy_tlt_2y_pct?: number | null;
     eem_spy_2y_pct?: number | null;
+    spy_ief_3m_score?: number | null;
+    iwm_spy_3y_pct?: number | null;
+    eem_spy_3y_pct?: number | null;
   };
   series: CyclicalsPoint[];
 }

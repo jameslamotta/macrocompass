@@ -120,6 +120,46 @@ def _pct_above_sma200(
     return valid_counts, above_counts, pct
 
 
+def _smooth_above_sma200(
+    df: pd.DataFrame,
+    tickers: tuple[str, ...],
+    window: int = 200,
+    band: float = 0.03,
+    fx_mult: pd.Series | None = None,
+) -> tuple[pd.Series, pd.Series, pd.Series, pd.Series]:
+    """Calcula amplitud binaria (conteo UI) y suavizada linealmente (±band%) sobre SMA de `window` sesiones.
+
+    Si se pasa `fx_mult` (ej. UUP), convierte los ETFs cotizados en USD a base ajustada por dólar.
+    """
+    above_counts = pd.Series(0.0, index=df.index, dtype=float)
+    smooth_sum = pd.Series(0.0, index=df.index, dtype=float)
+    valid_counts = pd.Series(0.0, index=df.index, dtype=float)
+    use_fx = fx_mult is not None and int(fx_mult.notna().sum()) >= window
+
+    for ticker in tickers:
+        p = _safe_col(df, ticker)
+        p_eff = (p * fx_mult) if use_fx else p
+        sma = p_eff.rolling(window=window, min_periods=window).mean()
+        is_valid = p_eff.notna() & sma.notna() & (sma > 0.0)
+        valid_counts = valid_counts + is_valid.astype(float)
+        above_counts = above_counts + (is_valid & (p_eff > sma)).astype(float)
+        dist = (p_eff / sma.replace(0.0, np.nan) - 1.0)
+        ramp = (0.5 + dist / (2.0 * band)).clip(0.0, 1.0).where(is_valid, 0.0)
+        smooth_sum = smooth_sum + ramp
+
+    pct_binary = pd.Series(
+        np.where(valid_counts > 0, (above_counts / valid_counts) * 100.0, np.nan),
+        index=df.index,
+        dtype=float,
+    )
+    pct_smooth = pd.Series(
+        np.where(valid_counts > 0, (smooth_sum / valid_counts) * 100.0, np.nan),
+        index=df.index,
+        dtype=float,
+    )
+    return valid_counts, above_counts, pct_binary, pct_smooth
+
+
 def compute_all_indicators(
     df: pd.DataFrame,
     thresholds: dict[str, Any] | None = None,
@@ -136,11 +176,11 @@ def compute_all_indicators(
     res["price_stoxx600"] = stoxx_raw if int(stoxx_raw.notna().sum()) >= 30 else vgk_raw
 
     # ==================================================================
-    # BLOQUE A — MACROECONOMÍA PURA & POLÍTICA MONETARIA (70%)
+    # BLOQUE A — MACROECONOMÍA PURA & POLÍTICA MONETARIA (65%)
     # ==================================================================
 
     # ------------------------------------------------------------------
-    # Módulo 1: Liquidez Neta de la Fed y Condiciones Financieras (18%)
+    # Módulo 1: Liquidez Neta de la Fed y Condiciones Financieras (16%)
     # WALCL y WTREGEN están en Millones USD -> /1000 para Miles de Millones USD.
     # RRPONTSYD ya está en Miles de Millones USD.
     # ------------------------------------------------------------------
@@ -149,16 +189,20 @@ def compute_all_indicators(
     rrp_bn = _safe_col(df, "RRPONTSYD")
 
     net_liq_bn = walcl_bn - tga_bn - rrp_bn
+    net_liq_ma20 = net_liq_bn.rolling(window=20, min_periods=5).mean()
+    nfci_s = _safe_col(df, "NFCI")
     res["walcl_bn"] = walcl_bn
     res["tga_bn"] = tga_bn
     res["rrp_bn"] = rrp_bn
     res["net_liquidity_bn"] = net_liq_bn
     res["net_liq_chg_3m_bn"] = net_liq_bn - net_liq_bn.shift(63)
     res["net_liq_roc_3m_pct"] = (net_liq_bn / net_liq_bn.shift(63).replace(0.0, np.nan) - 1.0) * 100.0
-    res["nfci"] = _safe_col(df, "NFCI")
+    res["net_liq_roc_3m_smooth_pct"] = (net_liq_ma20 / net_liq_ma20.shift(63).replace(0.0, np.nan) - 1.0) * 100.0
+    res["nfci"] = nfci_s
+    res["nfci_chg_3m"] = nfci_s - nfci_s.shift(63)
 
     # ------------------------------------------------------------------
-    # Módulo 2: Política Monetaria y Tipos Reales (16%)
+    # Módulo 2: Política Monetaria y Tipos Reales (14%)
     # DFII10 (TIPS 10Y), curva T10Y2Y y sesgo Fed (DGS2 - EFFR en pb)
     # ------------------------------------------------------------------
     dfii10 = _safe_col(df, "DFII10")
@@ -170,6 +214,7 @@ def compute_all_indicators(
     dfii10_chg_1m_bp = (dfii10 - dfii10.shift(21)) * 100.0
     dfii10_chg_3m_bp = (dfii10 - dfii10.shift(63)) * 100.0
     dfii10_max_shock_bp = pd.concat([dfii10_chg_1m_bp, dfii10_chg_3m_bp], axis=1).max(axis=1)
+    dfii10_blend_shock_bp = 0.45 * dfii10_chg_1m_bp + 0.55 * dfii10_chg_3m_bp
     if "_native_policy_spread_bp" in df.columns:
         policy_spread_bp = _safe_col(df, "_native_policy_spread_bp")
     else:
@@ -179,7 +224,9 @@ def compute_all_indicators(
     res["dfii10_chg_1m_bp"] = dfii10_chg_1m_bp
     res["dfii10_chg_3m_bp"] = dfii10_chg_3m_bp
     res["dfii10_max_shock_bp"] = dfii10_max_shock_bp
+    res["dfii10_blend_shock_bp"] = dfii10_blend_shock_bp
     res["t10y2y"] = t10y2y
+    res["t10y2y_chg_3m"] = t10y2y - t10y2y.shift(63)
     res["effr"] = effr
     res["dgs2"] = dgs2
     res["policy_spread_bp"] = policy_spread_bp
@@ -201,13 +248,14 @@ def compute_all_indicators(
 
     # ------------------------------------------------------------------
     # Módulo 3: Crecimiento Económico, Actividad y Empleo (13%)
-    # CFNAIMA3 (85 indicadores), INDPRO YoY, PERMIT YoY, ICSA 4S y Sahm
+    # CFNAIMA3 (85 indicadores), INDPRO YoY, PERMIT YoY, WEI, ICSA/CCSA y Sahm
     # ------------------------------------------------------------------
     cfnai = _safe_col(df, "CFNAIMA3")
     indpro = _safe_col(df, "INDPRO")
     permit = _safe_col(df, "PERMIT")
     wei = _safe_col(df, "WEI")
     icsa_k = _safe_col(df, "ICSA") / 1000.0  # Miles de peticiones semanales
+    ccsa_k = _safe_col(df, "CCSA") / 1000.0  # Miles de peticiones continuadas
 
     if "_native_indpro_yoy_pct" in df.columns:
         indpro_yoy_pct = _safe_col(df, "_native_indpro_yoy_pct")
@@ -220,6 +268,9 @@ def compute_all_indicators(
     icsa_4w_ma = icsa_k.rolling(window=20, min_periods=5).mean()
     icsa_52w_min = icsa_4w_ma.rolling(window=252, min_periods=63).min()
     icsa_vs_52w_min_pct = (icsa_4w_ma / icsa_52w_min.replace(0.0, np.nan) - 1.0) * 100.0
+    icsa_yoy_pct = (icsa_4w_ma / icsa_4w_ma.shift(252).replace(0.0, np.nan) - 1.0) * 100.0
+    ccsa_4w_ma = ccsa_k.rolling(window=20, min_periods=5).mean()
+    ccsa_yoy_pct = (ccsa_4w_ma / ccsa_4w_ma.shift(252).replace(0.0, np.nan) - 1.0) * 100.0
     wei_4w_ma = wei.rolling(window=20, min_periods=5).mean()
     wei_chg_3m = wei - wei.shift(63)
 
@@ -232,10 +283,14 @@ def compute_all_indicators(
     res["icsa_k"] = icsa_k
     res["icsa_4w_ma"] = icsa_4w_ma
     res["icsa_vs_52w_min_pct"] = icsa_vs_52w_min_pct
+    res["icsa_yoy_pct"] = icsa_yoy_pct
+    res["ccsa_k"] = ccsa_k
+    res["ccsa_4w_ma"] = ccsa_4w_ma
+    res["ccsa_yoy_pct"] = ccsa_yoy_pct
 
     # ------------------------------------------------------------------
-    # Módulo 4: Inflación y Expectativas de Precios (9%)
-    # Core PCE (YoY + 3M anualizada), Core CPI YoY, breakevens T5YIE/T10YIE/T5YIFR
+    # Módulo 4: Inflación y Expectativas de Precios (10%)
+    # Core PCE (YoY + 3M anualizada), Core CPI (YoY + 3M anualizada), breakevens T5YIE/T10YIE/T5YIFR
     # ------------------------------------------------------------------
     pce = _safe_col(df, "PCEPILFE")
     cpi = _safe_col(df, "CPILFESL")
@@ -260,20 +315,29 @@ def compute_all_indicators(
         core_cpi_yoy_pct = _safe_col(df, "_native_core_cpi_yoy_pct")
     else:
         core_cpi_yoy_pct = (cpi / cpi.shift(252).replace(0.0, np.nan) - 1.0) * 100.0
+    if "_native_core_cpi_3m_ann_pct" in df.columns:
+        core_cpi_3m_ann_pct = _safe_col(df, "_native_core_cpi_3m_ann_pct")
+    else:
+        cpi_3m_ratio = cpi / cpi.shift(63).replace(0.0, np.nan)
+        core_cpi_3m_ann_pct = pd.Series(
+            np.where(cpi_3m_ratio > 0.0, (np.power(cpi_3m_ratio, 4.0) - 1.0) * 100.0, np.nan),
+            index=df.index,
+            dtype=float,
+        )
     t5yie_chg_3m_bp = (t5yie - t5yie.shift(63)) * 100.0
 
     res["core_pce_yoy_pct"] = core_pce_yoy_pct
     res["core_pce_3m_ann_pct"] = core_pce_3m_ann_pct
     res["core_cpi_yoy_pct"] = core_cpi_yoy_pct
+    res["core_cpi_3m_ann_pct"] = core_cpi_3m_ann_pct
     res["t5yie"] = t5yie
     res["t10yie"] = t10yie
     res["t5yifr"] = t5yifr
     res["t5yie_chg_3m_bp"] = t5yie_chg_3m_bp
 
     # ------------------------------------------------------------------
-    # Módulo 5: Estrés Crediticio y Financiero — "The Price of Risk" (13%)
-    # Scoring continuo 10A: STLFSI4, SLOOS y drawdowns 126d de ETFs de crédito
-    # OAS (HY/BBB/CCC) preservados como KPIs informativos
+    # Módulo 5: Estrés Crediticio y Financiero — 100% Puro Crédito/Bonos (12%)
+    # Sin ninguna métrica de renta variable (ni QQQ ni ^VXN)
     # ------------------------------------------------------------------
     hy_bp = _safe_col(df, "BAMLH0A0HYM2") * 100.0
     bbb_bp = _safe_col(df, "BAMLC0A4CBBB") * 100.0
@@ -299,6 +363,7 @@ def compute_all_indicators(
     res["ccc_chg_3m_bp"] = ccc_bp - ccc_bp.shift(63)
     res["ccc_pct_10y"] = rolling_percentile_0_100(ccc_bp, window=2520, min_periods=126)
     res["ccc_median_hist_bp"] = ccc_bp.rolling(window=2520, min_periods=63).median()
+    res["ccc_hy_spread_bp"] = ccc_bp - hy_bp
 
     res["baa10y_bp"] = baa10y_bp
     res["baa10y_chg_1m_bp"] = baa10y_bp - baa10y_bp.shift(21)
@@ -333,23 +398,26 @@ def compute_all_indicators(
     res["hyg_lqd_dd126_pct"] = hl_dd126
     res["emb_ief_dd126_pct"] = ei_dd126
 
-    # Índices causales de exceso de crédito ajustados por duración y carry (HYG ~3,6a vs IEF ~7,5a; LQD ~8,0a vs IEF ~7,5a)
+    # Índices causales de exceso de crédito ajustados por duración (beta OLS móvil 63d con lag t-1) y carry
     hyg_pos = hyg.where(hyg > 0.0)
     lqd_pos = lqd.where(lqd > 0.0)
     ief_pos = ief.where(ief > 0.0)
     valid_hy_ief = hyg_pos.notna() & ief_pos.notna()
     valid_ig_ief = lqd_pos.notna() & ief_pos.notna()
 
-    lr_hy = (
-        np.log(hyg_pos / hyg_pos.shift(1))
-        - 0.45 * np.log(ief_pos / ief_pos.shift(1))
-        - (0.035 / 252.0)
-    ).where(valid_hy_ief & valid_hy_ief.shift(1, fill_value=False), 0.0)
-    lr_ig = (
-        np.log(lqd_pos / lqd_pos.shift(1))
-        - 1.00 * np.log(ief_pos / ief_pos.shift(1))
-        - (0.010 / 252.0)
-    ).where(valid_ig_ief & valid_ig_ief.shift(1, fill_value=False), 0.0)
+    r_hy = np.log(hyg_pos / hyg_pos.shift(1))
+    r_ig = np.log(lqd_pos / lqd_pos.shift(1))
+    r_ief = np.log(ief_pos / ief_pos.shift(1))
+    var_ief = r_ief.rolling(63, min_periods=21).var().replace(0.0, np.nan)
+    beta_hy = (r_hy.rolling(63, min_periods=21).cov(r_ief) / var_ief).shift(1).clip(0.30, 0.65).fillna(0.45)
+    beta_ig = (r_ig.rolling(63, min_periods=21).cov(r_ief) / var_ief).shift(1).clip(0.75, 1.25).fillna(1.00)
+
+    lr_hy = (r_hy - beta_hy * r_ief - (0.035 / 252.0)).where(
+        valid_hy_ief & valid_hy_ief.shift(1, fill_value=False), 0.0
+    )
+    lr_ig = (r_ig - beta_ig * r_ief - (0.010 / 252.0)).where(
+        valid_ig_ief & valid_ig_ief.shift(1, fill_value=False), 0.0
+    )
 
     idx_hy_dur = pd.Series(np.exp(lr_hy.cumsum()), index=df.index, dtype=float).where(valid_hy_ief)
     idx_ig_dur = pd.Series(np.exp(lr_ig.cumsum()), index=df.index, dtype=float).where(valid_ig_ief)
@@ -364,11 +432,22 @@ def compute_all_indicators(
         idx_ig_dur / idx_ig_dur.rolling(252, min_periods=63).max().replace(0.0, np.nan) - 1.0
     ) * 100.0
 
-    qqq = res["price_qqq"]
-    qqq_sma200 = qqq.rolling(window=200, min_periods=200).mean()
-    qqq_dist_pct_raw = (qqq / qqq_sma200.replace(0.0, np.nan) - 1.0) * 100.0
-    sel_qqq_th = float(th.get("credit_selective_qqq_max_dist_pct", -3.0))
-    qqq_below_sma200_confirmed = qqq.notna() & qqq_sma200.notna() & (qqq_dist_pct_raw <= sel_qqq_th)
+    # Confirmación selectiva 100% de crédito/bonos (sin ninguna dependencia bursátil de QQQ)
+    hy_sel_min = float(th.get("credit_selective_hy_min_bp", 380.0))
+    hy_sel_3m = float(th.get("credit_selective_hy_3m_bp", 75.0))
+    hy_dur_th = float(th.get("credit_selective_hy_dur_dd_pct", -4.5))
+    baa_sel_3m = float(th.get("credit_selective_baa_3m_bp", 40.0))
+    baa_sel_pct = float(th.get("credit_selective_baa_pct_10y", 55.0))
+    credit_bond_confirmed = (
+        (hy_bp.notna() & (hy_bp >= hy_sel_min) & res["hy_chg_3m_bp"].notna() & (res["hy_chg_3m_bp"] >= hy_sel_3m))
+        | (res["hy_dur_dd252_pct"].notna() & (res["hy_dur_dd252_pct"] <= hy_dur_th))
+        | (
+            res["baa10y_chg_3m_bp"].notna()
+            & (res["baa10y_chg_3m_bp"] >= baa_sel_3m)
+            & res["baa10y_pct_10y"].notna()
+            & (res["baa10y_pct_10y"] >= baa_sel_pct)
+        )
+    )
 
     hy_buy_th = float(th.get("hy_priority_buy_bp", 500.0))
     bbb_buy_th = float(th.get("bbb_priority_buy_bp", 130.0))
@@ -389,7 +468,7 @@ def compute_all_indicators(
         | (hi_dd126.notna() & hl_dd126.notna() & (hi_dd126 <= -12.0) & (hl_dd126 <= -8.0))
     ).fillna(False)
     credit_systemic_buy = (hy_trig | stlfsi_trig | (trig_count >= 2)).fillna(False)
-    credit_selective_buy = ((~credit_systemic_buy) & (bbb_trig | ccc_trig) & qqq_below_sma200_confirmed).fillna(False)
+    credit_selective_buy = ((~credit_systemic_buy) & (bbb_trig | ccc_trig) & credit_bond_confirmed).fillna(False)
     credit_isolated_watch = ((~credit_systemic_buy) & (~credit_selective_buy) & (bbb_trig | ccc_trig)).fillna(False)
     res["credit_systemic_buy"] = credit_systemic_buy
     res["credit_selective_buy"] = credit_selective_buy
@@ -399,33 +478,55 @@ def compute_all_indicators(
     res = res.copy()
 
     # ==================================================================
-    # BLOQUE B — MERCADO, POSICIONAMIENTO Y TÉCNICOS · BOFA (30%)
+    # BLOQUE B — MERCADO, POSICIONAMIENTO Y TÉCNICOS (35%)
     # ==================================================================
 
     # ------------------------------------------------------------------
-    # Módulo 6: Sobreextensión Tech, Semis y Factor Growth (10%)
+    # Módulo 6: Sobreextensión Tech, Semis y Factor Growth (9%)
     # ------------------------------------------------------------------
+    qqq = res["price_qqq"]
     smh = res["price_smh"]
     iwf = _safe_col(df, "IWF")
     iwd = _safe_col(df, "IWD")
 
+    qqq_sma200 = qqq.rolling(window=200, min_periods=200).mean()
     smh_sma200 = smh.rolling(window=200, min_periods=200).mean()
 
     res["qqq_sma200"] = qqq_sma200
     res["smh_sma200"] = smh_sma200
-    res["qqq_dist_sma200_pct"] = (qqq / qqq_sma200 - 1.0) * 100.0
-    res["smh_dist_sma200_pct"] = (smh / smh_sma200 - 1.0) * 100.0
+    res["qqq_dist_sma200_pct"] = (qqq / qqq_sma200.replace(0.0, np.nan) - 1.0) * 100.0
+    res["smh_dist_sma200_pct"] = (smh / smh_sma200.replace(0.0, np.nan) - 1.0) * 100.0
+
+    qqq_pos = qqq.where(qqq > 0.0)
+    smh_pos = smh.where(smh > 0.0)
+    qqq_rv63 = np.log(qqq_pos / qqq_pos.shift(1)).rolling(63, min_periods=21).std() * np.sqrt(252.0) * 100.0
+    smh_rv63 = np.log(smh_pos / smh_pos.shift(1)).rolling(63, min_periods=21).std() * np.sqrt(252.0) * 100.0
+    res["qqq_vol_adj_ext"] = res["qqq_dist_sma200_pct"] / qqq_rv63.clip(lower=12.0, upper=45.0)
+    res["smh_vol_adj_ext"] = res["smh_dist_sma200_pct"] / smh_rv63.clip(lower=18.0, upper=60.0)
 
     iwf_iwd_ratio = iwf / iwd.replace(0.0, np.nan)
     res["iwf_iwd_ratio"] = iwf_iwd_ratio
     res["iwf_iwd_2y_minmax"] = rolling_minmax_0_100(iwf_iwd_ratio, window=504, min_periods=126)
+    res["iwf_iwd_5y_pct"] = rolling_percentile_0_100(iwf_iwd_ratio, window=1260, min_periods=126)
+
+    qqq_sma50_m6 = qqq.rolling(window=50, min_periods=50).mean()
+    res["qqq_dist_sma50_pct"] = (qqq / qqq_sma50_m6.replace(0.0, np.nan) - 1.0) * 100.0
+    q_delta = qqq.diff()
+    q_gain = q_delta.clip(lower=0.0).ewm(alpha=1.0 / 14.0, min_periods=14, adjust=False).mean()
+    q_loss = (-q_delta.clip(upper=0.0)).ewm(alpha=1.0 / 14.0, min_periods=14, adjust=False).mean()
+    q_rs = q_gain / q_loss.replace(0.0, np.nan)
+    q_rsi = 100.0 - (100.0 / (1.0 + q_rs))
+    q_rsi = q_rsi.where(~((q_loss == 0.0) & (q_gain > 0.0)), 100.0)
+    q_rsi = q_rsi.where(~((q_loss == 0.0) & (q_gain == 0.0)), 50.0)
+    res["qqq_rsi14"] = q_rsi
 
     # ------------------------------------------------------------------
-    # Módulo 7: Amplitud US y Global — "How Many Stocks Take Part" (7%)
+    # Módulo 7: Amplitud US y Global — "How Many Stocks Take Part" (8%)
     # ------------------------------------------------------------------
     rsp = _safe_col(df, "RSP")
     spy = res["price_spy"]
     qqqe = _safe_col(df, "QQQE")
+    uup = _safe_col(df, "UUP")
 
     rsp_spy_ratio = rsp / spy.replace(0.0, np.nan)
     qqqe_qqq_ratio = qqqe / qqq.replace(0.0, np.nan)
@@ -440,16 +541,21 @@ def compute_all_indicators(
     res["qqqe_qqq_roc_1m_pct"] = (qqqe_qqq_ratio / qqqe_qqq_ratio.shift(21) - 1.0) * 100.0
     res["qqqe_qqq_roc_3m_pct"] = (qqqe_qqq_ratio / qqqe_qqq_ratio.shift(63) - 1.0) * 100.0
 
-    # Amplitud US (11 ETFs sectoriales) + Amplitud Global BofA (12 mercados globales)
-    sec_valid, sec_above, pct_sec = _pct_above_sma200(df, SECTOR_ETFS)
+    # Amplitud US (11 sectores, rampa continua ±3%) + Amplitud Global FX-ajustada (12 países sin duplicados)
+    sec_valid, sec_above, pct_sec, pct_sec_smooth = _smooth_above_sma200(df, SECTOR_ETFS, band=0.03)
     res["sectors_valid_count"] = sec_valid
     res["sectors_above_sma200_count"] = sec_above
     res["pct_sectors_above_sma200"] = pct_sec
+    res["pct_sectors_smooth"] = pct_sec_smooth
 
-    glb_valid, glb_above, pct_glb = _pct_above_sma200(df, GLOBAL_BREADTH_ETFS)
+    fx_mult = uup if int(uup.notna().sum()) >= 200 else None
+    glb_valid, glb_above, pct_glb, pct_glb_smooth = _smooth_above_sma200(
+        df, GLOBAL_BREADTH_ETFS, band=0.03, fx_mult=fx_mult
+    )
     res["global_valid_count"] = glb_valid
     res["global_above_sma200_count"] = glb_above
     res["pct_global_above_sma200"] = pct_glb
+    res["pct_global_smooth"] = pct_glb_smooth
 
     # Divergencia bajista: QQQ cerca de máximos de 3M mientras QQQE/QQQ cae activamente
     near_high_factor = float(th.get("qqq_near_high_pct", 0.97))
@@ -462,7 +568,7 @@ def compute_all_indicators(
     res["breadth_bearish_divergence"] = qqq_near_3m_high & qqqe_below_sma & qqqe_dropping_1m
 
     # ------------------------------------------------------------------
-    # Módulo 8: Volatilidad Nasdaq y Estructura Temporal (6%)
+    # Módulo 8: Volatilidad Nasdaq y Estructura Temporal (9%)
     # ------------------------------------------------------------------
     vxn = _safe_col(df, "^VXN")
     vix = _safe_col(df, "^VIX")
@@ -473,15 +579,18 @@ def compute_all_indicators(
     res["vix"] = vix
     res["vix3m"] = vix3m
     res["vix_term_ratio"] = vix_term_ratio
+    res["vix_term_ema3"] = vix_term_ratio.ewm(span=3, min_periods=1, adjust=False).mean()
+    res["vxn_vix_ratio"] = vxn / vix.replace(0.0, np.nan)
+    res["qqq_rv20"] = np.log(qqq_pos / qqq_pos.shift(1)).rolling(20, min_periods=10).std() * np.sqrt(252.0) * 100.0
 
     # ------------------------------------------------------------------
-    # Módulo 9: Posicionamiento Cross-Asset y Cíclicos vs. Defensivos (7%)
-    # Cyclicals/Defensives (0-100 MA5) + BofA Positioning (SPY/TLT, EEM/SPY, XLK/XLP)
+    # Módulo 9: Posicionamiento Cross-Asset y Cíclicos vs. Defensivos (9%)
+    # Cíclicos (+XLC)/Def. percentil 3A + SPY/IEF 3M Z + IWM/SPY 3A + EEM/SPY 3A
     # ------------------------------------------------------------------
     cyc_idx = compute_equal_weight_index(df, CYCLICAL_ETFS)
     def_idx = compute_equal_weight_index(df, DEFENSIVE_ETFS)
     cyc_def_ratio = cyc_idx / def_idx.replace(0.0, np.nan)
-    cyc_def_raw_0_100 = rolling_minmax_0_100(cyc_def_ratio, window=504, min_periods=126)
+    cyc_def_raw_0_100 = rolling_percentile_0_100(cyc_def_ratio, window=756, min_periods=126)
     cyc_def_ma5 = cyc_def_raw_0_100.rolling(window=5, min_periods=1).mean()
 
     xlk = _safe_col(df, "XLK")
@@ -491,10 +600,19 @@ def compute_all_indicators(
 
     tlt = _safe_col(df, "TLT")
     eem = _safe_col(df, "EEM")
+    iwm = _safe_col(df, "IWM")
     spy_tlt_ratio = spy / tlt.replace(0.0, np.nan)
     spy_tlt_2y_pct = rolling_percentile_0_100(spy_tlt_ratio, window=504, min_periods=126)
+    spy_ief_ratio = spy / ief
+    spy_ief_roc_3m = (spy_ief_ratio / spy_ief_ratio.shift(63).replace(0.0, np.nan) - 1.0) * 100.0
+    spy_ief_mean = spy_ief_roc_3m.rolling(756, min_periods=126).mean()
+    spy_ief_std = spy_ief_roc_3m.rolling(756, min_periods=126).std().replace(0.0, np.nan)
+    spy_ief_3m_z = (spy_ief_roc_3m - spy_ief_mean) / spy_ief_std
+    iwm_spy_ratio = iwm / spy.replace(0.0, np.nan)
+    iwm_spy_3y_pct = rolling_percentile_0_100(iwm_spy_ratio, window=756, min_periods=126)
     eem_spy_ratio = eem / spy.replace(0.0, np.nan)
     eem_spy_2y_pct = rolling_percentile_0_100(eem_spy_ratio, window=504, min_periods=126)
+    eem_spy_3y_pct = rolling_percentile_0_100(eem_spy_ratio, window=756, min_periods=126)
 
     res["cyc_def_ratio"] = cyc_def_ratio
     res["cyc_def_raw_0_100"] = cyc_def_raw_0_100
@@ -503,14 +621,21 @@ def compute_all_indicators(
     res["xlk_xlp_2y_pct"] = xlk_xlp_2y_pct
     res["spy_tlt_ratio"] = spy_tlt_ratio
     res["spy_tlt_2y_pct"] = spy_tlt_2y_pct
+    res["spy_ief_ratio"] = spy_ief_ratio
+    res["spy_ief_roc_3m_pct"] = spy_ief_roc_3m
+    res["spy_ief_3m_z"] = spy_ief_3m_z
+    res["iwm_spy_ratio"] = iwm_spy_ratio
+    res["iwm_spy_3y_pct"] = iwm_spy_3y_pct
     res["eem_spy_ratio"] = eem_spy_ratio
     res["eem_spy_2y_pct"] = eem_spy_2y_pct
+    res["eem_spy_3y_pct"] = eem_spy_3y_pct
+
+    res = res.copy()
 
     # ------------------------------------------------------------------
     # Contexto Global Diario (informativo): Dólar (UUP), EUR/USD y Cobre/Oro (CPER/GLD)
     # + métricas tácticas de suelos/niveles (SMA20/50, amplitud SMA20)
     # ------------------------------------------------------------------
-    uup = _safe_col(df, "UUP")
     cper = _safe_col(df, "CPER")
     gld = _safe_col(df, "GLD")
     cper_med3 = cper.rolling(window=3, min_periods=1).median()

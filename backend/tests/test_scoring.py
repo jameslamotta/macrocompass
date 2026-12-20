@@ -147,10 +147,14 @@ def test_weights_split_65_macro_35_market():
     market_w = sum(w for k, w in weights.items() if groups[k] == "market")
     assert pytest.approx(macro_w, abs=1e-9) == 0.65
     assert pytest.approx(market_w, abs=1e-9) == 0.35
+    assert pytest.approx(weights["inflation"], abs=1e-9) == 0.10
+    assert pytest.approx(weights["price_of_risk"], abs=1e-9) == 0.12
 
     expz_cfg = cfg["expz_standardization"]
     assert float(expz_cfg["gamma"]) == 22.0
     assert int(expz_cfg["min_periods"]) == 504
+    assert int(expz_cfg["window"]) == 2520
+    assert bool(expz_cfg["macro_stress_transmission"]) is False
     assert float(cfg["alerts_v4"]["amber_min"]) == 70.0
 
 
@@ -220,7 +224,10 @@ def test_credit_backfill_and_weight_renormalization():
     row_no_infl = _make_single_row_indicators(
         core_pce_yoy_pct=np.nan,
         core_pce_3m_ann_pct=np.nan,
+        core_cpi_yoy_pct=np.nan,
+        core_cpi_3m_ann_pct=np.nan,
         t5yie=np.nan,
+        t5yifr=np.nan,
         t5yie_chg_3m_bp=np.nan,
     )
     s_no_infl = compute_module_scores_and_composite(row_no_infl, cfg)
@@ -230,26 +237,33 @@ def test_credit_backfill_and_weight_renormalization():
 
 
 def test_credit_priority_buy_and_growth_recession_asymmetry():
-    """M5 V4.1 preserva calma sin ruido OAS, cae <= 25 con estrés selectivo y <= 16 sistémico; M3 <= 22; M4 >= 80."""
+    """M5 continuo puro crédito: calma sin ruido OAS, estrés tipo dic-2026 en [30, 45] y sistémico <= 16; M3 <= 22; M4 >= 80."""
     base_m5 = float(compute_module_scores_and_composite(_make_single_row_indicators())["score_price_of_risk"].iloc[0])
-    row_calm_oas = _make_single_row_indicators(hy_oas_bp=280.0, bbb_oas_bp=95.0, ccc_oas_bp=800.0)
+    row_calm_oas = _make_single_row_indicators(hy_oas_bp=280.0, bbb_oas_bp=95.0, ccc_oas_bp=800.0, ccc_hy_spread_bp=520.0)
     m5_calm_oas = float(compute_module_scores_and_composite(row_calm_oas)["score_price_of_risk"].iloc[0])
     assert pytest.approx(m5_calm_oas, abs=1e-9) == base_m5
-    assert m5_calm_oas > 45.0
+    assert m5_calm_oas > 40.0
 
-    row_ccc_stress = _make_single_row_indicators(
-        hy_oas_bp=391.0,
-        hy_chg_3m_bp=121.0,
-        ccc_oas_bp=1370.0,
-        credit_priority_buy=True,
+    # Escenario tipo 2026-12-18 (HY 371 / +105pb, CCC 1354, BBB 125, BAA10Y 159/+17, STLFSI4 -0.22, SLOOS +1.7)
+    row_dec2026_stress = _make_single_row_indicators(
+        hy_oas_bp=371.0,
+        hy_chg_3m_bp=105.0,
+        bbb_oas_bp=125.0,
+        ccc_oas_bp=1354.0,
+        ccc_hy_spread_bp=983.0,
+        baa10y_bp=159.0,
+        baa10y_chg_3m_bp=17.0,
+        stlfsi4=-0.22,
+        sloos_ci=1.7,
+        hy_dur_dd252_pct=-2.2,
+        hy_dur_roc63_pct=-1.0,
+        ig_dur_dd252_pct=-1.2,
+        emb_ief_dd126_pct=-2.0,
     )
-    assert compute_module_scores_and_composite(row_ccc_stress)["score_price_of_risk"].iloc[0] <= 25.0
+    m5_dec = float(compute_module_scores_and_composite(row_dec2026_stress)["score_price_of_risk"].iloc[0])
+    assert 30.0 <= m5_dec <= 45.0
 
-    row_hy_stress = _make_single_row_indicators(
-        hy_oas_bp=540.0,
-        ccc_oas_bp=1370.0,
-        credit_priority_buy=True,
-    )
+    row_hy_stress = _make_single_row_indicators(hy_oas_bp=540.0, ccc_oas_bp=1370.0, credit_priority_buy=True)
     assert compute_module_scores_and_composite(row_hy_stress)["score_price_of_risk"].iloc[0] <= 16.0
 
     row_stress_cap = _make_single_row_indicators(
@@ -262,61 +276,117 @@ def test_credit_priority_buy_and_growth_recession_asymmetry():
     assert compute_module_scores_and_composite(row_stress_cap)["score_price_of_risk"].iloc[0] <= 16.0
 
     row_stlfsi = _make_single_row_indicators(stlfsi4=2.1, credit_priority_buy=True, credit_stress_cap_10y=False)
-    assert compute_module_scores_and_composite(row_stlfsi)["score_price_of_risk"].iloc[0] <= 36.0
-    row_stlfsi_cap = _make_single_row_indicators(stlfsi4=2.1, credit_priority_buy=True, credit_stress_cap_10y=True)
-    assert compute_module_scores_and_composite(row_stlfsi_cap)["score_price_of_risk"].iloc[0] <= 16.0
+    assert compute_module_scores_and_composite(row_stlfsi)["score_price_of_risk"].iloc[0] <= 16.0
 
     row_rec = _make_single_row_indicators(cfnai=-0.95, indpro_yoy_pct=-4.0, sahm=0.60)
     assert compute_module_scores_and_composite(row_rec)["score_economic_growth"].iloc[0] <= 22.0
 
-    row_hot_infl = _make_single_row_indicators(core_pce_yoy_pct=3.8, core_pce_3m_ann_pct=4.1, t5yie=2.9, t5yie_chg_3m_bp=35.0)
+    row_hot_infl = _make_single_row_indicators(
+        core_pce_yoy_pct=3.8,
+        core_pce_3m_ann_pct=4.1,
+        core_cpi_yoy_pct=3.6,
+        core_cpi_3m_ann_pct=4.0,
+        t5yie=2.9,
+        t5yifr=2.8,
+        t5yie_chg_3m_bp=35.0,
+    )
     assert compute_module_scores_and_composite(row_hot_infl)["score_inflation"].iloc[0] >= 80.0
 
 
-def test_v41_asymmetric_macro_stress_transmission_and_uncapped_breadth():
-    """V4.1 mantiene M2/M4 altos en techos alcistas pero transmite daño en selloffs con estrés crédito/vol; M7 alcanza 96/100."""
-    hot_uptrend = _make_single_row_indicators(
-        qqq_dist_sma200_pct=8.0,
-        dfii10_max_shock_bp=50.0,
-        dfii10_chg_3m_bp=50.0,
-        core_pce_yoy_pct=4.0,
-        core_pce_3m_ann_pct=4.2,
-        t5yie=2.9,
-        t5yie_chg_3m_bp=35.0,
-        pct_sectors_above_sma200=75.0,
-        pct_global_above_sma200=75.0,
-    )
-    stressed_selloff = _make_single_row_indicators(
-        qqq_dist_sma200_pct=-12.0,
-        vxn=34.0,
-        dfii10_max_shock_bp=50.0,
-        dfii10_chg_3m_bp=40.0,
-        core_pce_yoy_pct=3.5,
-        core_pce_3m_ann_pct=3.6,
-        hy_oas_bp=410.0,
-        hy_chg_3m_bp=120.0,
-        ccc_oas_bp=1370.0,
-        credit_priority_buy=True,
-    )
-    s_up = compute_module_scores_and_composite(hot_uptrend).iloc[0]
-    s_down = compute_module_scores_and_composite(stressed_selloff).iloc[0]
+def test_macro_purity_zero_equity_contamination_and_uncapped_breadth():
+    """Shocks extremos en bolsa/volatilidad (QQQ, SPY, SMH, ^VXN, ^VIX, sectores) NO alteran M1-M5 ni macro_subscore."""
+    from app.config import GLOBAL_BREADTH_ETFS, SECTOR_ETFS
 
-    assert s_up["score_real_rates"] >= 78.0
-    assert s_up["score_inflation"] >= 80.0
-    assert pytest.approx(float(s_up["score_market_breadth"]), abs=1e-6) == 66.0
+    cfg = load_weights_config()
+    market_base, fred_base = generate_synthetic_raw_data(n_days=900, seed=77)
+    market_shock = {k: v.copy() for k, v in market_base.items()}
+    equity_vol_keys = {
+        "QQQ", "SPY", "SMH", "IWM", "IWF", "IWD", "RSP", "QQQE", "VGK", "EEM",
+        "^VXN", "^VIX", "^VIX3M", *SECTOR_ETFS, *GLOBAL_BREADTH_ETFS,
+    }
+    for k in equity_vol_keys:
+        if k in market_shock:
+            market_shock[k] = market_shock[k] * (0.4 if not k.startswith("^") else 2.5)
 
-    assert s_down["score_price_of_risk"] <= 25.0
-    assert s_down["score_real_rates"] < 45.0
-    assert s_down["score_inflation"] < 50.0
+    df_a = align_all_to_trading_calendar(market_base, fred_base, cfg["publication_lags"])
+    df_b = align_all_to_trading_calendar(market_shock, fred_base, cfg["publication_lags"])
+    sc_a = compute_module_scores_and_composite(compute_all_indicators(df_a, cfg["thresholds"]), cfg)
+    sc_b = compute_module_scores_and_composite(compute_all_indicators(df_b, cfg["thresholds"]), cfg)
+
+    for col in (
+        "score_liquidity",
+        "score_real_rates",
+        "score_economic_growth",
+        "score_inflation",
+        "score_price_of_risk",
+        "raw_macro",
+        "macro_subscore",
+    ):
+        assert np.allclose(
+            sc_a[col].to_numpy(dtype=float),
+            sc_b[col].to_numpy(dtype=float),
+            atol=1e-12,
+            equal_nan=True,
+        ), f"Contaminación bursátil detectada en {col}"
+    for bcol in ("credit_priority_buy", "credit_systemic_buy", "credit_selective_buy", "credit_isolated_watch"):
+        assert (sc_a[bcol] == sc_b[bcol]).all(), f"Contaminación bursátil detectada en flag {bcol}"
 
     m7_healthy = compute_module_scores_and_composite(
-        _make_single_row_indicators(pct_sectors_above_sma200=100.0, pct_global_above_sma200=100.0, breadth_bearish_divergence=False)
+        _make_single_row_indicators(
+            pct_sectors_above_sma200=100.0,
+            pct_global_above_sma200=100.0,
+            rsp_spy_roc_3m_pct=9.0,
+            qqqe_qqq_roc_3m_pct=10.0,
+            breadth_bearish_divergence=False,
+        )
     )
     m7_div = compute_module_scores_and_composite(
-        _make_single_row_indicators(pct_sectors_above_sma200=100.0, pct_global_above_sma200=100.0, breadth_bearish_divergence=True)
+        _make_single_row_indicators(
+            pct_sectors_above_sma200=100.0,
+            pct_global_above_sma200=100.0,
+            rsp_spy_roc_3m_pct=9.0,
+            qqqe_qqq_roc_3m_pct=10.0,
+            breadth_bearish_divergence=True,
+        )
     )
-    assert pytest.approx(float(m7_healthy["score_market_breadth"].iloc[0]), abs=1e-6) == 96.0
+    assert float(m7_healthy["score_market_breadth"].iloc[0]) >= 90.0
     assert pytest.approx(float(m7_div["score_market_breadth"].iloc[0]), abs=1e-6) == 100.0
+
+
+def test_module_sentiment_labels_and_narrative_consistency():
+    """M2/M4 nunca muestran 'Alcista', M5 usa etiquetas de crédito y M2/M6/M7/M8 evitan bugs narrativos."""
+    from app.scoring import classify_module_sentiment
+
+    assert classify_module_sentiment("real_rates", 73.0)["label"] == "Restrictivo"
+    assert classify_module_sentiment("inflation", 66.0)["label"] == "Presión Alta"
+    assert classify_module_sentiment("price_of_risk", 38.0)["label"] == "Estrés Crediticio"
+    assert classify_module_sentiment("price_of_risk", 80.0)["label"] == "Complacencia"
+    for mod in ("liquidity", "real_rates", "economic_growth", "inflation", "price_of_risk", "macro"):
+        for sc in (10.0, 32.0, 50.0, 70.0, 88.0):
+            assert "alcista" not in classify_module_sentiment(mod, sc)["label"].lower()
+
+    row = _make_single_row_indicators(
+        dfii10=2.86,
+        dfii10_chg_3m_bp=24.0,
+        policy_spread_bp=67.0,
+        qqq_dist_sma200_pct=-1.2,
+        smh_dist_sma200_pct=-10.9,
+        pct_sectors_above_sma200=64.0,
+        sectors_above_sma200_count=7.0,
+        pct_global_above_sma200=8.0,
+        global_above_sma200_count=1.0,
+        vxn=23.5,
+        vix_term_ratio=0.86,
+    )
+    scored = compute_module_scores_and_composite(row)
+    dash = build_dashboard_payload(scored, {})
+    mods = {m["id"]: m for m in dash["modules"]}
+    assert "rango saludable" not in mods["tech_extension"]["interpretation"].lower()
+    assert "solo el 64%" not in mods["market_breadth"]["interpretation"].lower()
+    assert "divergente" in mods["market_breadth"]["interpretation"].lower()
+    assert mods["real_rates"]["interpretation"].lower().count("múltiplos") <= 1
+    assert mods["volatility"]["interpretation"].lower().count("en los últimos meses") == 0
+    assert "qqq" not in mods["price_of_risk"]["interpretation"].lower()
 
 
 def test_amber_v4_extension_persistence_and_regime_gate():

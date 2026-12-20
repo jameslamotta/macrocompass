@@ -100,6 +100,8 @@ function simpleTacticalGuide(summary: DashboardSummary): {
   const phaseKey = summary.tactical_radar?.signal_phase?.key;
   const trapActive = Boolean(summary.tactical_radar?.goldilocks_trap?.active);
   const ewActive = Boolean(summary.early_warning_tech?.active);
+  const hikeWall = Boolean(summary.tactical_radar?.v4_gates?.hike_wall);
+  const verdict = summary.tactical_radar?.decision_verdict;
 
   const phaseNames: Record<string, string> = {
     turning_up: "Giro al alza confirmado",
@@ -130,6 +132,14 @@ function simpleTacticalGuide(summary: DashboardSummary): {
     return {
       phaseLabel,
       text: "Aviso temprano de exceso en tecnología. Mientras sigamos en esta fase de precios exigentes, evitar compras por FOMO y asegurar beneficios parciales en las posiciones que más han subido.",
+    };
+  }
+  if (hikeWall && score < 76 && !ewActive) {
+    return {
+      phaseLabel: "Muro de Subidas",
+      text:
+        verdict?.headline ||
+        "Muro de Subidas activo (tipos restrictivos e inflación alta con QQQ bajo SMA200): pausa táctica en compras agresivas, no perseguir rebotes y esperar alivio monetario.",
     };
   }
   if (phaseKey === "falling_knife") {
@@ -209,6 +219,9 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
   const guide = simpleTacticalGuide(summary);
   const monetaryHeadwindActive = Boolean(
     summary.tactical_radar?.monetary_headwind?.active
+  );
+  const hikeWallActive = Boolean(
+    summary.tactical_radar?.v4_gates?.hike_wall
   );
 
   const trimTotal =
@@ -358,7 +371,9 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
                   Divergencia {formatSigned(macro_market_divergence, " pts", 1)}:
                 </strong>{" "}
                 {macro_market_divergence < 0
-                  ? "el mercado descuenta más miedo que los datos macro."
+                  ? hikeWallActive || monetaryHeadwindActive
+                    ? "la bolsa sufre presión por tipos/inflación restrictivos (Macro alto = freno monetario, no complacencia)."
+                    : "el mercado descuenta más miedo que los datos macro."
                   : "el mercado cotiza más optimista que el fondo macro."}
               </div>
             )}
@@ -405,7 +420,7 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
             >
               {guide.text}
             </p>
-            {(regime.sahm_caution || monetaryHeadwindActive || credit_priority_buy) && (
+            {(regime.sahm_caution || monetaryHeadwindActive || hikeWallActive || credit_priority_buy) && (
               <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-900/10 pt-2.5 dark:border-white/10">
                 {regime.sahm_caution && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-[11px] font-semibold text-red-700 dark:border-red-800/70 dark:bg-red-950/70 dark:text-red-300">
@@ -413,7 +428,16 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
                     Enfriamiento económico: espaciar compras
                   </span>
                 )}
-                {monetaryHeadwindActive && (
+                {hikeWallActive && (
+                  <span
+                    id="hike-wall-banner-badge"
+                    className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100/90 px-2.5 py-0.5 text-[11px] font-bold text-amber-900 dark:border-amber-700 dark:bg-amber-950/80 dark:text-amber-200"
+                  >
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                    Muro de Subidas activo · pausa táctica
+                  </span>
+                )}
+                {monetaryHeadwindActive && !hikeWallActive && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/70 dark:text-amber-300">
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                     Inflación o tipos en contra: espaciar compras

@@ -77,22 +77,43 @@ export function TechExtensionModule({ data }: { data: TechExtensionModuleData })
 
           <div>
             <div className="text-[11px] font-medium text-[#6B7280]">
-              IWF / IWD (Growth vs Value · 2A)
+              {kpis.iwf_iwd_5y_pct != null
+                ? "IWF / IWD (Growth vs Value · P5A)"
+                : "IWF / IWD (Growth vs Value · 2A)"}
             </div>
             <div
               className={`text-[26px] leading-tight font-bold tabular-nums ${
-                (kpis.iwf_iwd_2y_minmax ?? 50) >= 80
+                (kpis.iwf_iwd_5y_pct ?? kpis.iwf_iwd_2y_minmax ?? 50) >= 80
                   ? "text-[#B91C1C]"
-                  : (kpis.iwf_iwd_2y_minmax ?? 50) < 25
+                  : (kpis.iwf_iwd_5y_pct ?? kpis.iwf_iwd_2y_minmax ?? 50) < 25
                   ? "text-[#15803D]"
                   : "text-[#111827]"
               }`}
             >
-              {kpis.iwf_iwd_2y_minmax !== null
-                ? `${kpis.iwf_iwd_2y_minmax.toFixed(0)} / 100`
+              {(kpis.iwf_iwd_5y_pct ?? kpis.iwf_iwd_2y_minmax) !== null
+                ? `${(kpis.iwf_iwd_5y_pct ?? kpis.iwf_iwd_2y_minmax)!.toFixed(0)} / 100`
                 : "N/D"}
             </div>
           </div>
+
+          {kpis.qqq_rsi14 != null && (
+            <div>
+              <div className="text-[11px] font-medium text-[#6B7280]">
+                QQQ RSI (14d)
+              </div>
+              <div
+                className={`text-[22px] leading-tight font-bold tabular-nums ${
+                  kpis.qqq_rsi14 >= 70
+                    ? "text-[#B91C1C]"
+                    : kpis.qqq_rsi14 <= 32
+                    ? "text-[#15803D]"
+                    : "text-[#111827]"
+                }`}
+              >
+                {kpis.qqq_rsi14.toFixed(1)}
+              </div>
+            </div>
+          )}
 
           <div className="ml-auto hidden text-right text-[11px] text-[#6B7280] sm:block">
             <div>Euforia: QQQ &gt; +16% · SMH &gt; +25% · Growth &gt; 85</div>

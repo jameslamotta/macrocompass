@@ -36,6 +36,7 @@ FRED_SERIES: tuple[str, ...] = (
     "CFNAIMA3",
     "INDPRO",
     "ICSA",
+    "CCSA",
     "PERMIT",
     "WEI",
     # M4: Inflación y expectativas
@@ -67,18 +68,17 @@ SECTOR_ETFS: tuple[str, ...] = (
     "XLC",
 )
 
-CYCLICAL_ETFS: tuple[str, ...] = ("XLY", "XLI", "XLF", "XLK", "XLB")
+CYCLICAL_ETFS: tuple[str, ...] = ("XLY", "XLI", "XLF", "XLK", "XLB", "XLC")
 DEFENSIVE_ETFS: tuple[str, ...] = ("XLP", "XLU", "XLV")
 
-# BofA Chart 2: Credit Market Technicals (crédito relativo a Treasuries) y Equity vs Bond
+# Credit Market Technicals (crédito relativo a Treasuries) y Equity vs Bond
 CREDIT_AND_BOND_ETFS: tuple[str, ...] = ("HYG", "LQD", "EMB", "IEF", "TLT")
 
-# BofA Chart 2: Global Stock Index Breadth (12 mercados/regiones globales)
+# Amplitud Global sin solapamientos: 12 mercados individuales (sin SPY/EFA/EEM/VGK duplicados)
 GLOBAL_BREADTH_ETFS: tuple[str, ...] = (
-    "SPY",
-    "EFA",
-    "EEM",
-    "VGK",
+    "EWU",
+    "EWG",
+    "EWQ",
     "EWJ",
     "FXI",
     "EWY",
@@ -87,22 +87,27 @@ GLOBAL_BREADTH_ETFS: tuple[str, ...] = (
     "EWC",
     "EWA",
     "INDA",
+    "EWW",
 )
 
 # Contexto global en tiempo real: Dólar EE. UU. (UUP) y ratio Cobre/Oro (CPER / GLD)
 GLOBAL_CONTEXT_ETFS: tuple[str, ...] = ("UUP", "CPER", "GLD")
 
 # Lista deduplicada de todos los ETFs ajustados por dividendos
+# (conserva VGK como fallback de ^STOXX, EEM para M9 y añade IWM para M9 Small vs Large)
 EQUITY_ETFS: tuple[str, ...] = tuple(
     dict.fromkeys(
         (
             "QQQ",
             "SMH",
             "SPY",
+            "IWM",
             "IWF",
             "IWD",
             "RSP",
             "QQQE",
+            "VGK",
+            "EEM",
             *SECTOR_ETFS,
             *CREDIT_AND_BOND_ETFS,
             *GLOBAL_BREADTH_ETFS,

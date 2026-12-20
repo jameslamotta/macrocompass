@@ -357,11 +357,11 @@ def build_data_quality_metadata(
         "caveat": rc_caveat,
     }
 
-    # 3. Macro Semanal (WEI, ICSA, WALCL, STLFSI4, NFCI)
-    wk_dt = _latest_of(("WEI", "ICSA", "WALCL", "STLFSI4", "NFCI"))
+    # 3. Macro Semanal (WEI, ICSA, CCSA, WALCL, STLFSI4, NFCI)
+    wk_dt = _latest_of(("WEI", "ICSA", "CCSA", "WALCL", "STLFSI4", "NFCI"))
     wk_lag = _days_between_iso(as_of_date, wk_dt)
     wk_parts = []
-    for code, sid in (("WEI", "WEI"), ("ICSA", "ICSA"), ("Fed", "WALCL"), ("FSI", "STLFSI4")):
+    for code, sid in (("WEI", "WEI"), ("ICSA", "ICSA"), ("CCSA", "CCSA"), ("Fed", "WALCL"), ("FSI", "STLFSI4")):
         sd = _fmt_short_date_es(_max_dt(sid))
         if sd:
             wk_parts.append(f"{code} {sd}")
@@ -452,6 +452,7 @@ def align_series_to_calendar(
     live_as_of: pd.Timestamp | None = None,
     unlocked_out: list[str] | None = None,
     unlock_label: str | None = None,
+    ffill_limit: int | None = None,
 ) -> pd.Series:
     """Alinea una serie de cualquier frecuencia al calendario bursátil usando solo ffill() causal.
 
@@ -494,7 +495,7 @@ def align_series_to_calendar(
                     unlocked_out.append(lbl)
 
     union_idx = shifted.index.union(trading_calendar).sort_values()
-    aligned = shifted.reindex(union_idx).ffill().reindex(trading_calendar)
+    aligned = shifted.reindex(union_idx).ffill(limit=ffill_limit).reindex(trading_calendar)
     aligned.name = series.name
     return aligned
 
@@ -516,8 +517,13 @@ def align_all_to_trading_calendar(
     columns: dict[str, pd.Series] = {}
 
     for ticker, s in market_series.items():
-        # Para activos bursátiles usamos ffill() limitado para festivos locales sin mirar adelante
-        columns[ticker] = align_series_to_calendar(s, calendar, lag_spec={"unit": "business_days", "lag": 0})
+        # Para activos bursátiles usamos ffill(limit=5) para puentear festivos sin propagar tickers rotos
+        columns[ticker] = align_series_to_calendar(
+            s,
+            calendar,
+            lag_spec={"unit": "business_days", "lag": 0},
+            ffill_limit=5,
+        )
 
     for sid, s in fred_series.items():
         columns[sid] = align_series_to_calendar(
@@ -534,6 +540,7 @@ def align_all_to_trading_calendar(
         ("_native_core_pce_yoy_pct", "PCEPILFE", 12, 1.0),
         ("_native_core_pce_3m_ann_pct", "PCEPILFE", 3, 4.0),
         ("_native_core_cpi_yoy_pct", "CPILFESL", 12, 1.0),
+        ("_native_core_cpi_3m_ann_pct", "CPILFESL", 3, 4.0),
         ("_native_indpro_yoy_pct", "INDPRO", 12, 1.0),
         ("_native_permit_yoy_pct", "PERMIT", 12, 1.0),
         ("_native_semis_ip_yoy_pct", "IPG3344S", 12, 1.0),

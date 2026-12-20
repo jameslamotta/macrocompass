@@ -99,6 +99,12 @@ export function VolatilityModule({ data }: { data: VolatilityModuleData }) {
             <div>
               ^VIX: {kpis.vix?.toFixed(1) ?? "—"} · ^VIX3M:{" "}
               {kpis.vix3m?.toFixed(1) ?? "—"}
+              {kpis.vxn_vix_ratio != null && (
+                <span> · ^VXN/^VIX: {kpis.vxn_vix_ratio.toFixed(2)}x</span>
+              )}
+              {kpis.qqq_rv20 != null && (
+                <span> · QQQ RV20: {kpis.qqq_rv20.toFixed(1)}%</span>
+              )}
             </div>
             <div>
               Euforia: ^VXN &lt; 17 y ratio &lt; 0.85 · Capitulación: ^VXN &gt; 32 y ratio &gt; 1.0

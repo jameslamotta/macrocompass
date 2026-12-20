@@ -115,10 +115,26 @@ export function EconomicGrowthModule({ data }: { data: EconomicGrowthModuleData 
             <div className="text-[20px] leading-tight font-bold text-[#111827] tabular-nums">
               {kpis.icsa_4w_k !== null ? `${kpis.icsa_4w_k.toFixed(0)}k` : "N/D"}
               <span className="ml-1.5 text-[11px] font-normal text-[#6B7280]">
-                ({formatSigned(kpis.icsa_vs_52w_min_pct, "%", 0)} vs mín. 52S)
+                ({kpis.icsa_yoy_pct != null ? `${formatSigned(kpis.icsa_yoy_pct, "%", 1)} YoY` : `${formatSigned(kpis.icsa_vs_52w_min_pct, "%", 0)} vs mín. 52S`})
               </span>
             </div>
           </div>
+
+          {kpis.ccsa_4w_k != null && (
+            <div>
+              <div className="text-[11px] font-medium text-[#6B7280]">
+                Paro Continuado (CCSA 4S)
+              </div>
+              <div className="text-[20px] leading-tight font-bold text-[#111827] tabular-nums">
+                {`${kpis.ccsa_4w_k.toFixed(0)}k`}
+                {kpis.ccsa_yoy_pct != null && (
+                  <span className="ml-1.5 text-[11px] font-normal text-[#6B7280]">
+                    ({formatSigned(kpis.ccsa_yoy_pct, "%", 1)} YoY)
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
 
           <div>
             <div className="text-[11px] font-medium text-[#6B7280]">
@@ -243,16 +259,19 @@ export function EconomicGrowthModule({ data }: { data: EconomicGrowthModuleData 
           </div>
         </div>
 
-        {/* Derecha: Producción Industrial YoY (%) y Peticiones de Paro 4S (miles) */}
+        {/* Derecha: Producción Industrial YoY (%), WEI semanal (%) y Peticiones de Paro 4S (miles) */}
         <div>
           <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11.5px] text-[#6B7280]">
-            <span>Producción Industrial (% YoY) y Paro Semanal ICSA 4S (eje der.)</span>
-            <span className="flex items-center gap-3 text-[11px]">
+            <span>INDPRO (% YoY), WEI semanal (%) y Paro ICSA 4S (eje der.)</span>
+            <span className="flex flex-wrap items-center gap-2.5 text-[11px]">
               <span className="inline-flex items-center gap-1">
-                <span className="h-0.5 w-3 bg-[#1E3A5F]" /> INDPRO YoY
+                <span className="h-0.5 w-3 bg-[#1E3A5F]" /> INDPRO
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="h-0.5 w-3 bg-[#0F766E]" /> ICSA 4S (k)
+                <span className="h-0.5 w-3 bg-[#7C3AED]" /> WEI
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-0.5 w-3 bg-[#0F766E]" /> ICSA 4S
               </span>
             </span>
           </div>
@@ -298,6 +317,7 @@ export function EconomicGrowthModule({ data }: { data: EconomicGrowthModuleData 
                   formatter={(value, name) => {
                     const num = Number(value);
                     if (name === "indpro_yoy") return [`${num >= 0 ? "+" : ""}${num.toFixed(1)}%`, "INDPRO YoY"];
+                    if (name === "wei") return [`${num >= 0 ? "+" : ""}${num.toFixed(2)}%`, "WEI semanal"];
                     return [`${num.toFixed(0)}k`, "Paro ICSA 4S"];
                   }}
                 />
@@ -308,6 +328,16 @@ export function EconomicGrowthModule({ data }: { data: EconomicGrowthModuleData 
                   stroke="#1E3A5F"
                   strokeWidth={1.65}
                   dot={false}
+                  isAnimationActive={false}
+                />
+                <Line
+                  yAxisId="left"
+                  type="monotone"
+                  dataKey="wei"
+                  stroke="#7C3AED"
+                  strokeWidth={1.35}
+                  dot={false}
+                  connectNulls
                   isAnimationActive={false}
                 />
                 <Line

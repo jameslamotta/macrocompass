@@ -53,7 +53,7 @@ export function CyclicalsDefensivesModule({
         <div className="flex flex-wrap items-baseline gap-x-7 gap-y-2 rounded-xl bg-[#F5F6F8] px-4 py-3">
           <div>
             <div className="text-[11px] font-medium text-[#6B7280]">
-              Cíclicos / Defensivos (MA5)
+              Cíclicos / Defensivos (P3A · MA5)
             </div>
             <div className={`text-[24px] leading-tight font-bold tabular-nums ${pctTone(kpis.ma5_0_100)}`}>
               {kpis.ma5_0_100 !== null ? `${kpis.ma5_0_100.toFixed(0)} / 100` : "N/D"}
@@ -62,10 +62,18 @@ export function CyclicalsDefensivesModule({
 
           <div>
             <div className="text-[11px] font-medium text-[#6B7280]">
-              Bolsa vs. Bonos (SPY/TLT · P2A)
+              {kpis.spy_ief_3m_score != null
+                ? "Bolsa vs. Bonos (SPY/IEF · 3M)"
+                : "Bolsa vs. Bonos (SPY/TLT · P2A)"}
             </div>
-            <div className={`text-[20px] leading-tight font-bold tabular-nums ${pctTone(kpis.spy_tlt_2y_pct)}`}>
-              {kpis.spy_tlt_2y_pct !== null && kpis.spy_tlt_2y_pct !== undefined
+            <div
+              className={`text-[20px] leading-tight font-bold tabular-nums ${pctTone(
+                kpis.spy_ief_3m_score ?? kpis.spy_tlt_2y_pct
+              )}`}
+            >
+              {kpis.spy_ief_3m_score != null
+                ? `${kpis.spy_ief_3m_score.toFixed(0)} / 100`
+                : kpis.spy_tlt_2y_pct !== null && kpis.spy_tlt_2y_pct !== undefined
                 ? `${kpis.spy_tlt_2y_pct.toFixed(0)}%`
                 : "N/D"}
             </div>
@@ -73,21 +81,37 @@ export function CyclicalsDefensivesModule({
 
           <div>
             <div className="text-[11px] font-medium text-[#6B7280]">
-              Emergentes vs. EE. UU. (EEM/SPY · P2A)
+              {kpis.iwm_spy_3y_pct != null
+                ? "Small vs. Large (IWM/SPY · P3A)"
+                : "Tech vs. Consumo Básico (XLK/XLP · P2A)"}
             </div>
-            <div className={`text-[20px] leading-tight font-bold tabular-nums ${pctTone(kpis.eem_spy_2y_pct)}`}>
-              {kpis.eem_spy_2y_pct !== null && kpis.eem_spy_2y_pct !== undefined
-                ? `${kpis.eem_spy_2y_pct.toFixed(0)}%`
+            <div
+              className={`text-[20px] leading-tight font-bold tabular-nums ${pctTone(
+                kpis.iwm_spy_3y_pct ?? kpis.xlk_xlp_2y_pct
+              )}`}
+            >
+              {kpis.iwm_spy_3y_pct != null
+                ? `${kpis.iwm_spy_3y_pct.toFixed(0)}%`
+                : kpis.xlk_xlp_2y_pct !== null
+                ? `${kpis.xlk_xlp_2y_pct.toFixed(0)}%`
                 : "N/D"}
             </div>
           </div>
 
           <div>
             <div className="text-[11px] font-medium text-[#6B7280]">
-              Tech vs. Consumo Básico (XLK/XLP · P2A)
+              {kpis.eem_spy_3y_pct != null
+                ? "Emergentes vs. EE. UU. (EEM/SPY · P3A)"
+                : "Emergentes vs. EE. UU. (EEM/SPY · P2A)"}
             </div>
-            <div className={`text-[20px] leading-tight font-bold tabular-nums ${pctTone(kpis.xlk_xlp_2y_pct)}`}>
-              {kpis.xlk_xlp_2y_pct !== null ? `${kpis.xlk_xlp_2y_pct.toFixed(0)}%` : "N/D"}
+            <div
+              className={`text-[20px] leading-tight font-bold tabular-nums ${pctTone(
+                kpis.eem_spy_3y_pct ?? kpis.eem_spy_2y_pct
+              )}`}
+            >
+              {(kpis.eem_spy_3y_pct ?? kpis.eem_spy_2y_pct) != null
+                ? `${(kpis.eem_spy_3y_pct ?? kpis.eem_spy_2y_pct)!.toFixed(0)}%`
+                : "N/D"}
             </div>
           </div>
         </div>

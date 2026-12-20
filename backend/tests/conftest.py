@@ -188,6 +188,11 @@ def generate_synthetic_raw_data(
         index=dates,
         name="BAA10Y",
     )
+    fred["CCSA"] = pd.Series(
+        np.clip(1_750_000.0 + np.cumsum(rng_extra.normal(0.0, 18_000.0, size=len(sat_dates))), 1_300_000.0, 2_800_000.0),
+        index=sat_dates,
+        name="CCSA",
+    )
 
     assert set(fred.keys()) == set(FRED_SERIES)
 

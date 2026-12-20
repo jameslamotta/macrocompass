@@ -135,6 +135,103 @@ def classify_bofa_sentiment(
     return {"key": "euforia", "label": "Euforia", "tone": "red"}
 
 
+_MODULE_SENTIMENT_LABELS: dict[str, tuple[str, str, str, str, str]] = {
+    "liquidity": (
+        "Inyección / Soporte",
+        "Holgada",
+        "Neutral",
+        "Tensión / Drenaje",
+        "Drenaje Severo",
+    ),
+    "real_rates": (
+        "Alivio Monetario",
+        "Acomodaticio",
+        "Neutral",
+        "Restrictivo",
+        "Choque Restrictivo",
+    ),
+    "economic_growth": (
+        "Contracción",
+        "Desaceleración",
+        "Neutral",
+        "Sobrecalentado",
+        "Recalentamiento",
+    ),
+    "inflation": (
+        "Desinflación",
+        "Moderándose",
+        "Neutral",
+        "Presión Alta",
+        "Sobrecalentada",
+    ),
+    "price_of_risk": (
+        "Pánico Crediticio",
+        "Estrés Crediticio",
+        "Normal",
+        "Spreads Estrechos",
+        "Complacencia",
+    ),
+    "macro": (
+        "Soporte / Estrés",
+        "Favorable / Miedo",
+        "Neutral",
+        "Presión / Calor",
+        "Riesgo Techo",
+    ),
+    "tech_extension": (
+        "Capitulación",
+        "Bajista",
+        "Neutral",
+        "Calentamiento",
+        "Euforia",
+    ),
+    "market_breadth": (
+        "Capitulación",
+        "Bajista",
+        "Neutral",
+        "Calentamiento",
+        "Euforia",
+    ),
+    "volatility": (
+        "Capitulación",
+        "Bajista",
+        "Neutral",
+        "Calentamiento",
+        "Euforia",
+    ),
+    "cyclicals_defensives": (
+        "Capitulación",
+        "Bajista",
+        "Neutral",
+        "Calentamiento",
+        "Euforia",
+    ),
+}
+
+
+def classify_module_sentiment(
+    mod_id: str,
+    score: float | None,
+    cap_max: float = 25.0,
+    euph_min: float = 76.0,
+) -> dict[str, str]:
+    """Clasifica un score 0-100 con etiquetas fieles al dominio de cada módulo (nunca 'Alcista' en Macro)."""
+    if score is None or math.isnan(score):
+        return {"key": "nd", "label": "N/D", "tone": "slate"}
+    labels = _MODULE_SENTIMENT_LABELS.get(mod_id)
+    if labels is None:
+        return classify_bofa_sentiment(score, cap_max=cap_max, euph_min=euph_min)
+    if score < cap_max:
+        return {"key": "capitulacion", "label": labels[0], "tone": "green"}
+    if score < 40.0:
+        return {"key": "bajista", "label": labels[1], "tone": "teal"}
+    if score < 65.0:
+        return {"key": "neutral", "label": labels[2], "tone": "slate"}
+    if score < euph_min:
+        return {"key": "calentamiento", "label": labels[3], "tone": "amber"}
+    return {"key": "euforia", "label": labels[4], "tone": "red"}
+
+
 def compute_ticker_signals(
     scored: pd.DataFrame,
     ticker: str = "QQQ",
@@ -496,65 +593,60 @@ def compute_module_scores_and_composite(
     )
     th = cfg.get("thresholds", {})
     expz_cfg = cfg.get("expz_standardization") or {}
-    damp_strength = float(expz_cfg.get("hawkish_selloff_damping", 0.0))
 
     scored = ind.copy()
 
     # ==================================================================
     # BLOQUE A — MACROECONOMÍA PURA & POLÍTICA MONETARIA (65%)
+    # Cero inputs de renta variable (ni QQQ, ni SPY, ni ^VXN)
     # ==================================================================
 
     # ------------------------------------------------------------------
-    # M1: Liquidez Neta de la Fed (60%) + NFCI (40%)
+    # M1: Liquidez Neta suavizada MA20 (55%) + NFCI nivel (30%) + Δ3M (15%)
     # ------------------------------------------------------------------
+    net_liq_roc_s = _col_or_nan(ind, "net_liq_roc_3m_smooth_pct").combine_first(
+        _col_or_nan(ind, "net_liq_roc_3m_pct")
+    )
     liq_roc_score = piecewise_score(
-        _col_or_nan(ind, "net_liq_roc_3m_pct"),
+        net_liq_roc_s,
         xp=[-8.0, -4.0, -1.5, 0.0, 2.5, 6.0, 12.0],
         fp=[95.0, 84.0, 70.0, 52.0, 38.0, 20.0, 5.0],
     )
-    if damp_strength <= 0.0:
-        liq_adj = liq_roc_score
-    else:
-        market_height_factor = piecewise_score(
-            _col_or_nan(ind, "qqq_dist_sma200_pct"),
-            xp=[-15.0, -8.0, 0.0, 8.0, 16.0],
-            fp=[15.0, 30.0, 55.0, 85.0, 100.0],
-        ) / 100.0
-        eff1 = (damp_strength * market_height_factor + (1.0 - damp_strength)).clip(0.0, 1.0)
-        qqq_near_high = (
-            ind["qqq_near_3m_high"].fillna(False)
-            if "qqq_near_3m_high" in ind.columns
-            else pd.Series(False, index=ind.index, dtype=bool)
-        )
-        net_liq_roc = _col_or_nan(ind, "net_liq_roc_3m_pct")
-        contracting_at_highs = net_liq_roc.notna() & (net_liq_roc < 0.0) & qqq_near_high
-        liq_adj = pd.Series(
-            np.where(
-                liq_roc_score.notna(),
-                np.where(
-                    eff1.notna() & (liq_roc_score > 50.0),
-                    50.0 + (liq_roc_score - 50.0) * eff1,
-                    liq_roc_score,
-                )
-                + np.where(contracting_at_highs, 10.0 * damp_strength, 0.0),
-                np.nan,
-            ),
-            index=ind.index,
-            dtype=float,
-        ).clip(0.0, 100.0)
-
-    nfci_score = piecewise_score(
-        _col_or_nan(ind, "nfci"),
+    nfci_s = _col_or_nan(ind, "nfci")
+    # Atenuación puramente macro: si NFCI ya muestra estrés de financiación (>0),
+    # el drenaje pasado de balance no debe inflar M1 hacia "complacencia/techo".
+    nfci_stress_att = piecewise_score(nfci_s, xp=[0.0, 0.25, 0.75], fp=[1.0, 0.70, 0.20]).fillna(1.0)
+    liq_eff = pd.Series(
+        np.where(
+            liq_roc_score.notna(),
+            np.where(liq_roc_score > 50.0, 50.0 + (liq_roc_score - 50.0) * nfci_stress_att, liq_roc_score),
+            np.nan,
+        ),
+        index=ind.index,
+        dtype=float,
+    ).clip(0.0, 100.0)
+    nfci_level_score = piecewise_score(
+        nfci_s,
         xp=[-0.85, -0.60, -0.40, -0.15, 0.10, 0.50, 1.20],
         fp=[88.0, 68.0, 50.0, 35.0, 20.0, 6.0, 0.0],
     )
-    scored["score_liquidity"] = _weighted_blend([(liq_adj, 0.60), (nfci_score, 0.40)])
+    nfci_mom_score = piecewise_score(
+        _col_or_nan(ind, "nfci_chg_3m"),
+        xp=[-0.40, -0.15, 0.0, 0.15, 0.35, 0.70],
+        fp=[78.0, 62.0, 50.0, 38.0, 22.0, 6.0],
+    )
+    scored["score_liquidity"] = _weighted_blend(
+        [(liq_eff, 0.55), (nfci_level_score, 0.30), (nfci_mom_score, 0.15)]
+    )
 
     # ------------------------------------------------------------------
-    # M2: Política Monetaria (DGS2-EFFR) y Tipos Reales (DFII10)
+    # M2: Política Monetaria (DGS2-EFFR), Tipos Reales (DFII10) y Curva (T10Y2Y)
     # ------------------------------------------------------------------
+    shock_s = _col_or_nan(ind, "dfii10_blend_shock_bp").combine_first(
+        _col_or_nan(ind, "dfii10_max_shock_bp")
+    )
     rate_shock_score = piecewise_score(
-        _col_or_nan(ind, "dfii10_max_shock_bp"),
+        shock_s,
         xp=[-65.0, -35.0, -15.0, 0.0, 20.0, 35.0, 55.0, 80.0],
         fp=[5.0, 18.0, 34.0, 46.0, 62.0, 82.0, 94.0, 100.0],
     )
@@ -568,11 +660,22 @@ def compute_module_scores_and_composite(
         xp=[-120.0, -70.0, -40.0, 0.0, 25.0, 40.0, 80.0, 140.0],
         fp=[5.0, 18.0, 30.0, 48.0, 62.0, 74.0, 86.0, 96.0],
     )
+    t10y2y_score = piecewise_score(
+        _col_or_nan(ind, "t10y2y"),
+        xp=[-1.00, -0.50, -0.10, 0.25, 0.75, 1.50],
+        fp=[86.0, 74.0, 62.0, 50.0, 34.0, 18.0],
+    )
     m2_base = _weighted_blend(
-        [(rate_shock_score, 0.48), (rate_level_score, 0.22), (policy_spread_score, 0.30)]
+        [
+            (rate_shock_score, 0.40),
+            (rate_level_score, 0.20),
+            (policy_spread_score, 0.28),
+            (t10y2y_score, 0.12),
+        ]
     )
 
     sahm_s = _col_or_nan(ind, "sahm")
+    dfii10_1m = _col_or_nan(ind, "dfii10_chg_1m_bp")
     dfii10_3m = _col_or_nan(ind, "dfii10_chg_3m_bp")
     dfii10_max_shock = _col_or_nan(ind, "dfii10_max_shock_bp")
 
@@ -583,28 +686,16 @@ def compute_module_scores_and_composite(
         np.minimum(m2_base, 22.0),
         m2_base,
     )
-    acute_rate_shock = dfii10_max_shock.notna() & (
-        dfii10_max_shock >= float(th.get("real_rates_shock_bp", 35.0))
+    acute_rate_shock = (
+        dfii10_max_shock.notna()
+        & (dfii10_max_shock >= float(th.get("real_rates_shock_bp", 35.0)))
+        & (dfii10_1m.isna() | (dfii10_1m > 0.0))
     )
     m2_adjusted = np.where(acute_rate_shock & ~sahm_recession, np.maximum(m2_adjusted, 78.0), m2_adjusted)
-    m2_raw = pd.Series(m2_adjusted, index=ind.index, dtype=float).clip(0.0, 100.0)
-    if damp_strength <= 0.0:
-        scored["score_real_rates"] = m2_raw
-    else:
-        selloff_height_factor = piecewise_score(
-            _col_or_nan(ind, "qqq_dist_sma200_pct"),
-            xp=[-15.0, -8.0, -2.0, 4.0],
-            fp=[15.0, 30.0, 62.0, 100.0],
-        ) / 100.0
-        eff2 = (damp_strength * selloff_height_factor + (1.0 - damp_strength)).clip(0.0, 1.0)
-        scored["score_real_rates"] = pd.Series(
-            np.where(m2_raw.notna(), np.where(eff2.notna() & (m2_raw > 50.0), 50.0 + (m2_raw - 50.0) * eff2, m2_raw), np.nan),
-            index=ind.index,
-            dtype=float,
-        ).clip(0.0, 100.0)
+    scored["score_real_rates"] = pd.Series(m2_adjusted, index=ind.index, dtype=float).clip(0.0, 100.0)
 
     # ------------------------------------------------------------------
-    # M3: Crecimiento Económico, Actividad y Empleo (3Ps: Profits)
+    # M3: Crecimiento Económico, Actividad (WEI) y Empleo (ICSA + CCSA)
     # ------------------------------------------------------------------
     cfnai_s = _col_or_nan(ind, "cfnai")
     cfnai_score = piecewise_score(
@@ -617,10 +708,29 @@ def compute_module_scores_and_composite(
         xp=[-8.0, -3.5, -1.0, 1.0, 3.0, 5.5, 9.0],
         fp=[4.0, 16.0, 34.0, 50.0, 68.0, 84.0, 95.0],
     )
-    icsa_score = piecewise_score(
+    icsa_yoy_score = piecewise_score(
+        _col_or_nan(ind, "icsa_yoy_pct"),
+        xp=[-15.0, -5.0, 0.0, 8.0, 18.0, 35.0, 70.0],
+        fp=[82.0, 68.0, 56.0, 44.0, 28.0, 14.0, 2.0],
+    )
+    ccsa_yoy_score = piecewise_score(
+        _col_or_nan(ind, "ccsa_yoy_pct"),
+        xp=[-15.0, -5.0, 0.0, 8.0, 18.0, 35.0, 70.0],
+        fp=[82.0, 68.0, 56.0, 44.0, 28.0, 14.0, 2.0],
+    )
+    icsa_min_score = piecewise_score(
         _col_or_nan(ind, "icsa_vs_52w_min_pct"),
         xp=[0.0, 4.0, 10.0, 18.0, 30.0, 50.0, 90.0],
-        fp=[82.0, 72.0, 56.0, 38.0, 20.0, 8.0, 0.0],
+        fp=[74.0, 66.0, 54.0, 38.0, 20.0, 8.0, 0.0],
+    )
+    labor_score = _weighted_blend(
+        [(icsa_yoy_score, 0.40), (ccsa_yoy_score, 0.35), (icsa_min_score, 0.25)]
+    )
+    wei_s = _col_or_nan(ind, "wei_4w_ma").combine_first(_col_or_nan(ind, "wei"))
+    wei_score = piecewise_score(
+        wei_s,
+        xp=[-4.0, -1.5, 0.0, 1.5, 2.5, 4.0, 6.0],
+        fp=[4.0, 16.0, 32.0, 48.0, 62.0, 78.0, 94.0],
     )
     permit_score = piecewise_score(
         _col_or_nan(ind, "permit_yoy_pct"),
@@ -629,9 +739,10 @@ def compute_module_scores_and_composite(
     )
     m3_growth_base = _weighted_blend(
         [
-            (cfnai_score, 0.35),
-            (indpro_score, 0.25),
-            (icsa_score, 0.25),
+            (cfnai_score, 0.25),
+            (indpro_score, 0.20),
+            (labor_score, 0.25),
+            (wei_score, 0.15),
             (permit_score, 0.15),
         ]
     )
@@ -647,242 +758,240 @@ def compute_module_scores_and_composite(
     ).clip(0.0, 100.0)
 
     # ------------------------------------------------------------------
-    # M4: Inflación y Expectativas de Precios (3Ps: Policy)
+    # M4: Inflación (Core PCE + Core CPI) y Expectativas (T5YIE + T5YIFR)
     # ------------------------------------------------------------------
+    pce_yoy_s = _col_or_nan(ind, "core_pce_yoy_pct")
+    pce_3m_s = _col_or_nan(ind, "core_pce_3m_ann_pct")
     pce_yoy_score = piecewise_score(
-        _col_or_nan(ind, "core_pce_yoy_pct"),
+        pce_yoy_s,
         xp=[1.0, 1.6, 2.0, 2.4, 2.8, 3.5, 4.8],
         fp=[12.0, 26.0, 42.0, 58.0, 74.0, 88.0, 98.0],
     )
     pce_3m_score = piecewise_score(
-        _col_or_nan(ind, "core_pce_3m_ann_pct"),
+        pce_3m_s,
         xp=[0.5, 1.5, 2.0, 2.6, 3.2, 4.2, 5.5],
         fp=[10.0, 26.0, 42.0, 58.0, 76.0, 90.0, 98.0],
     )
+    cpi_yoy_score = piecewise_score(
+        _col_or_nan(ind, "core_cpi_yoy_pct"),
+        xp=[1.2, 1.8, 2.3, 2.7, 3.2, 4.0, 5.2],
+        fp=[12.0, 26.0, 42.0, 58.0, 74.0, 88.0, 98.0],
+    )
+    cpi_3m_score = piecewise_score(
+        _col_or_nan(ind, "core_cpi_3m_ann_pct"),
+        xp=[0.8, 1.7, 2.3, 2.9, 3.5, 4.5, 5.8],
+        fp=[10.0, 26.0, 42.0, 58.0, 76.0, 90.0, 98.0],
+    )
+    cpi_blend_score = _weighted_blend([(cpi_yoy_score, 0.60), (cpi_3m_score, 0.40)])
     t5yie_level_score = piecewise_score(
         _col_or_nan(ind, "t5yie"),
         xp=[1.0, 1.5, 1.9, 2.2, 2.5, 2.8, 3.3],
         fp=[6.0, 18.0, 36.0, 52.0, 68.0, 84.0, 96.0],
+    )
+    t5yifr_score = piecewise_score(
+        _col_or_nan(ind, "t5yifr"),
+        xp=[1.4, 1.8, 2.1, 2.3, 2.55, 2.85, 3.2],
+        fp=[8.0, 22.0, 40.0, 54.0, 70.0, 86.0, 96.0],
     )
     t5yie_mom_score = piecewise_score(
         _col_or_nan(ind, "t5yie_chg_3m_bp"),
         xp=[-60.0, -30.0, -10.0, 0.0, 15.0, 35.0, 60.0],
         fp=[6.0, 20.0, 38.0, 50.0, 66.0, 82.0, 95.0],
     )
-    m4_raw = _weighted_blend(
+    # Limitar alivio por caída de breakevens cuando la inflación realizada sigue caliente y acelerando
+    sticky_hot_pce = (
+        pce_yoy_s.notna() & (pce_yoy_s >= 3.0) & pce_3m_s.notna() & (pce_3m_s >= pce_yoy_s)
+    )
+    t5yie_mom_eff = pd.Series(
+        np.where(t5yie_mom_score.notna() & sticky_hot_pce, np.maximum(t5yie_mom_score, 45.0), t5yie_mom_score),
+        index=ind.index,
+        dtype=float,
+    )
+    scored["score_inflation"] = _weighted_blend(
         [
-            (pce_yoy_score, 0.35),
-            (pce_3m_score, 0.25),
-            (t5yie_level_score, 0.25),
-            (t5yie_mom_score, 0.15),
+            (pce_yoy_score, 0.25),
+            (pce_3m_score, 0.20),
+            (cpi_blend_score, 0.18),
+            (t5yie_level_score, 0.14),
+            (t5yifr_score, 0.13),
+            (t5yie_mom_eff, 0.10),
         ]
     )
-    if damp_strength <= 0.0:
-        scored["score_inflation"] = m4_raw
-    else:
-        selloff_height_factor = piecewise_score(
-            _col_or_nan(ind, "qqq_dist_sma200_pct"),
-            xp=[-15.0, -8.0, -2.0, 4.0],
-            fp=[15.0, 30.0, 62.0, 100.0],
-        ) / 100.0
-        eff4 = (0.85 * damp_strength * selloff_height_factor + (1.0 - 0.85 * damp_strength)).clip(0.0, 1.0)
-        scored["score_inflation"] = pd.Series(
-            np.where(m4_raw.notna(), np.where(eff4.notna() & (m4_raw > 50.0), 50.0 + (m4_raw - 50.0) * eff4, m4_raw), np.nan),
-            index=ind.index,
-            dtype=float,
-        ).clip(0.0, 100.0)
 
     # ------------------------------------------------------------------
-    # M5: Estrés Crediticio y Financiero — "The Price of Risk"
-    # Base estructural (STLFSI4, SLOOS, ETFs 126d) + V4.1 (duración/carry 252d/63d + OAS asimétrico)
+    # M5: Estrés Crediticio y Financiero — 100% Puro Crédito/Bonos (continuo)
+    # Polaridad contrarian: 0 = pánico/estrés máximo (compra), 100 = complacencia (venta)
     # ------------------------------------------------------------------
+    stlfsi_s = _col_or_nan(ind, "stlfsi4")
     stlfsi_score = piecewise_score(
-        _col_or_nan(ind, "stlfsi4"),
+        stlfsi_s,
         xp=[-0.85, -0.45, -0.10, 0.30, 0.85, 1.50, 2.80],
         fp=[88.0, 70.0, 52.0, 36.0, 20.0, 8.0, 0.0],
     )
+    baa_lvl = piecewise_score(
+        _col_or_nan(ind, "baa10y_bp"),
+        xp=[135.0, 165.0, 200.0, 250.0, 320.0, 420.0],
+        fp=[88.0, 72.0, 54.0, 34.0, 16.0, 2.0],
+    )
+    baa_chg = piecewise_score(
+        _col_or_nan(ind, "baa10y_chg_3m_bp"),
+        xp=[-45.0, -20.0, 0.0, 20.0, 45.0, 90.0],
+        fp=[88.0, 70.0, 52.0, 36.0, 18.0, 2.0],
+    )
+    baa_score = _weighted_blend([(baa_lvl, 0.70), (baa_chg, 0.30)])
     sloos_score = piecewise_score(
         _col_or_nan(ind, "sloos_ci"),
         xp=[-25.0, -8.0, 5.0, 20.0, 40.0, 65.0],
         fp=[86.0, 68.0, 52.0, 34.0, 16.0, 4.0],
     )
-    hyg_ief_dd_score = piecewise_score(
-        _col_or_nan(ind, "hyg_ief_dd126_pct"),
-        xp=[-18.0, -11.0, -6.5, -3.5, -1.5, -0.3],
-        fp=[0.0, 14.0, 34.0, 56.0, 76.0, 92.0],
+    dd252_hy = _col_or_nan(ind, "hy_dur_dd252_pct").combine_first(_col_or_nan(ind, "hyg_ief_dd126_pct"))
+    roc63_hy = _col_or_nan(ind, "hy_dur_roc63_pct")
+    dd252_ig = _col_or_nan(ind, "ig_dur_dd252_pct").combine_first(_col_or_nan(ind, "hyg_lqd_dd126_pct"))
+    s_hy_dd = piecewise_score(
+        dd252_hy,
+        xp=[-16.0, -9.5, -5.5, -3.0, -1.2, -0.2],
+        fp=[0.0, 14.0, 32.0, 56.0, 80.0, 94.0],
     )
-    hyg_lqd_dd_score = piecewise_score(
-        _col_or_nan(ind, "hyg_lqd_dd126_pct"),
-        xp=[-12.0, -7.5, -4.5, -2.5, -1.0, -0.2],
-        fp=[0.0, 14.0, 34.0, 56.0, 76.0, 92.0],
+    s_hy_roc = piecewise_score(
+        roc63_hy,
+        xp=[-9.0, -4.5, -2.2, -0.5, 0.6, 2.5],
+        fp=[0.0, 15.0, 32.0, 56.0, 76.0, 92.0],
+    )
+    s_hy_dur = _weighted_blend([(s_hy_dd, 0.60), (s_hy_roc, 0.40)])
+    s_ig_dd = piecewise_score(
+        dd252_ig,
+        xp=[-11.0, -6.0, -3.2, -1.5, -0.6, -0.1],
+        fp=[0.0, 16.0, 34.0, 58.0, 80.0, 94.0],
     )
     emb_ief_dd_score = piecewise_score(
         _col_or_nan(ind, "emb_ief_dd126_pct"),
         xp=[-16.0, -10.0, -6.0, -3.0, -1.2, -0.2],
         fp=[0.0, 14.0, 34.0, 56.0, 76.0, 92.0],
     )
+    s_ig_em = _weighted_blend([(s_ig_dd, 0.60), (emb_ief_dd_score, 0.40)])
+
     m5_base = _weighted_blend(
         [
-            (stlfsi_score, 0.35),
-            (sloos_score, 0.20),
-            (hyg_ief_dd_score, 0.20),
-            (hyg_lqd_dd_score, 0.15),
-            (emb_ief_dd_score, 0.10),
+            (stlfsi_score, 0.25),
+            (baa_score, 0.18),
+            (sloos_score, 0.12),
+            (s_hy_dur, 0.25),
+            (s_ig_em, 0.20),
         ]
+    )
+
+    hy_oas_s = _col_or_nan(ind, "hy_oas_bp")
+    hy_chg3_s = _col_or_nan(ind, "hy_chg_3m_bp")
+    ccc_oas_s = _col_or_nan(ind, "ccc_oas_bp")
+    bbb_oas_s = _col_or_nan(ind, "bbb_oas_bp")
+    ccc_hy_s = _col_or_nan(ind, "ccc_hy_spread_bp").combine_first(ccc_oas_s - hy_oas_s)
+
+    s_hy_oas = piecewise_score(hy_oas_s, xp=[260.0, 310.0, 370.0, 430.0, 520.0, 680.0], fp=[94.0, 78.0, 54.0, 30.0, 14.0, 2.0])
+    s_hy_chg = piecewise_score(hy_chg3_s, xp=[-80.0, -30.0, 0.0, 45.0, 95.0, 175.0], fp=[90.0, 74.0, 58.0, 34.0, 14.0, 4.0])
+    s_ccc_oas = piecewise_score(ccc_oas_s, xp=[700.0, 880.0, 1050.0, 1200.0, 1350.0, 1650.0], fp=[92.0, 74.0, 50.0, 24.0, 10.0, 2.0])
+    s_ccc_hy_disp = piecewise_score(ccc_hy_s, xp=[420.0, 560.0, 700.0, 850.0, 1000.0, 1250.0], fp=[90.0, 74.0, 54.0, 30.0, 12.0, 2.0])
+    s_bbb_oas = piecewise_score(bbb_oas_s, xp=[85.0, 105.0, 125.0, 145.0, 180.0, 240.0], fp=[92.0, 74.0, 46.0, 24.0, 10.0, 2.0])
+    s_oas_stress = _weighted_blend(
+        [
+            (s_hy_oas, 0.25),
+            (s_hy_chg, 0.25),
+            (s_ccc_oas, 0.20),
+            (s_ccc_hy_disp, 0.15),
+            (s_bbb_oas, 0.15),
+        ]
+    )
+
+    # Mezcla continua asimétrica (sin saltos binarios ni dependencia de QQQ)
+    w_oas = piecewise_score(s_oas_stress, xp=[25.0, 42.0, 58.0], fp=[0.70, 0.45, 0.0]).fillna(0.0)
+    m5_cont = pd.Series(
+        np.where(
+            m5_base.notna() & s_oas_stress.notna(),
+            (1.0 - w_oas) * m5_base + w_oas * np.minimum(m5_base, s_oas_stress),
+            np.where(m5_base.notna(), m5_base, s_oas_stress),
+        ),
+        index=ind.index,
+        dtype=float,
     )
     credit_cap = (
         ind["credit_stress_cap_10y"].fillna(False)
         if "credit_stress_cap_10y" in ind.columns
-        else (
-            ind["credit_priority_buy"].fillna(False)
-            if "credit_priority_buy" in ind.columns
-            else pd.Series(False, index=ind.index, dtype=bool)
-        )
+        else pd.Series(False, index=ind.index, dtype=bool)
     )
-    m5_struct = pd.Series(
-        np.where(m5_base.notna() & credit_cap, np.minimum(m5_base, 16.0), m5_base),
+    sys_cap = (
+        credit_cap
+        | (hy_oas_s.notna() & (hy_oas_s > 500.0))
+        | (stlfsi_s.notna() & (stlfsi_s > 1.5))
+        | (dd252_hy.notna() & (dd252_hy <= -10.0))
+    ).fillna(False)
+    scored["score_price_of_risk"] = pd.Series(
+        np.where(m5_cont.notna() & sys_cap, np.minimum(m5_cont, 16.0), m5_cont),
         index=ind.index,
         dtype=float,
     ).clip(0.0, 100.0)
-
-    # Ancla estructural ExpZ (preserva techos / Rojo / Ámbar idénticos)
-    m1_struct = scored["score_liquidity"].copy()
-    m2_struct = scored["score_real_rates"].copy()
-    m3_struct = scored["score_economic_growth"].copy()
-    m4_struct = scored["score_inflation"].copy()
-
-    if bool(expz_cfg.get("macro_stress_transmission", True)) and damp_strength <= 0.0:
-        dd252_hy = (
-            _col_or_nan(ind, "hy_dur_dd252_pct")
-            if "hy_dur_dd252_pct" in ind.columns
-            else _col_or_nan(ind, "hyg_ief_dd126_pct")
-        )
-        roc63_hy = _col_or_nan(ind, "hy_dur_roc63_pct")
-        dd252_ig = (
-            _col_or_nan(ind, "ig_dur_dd252_pct")
-            if "ig_dur_dd252_pct" in ind.columns
-            else _col_or_nan(ind, "hyg_lqd_dd126_pct")
-        )
-
-        s_hy_dd = piecewise_score(dd252_hy, xp=[-16.0, -9.5, -5.5, -3.0, -1.2, -0.2], fp=[0.0, 14.0, 32.0, 56.0, 80.0, 94.0])
-        s_hy_roc = piecewise_score(roc63_hy, xp=[-9.0, -4.5, -2.2, -0.5, 0.6, 2.5], fp=[0.0, 15.0, 32.0, 56.0, 76.0, 92.0])
-        s_ig_dd = piecewise_score(dd252_ig, xp=[-11.0, -6.0, -3.2, -1.5, -0.6, -0.1], fp=[0.0, 16.0, 34.0, 58.0, 80.0, 94.0])
-
-        hy_oas_s = _col_or_nan(ind, "hy_oas_bp")
-        hy_chg3_s = _col_or_nan(ind, "hy_chg_3m_bp")
-        ccc_oas_s = _col_or_nan(ind, "ccc_oas_bp")
-        bbb_oas_s = _col_or_nan(ind, "bbb_oas_bp")
-        sloos_s = _col_or_nan(ind, "sloos_ci")
-        cred_prio = (
-            ind["credit_priority_buy"].fillna(False).astype(bool)
-            if "credit_priority_buy" in ind.columns
-            else pd.Series(False, index=ind.index, dtype=bool)
-        )
-
-        s_hy_oas = piecewise_score(hy_oas_s, xp=[260.0, 310.0, 370.0, 430.0, 520.0, 680.0], fp=[94.0, 78.0, 54.0, 30.0, 14.0, 2.0])
-        s_hy_chg = piecewise_score(hy_chg3_s, xp=[-80.0, -30.0, 0.0, 50.0, 100.0, 180.0], fp=[90.0, 74.0, 58.0, 32.0, 14.0, 4.0])
-        s_ccc_oas = piecewise_score(ccc_oas_s, xp=[700.0, 880.0, 1050.0, 1200.0, 1350.0, 1650.0], fp=[92.0, 74.0, 50.0, 24.0, 10.0, 2.0])
-        s_bbb_oas = piecewise_score(bbb_oas_s, xp=[85.0, 105.0, 125.0, 145.0, 180.0, 240.0], fp=[92.0, 74.0, 46.0, 24.0, 10.0, 2.0])
-        s_oas_stress = _weighted_blend([(s_hy_oas, 0.30), (s_hy_chg, 0.25), (s_ccc_oas, 0.25), (s_bbb_oas, 0.20)])
-
-        m5_core = _weighted_blend(
-            [(stlfsi_score, 0.30), (sloos_score, 0.20), (s_hy_dd, 0.20), (s_hy_roc, 0.15), (s_ig_dd, 0.15)]
-        )
-        oas_stressed_mask = (
-            (hy_oas_s.notna() & (hy_oas_s >= 350.0))
-            | (hy_chg3_s.notna() & (hy_chg3_s >= 45.0))
-            | (ccc_oas_s.notna() & (ccc_oas_s >= 1150.0))
-            | (bbb_oas_s.notna() & (bbb_oas_s >= 120.0))
-            | cred_prio
-        ).fillna(False)
-        m5_stressed = pd.Series(
-            np.where(oas_stressed_mask & s_oas_stress.notna(), np.minimum(m5_core, 0.40 * m5_core + 0.60 * s_oas_stress), m5_core),
-            index=ind.index,
-            dtype=float,
-        )
-        sys_cap = (credit_cap | (hy_oas_s.notna() & (hy_oas_s > 500.0)) | (dd252_hy.notna() & (dd252_hy <= -10.0))).fillna(False)
-        sel_cap = (cred_prio | (dd252_hy.notna() & (dd252_hy <= -6.0) & sloos_s.notna() & (sloos_s >= 20.0))).fillna(False)
-        m5_stressed = pd.Series(
-            np.where(
-                m5_stressed.notna() & sys_cap,
-                np.minimum(m5_stressed, 16.0),
-                np.where(m5_stressed.notna() & sel_cap, np.minimum(m5_stressed, 22.0), m5_stressed),
-            ),
-            index=ind.index,
-            dtype=float,
-        ).clip(0.0, 100.0)
-
-        s_eq_gate = piecewise_score(_col_or_nan(ind, "qqq_dist_sma200_pct"), xp=[-10.0, -4.5, -1.5], fp=[1.0, 0.80, 0.0]).fillna(0.0)
-        s_cred_gate = piecewise_score(m5_stressed, xp=[18.0, 28.0, 44.0], fp=[1.0, 0.80, 0.0]).fillna(0.0)
-        s_vol_gate = piecewise_score(_col_or_nan(ind, "vxn"), xp=[25.0, 30.0, 36.0], fp=[0.0, 0.70, 1.0]).fillna(0.0)
-        stress_alpha = (s_eq_gate * np.maximum(s_cred_gate, s_vol_gate)).clip(0.0, 1.0)
-        credit_alpha = np.maximum(stress_alpha, oas_stressed_mask.astype(float) * s_cred_gate).clip(0.0, 1.0)
-
-        rate_3m_s = piecewise_score(
-            dfii10_3m,
-            xp=[-65.0, -35.0, -15.0, 0.0, 20.0, 35.0, 55.0, 80.0],
-            fp=[5.0, 18.0, 34.0, 46.0, 62.0, 80.0, 92.0, 98.0],
-        )
-        m2_no_spike = _weighted_blend([(rate_3m_s, 0.45), (rate_level_score, 0.25), (policy_spread_score, 0.30)])
-        m2_no_spike = pd.Series(
-            np.where(sahm_recession & rates_falling, np.minimum(m2_no_spike, 22.0), m2_no_spike),
-            index=ind.index,
-            dtype=float,
-        ).clip(0.0, 100.0)
-
-        t5_lvl_s = piecewise_score(
-            _col_or_nan(ind, "t5yie"),
-            xp=[1.0, 1.5, 1.9, 2.2, 2.5, 2.8, 3.3],
-            fp=[6.0, 18.0, 36.0, 50.0, 68.0, 84.0, 96.0],
-        )
-        m4_fast = _weighted_blend([(pce_yoy_score, 0.25), (pce_3m_score, 0.25), (t5_lvl_s, 0.30), (t5yie_mom_score, 0.20)])
-
-        def _blend_stress(m_top: pd.Series, m_clean: pd.Series, k_flip: float, pivot: float) -> pd.Series:
-            excess = (m_clean - pivot).clip(lower=0.0)
-            m_st = (m_clean - (1.0 + k_flip) * excess).clip(0.0, 100.0)
-            return pd.Series(
-                np.where(m_top.notna() & m_st.notna(), (1.0 - stress_alpha) * m_top + stress_alpha * m_st, m_top),
-                index=ind.index,
-                dtype=float,
-            ).clip(0.0, 100.0)
-
-        scored["score_liquidity"] = _blend_stress(m1_struct, m1_struct, k_flip=0.45, pivot=48.0)
-        scored["score_real_rates"] = _blend_stress(m2_struct, m2_no_spike, k_flip=0.60, pivot=46.0)
-        scored["score_inflation"] = _blend_stress(m4_struct, m4_fast, k_flip=0.45, pivot=48.0)
-        scored["score_price_of_risk"] = pd.Series(
-            np.where(
-                m5_struct.notna() & m5_stressed.notna(),
-                (1.0 - credit_alpha) * m5_struct + credit_alpha * m5_stressed,
-                np.where(m5_struct.notna(), m5_struct, m5_stressed),
-            ),
-            index=ind.index,
-            dtype=float,
-        ).clip(0.0, 100.0)
-    else:
-        scored["score_price_of_risk"] = m5_struct
 
     # ==================================================================
     # BLOQUE B — MERCADO, POSICIONAMIENTO Y TÉCNICOS (35%)
     # ==================================================================
 
     # ------------------------------------------------------------------
-    # M6: Sobreextensión Tech (QQQ), Semis (SMH) y Factor Growth (IWF/IWD)
+    # M6: Sobreextensión Tech (QQQ), Semis (SMH) ajustada por vol + IWF/IWD 5A + RSI14/SMA50
     # ------------------------------------------------------------------
     qqq_dist_s = _col_or_nan(ind, "qqq_dist_sma200_pct")
     smh_dist_s = _col_or_nan(ind, "smh_dist_sma200_pct")
-    qqq_ext_score = piecewise_score(
+    qqq_dist_sc = piecewise_score(
         qqq_dist_s,
         xp=[-20.0, -10.0, -4.0, 0.0, 8.0, 16.0, 24.0],
-        fp=[0.0, 12.0, 28.0, 44.0, 64.0, 86.0, 100.0],
+        fp=[0.0, 14.0, 34.0, 50.0, 68.0, 86.0, 100.0],
     )
-    smh_ext_score = piecewise_score(
+    qqq_vadj_sc = piecewise_score(
+        _col_or_nan(ind, "qqq_vol_adj_ext"),
+        xp=[-1.0, -0.50, -0.20, 0.0, 0.35, 0.70, 1.10],
+        fp=[0.0, 14.0, 34.0, 50.0, 68.0, 86.0, 100.0],
+    )
+    qqq_ext_score = _weighted_blend([(qqq_dist_sc, 0.50), (qqq_vadj_sc, 0.50)])
+
+    smh_dist_sc = piecewise_score(
         smh_dist_s,
         xp=[-28.0, -15.0, -6.0, 0.0, 12.0, 25.0, 38.0],
-        fp=[0.0, 12.0, 28.0, 44.0, 64.0, 86.0, 100.0],
+        fp=[0.0, 14.0, 34.0, 50.0, 68.0, 86.0, 100.0],
     )
-    growth_factor_score = _col_or_nan(ind, "iwf_iwd_2y_minmax").clip(0.0, 100.0)
+    smh_vadj_sc = piecewise_score(
+        _col_or_nan(ind, "smh_vol_adj_ext"),
+        xp=[-1.0, -0.50, -0.20, 0.0, 0.35, 0.70, 1.10],
+        fp=[0.0, 14.0, 34.0, 50.0, 68.0, 86.0, 100.0],
+    )
+    smh_ext_score = _weighted_blend([(smh_dist_sc, 0.50), (smh_vadj_sc, 0.50)])
+
+    growth_factor_score = _col_or_nan(ind, "iwf_iwd_5y_pct").combine_first(
+        _col_or_nan(ind, "iwf_iwd_2y_minmax")
+    ).clip(0.0, 100.0)
+    tech_tactical_score = _weighted_blend(
+        [
+            (
+                piecewise_score(
+                    _col_or_nan(ind, "qqq_dist_sma50_pct"),
+                    xp=[-12.0, -6.0, -2.0, 0.0, 4.0, 8.0, 13.0],
+                    fp=[2.0, 16.0, 36.0, 50.0, 68.0, 86.0, 98.0],
+                ),
+                0.50,
+            ),
+            (
+                piecewise_score(
+                    _col_or_nan(ind, "qqq_rsi14"),
+                    xp=[22.0, 32.0, 42.0, 50.0, 62.0, 72.0, 82.0],
+                    fp=[2.0, 16.0, 36.0, 50.0, 68.0, 86.0, 98.0],
+                ),
+                0.50,
+            ),
+        ]
+    )
     m6_base = _weighted_blend(
-        [(qqq_ext_score, 0.40), (smh_ext_score, 0.35), (growth_factor_score, 0.25)]
+        [
+            (qqq_ext_score, 0.35),
+            (smh_ext_score, 0.30),
+            (growth_factor_score, 0.20),
+            (tech_tactical_score, 0.15),
+        ]
     )
     deep_tech_washout = (
         (qqq_dist_s.notna() & (qqq_dist_s <= float(th.get("qqq_capitulation_pct", -10.0))))
@@ -895,11 +1004,37 @@ def compute_module_scores_and_composite(
     ).clip(0.0, 100.0)
 
     # ------------------------------------------------------------------
-    # M7: Amplitud US (60%) + Amplitud Global (40%) + prima por divergencia / estrechamiento
+    # M7: Amplitud US suavizada (50%) + Global FX-ajustada (32%) + Equal-Weight (18%)
     # ------------------------------------------------------------------
-    us_breadth = _col_or_nan(ind, "pct_sectors_above_sma200").clip(0.0, 100.0)
-    global_breadth = _col_or_nan(ind, "pct_global_above_sma200").clip(0.0, 100.0)
-    breadth_base = _weighted_blend([(us_breadth, 0.60), (global_breadth, 0.40)])
+    us_breadth = _col_or_nan(ind, "pct_sectors_smooth").combine_first(
+        _col_or_nan(ind, "pct_sectors_above_sma200")
+    ).clip(0.0, 100.0)
+    global_breadth = _col_or_nan(ind, "pct_global_smooth").combine_first(
+        _col_or_nan(ind, "pct_global_above_sma200")
+    ).clip(0.0, 100.0)
+    eq_wt_breadth = _weighted_blend(
+        [
+            (
+                piecewise_score(
+                    _col_or_nan(ind, "rsp_spy_roc_3m_pct"),
+                    xp=[-8.0, -4.0, -1.5, 0.0, 2.0, 5.0, 9.0],
+                    fp=[10.0, 24.0, 40.0, 50.0, 62.0, 78.0, 92.0],
+                ),
+                0.50,
+            ),
+            (
+                piecewise_score(
+                    _col_or_nan(ind, "qqqe_qqq_roc_3m_pct"),
+                    xp=[-10.0, -5.0, -2.0, 0.0, 2.5, 6.0, 10.0],
+                    fp=[10.0, 24.0, 40.0, 50.0, 62.0, 78.0, 92.0],
+                ),
+                0.50,
+            ),
+        ]
+    )
+    breadth_base = _weighted_blend(
+        [(us_breadth, 0.50), (global_breadth, 0.32), (eq_wt_breadth, 0.18)]
+    )
     breadth_scaled = piecewise_score(
         breadth_base,
         xp=[0.0, 15.0, 35.0, 55.0, 75.0, 90.0, 100.0],
@@ -925,34 +1060,66 @@ def compute_module_scores_and_composite(
     )
 
     # ------------------------------------------------------------------
-    # M8: Volatilidad Nasdaq (^VXN) y Estructura Temporal (^VIX / ^VIX3M)
+    # M8: Volatilidad (^VXN 40%, VIX/VIX3M EMA3 25%, ^VXN/^VIX 20%, QQQ RV20 15%)
     # ------------------------------------------------------------------
     vxn_score = piecewise_score(
         _col_or_nan(ind, "vxn"),
         xp=[13.0, 17.0, 20.0, 24.0, 32.0, 42.0],
         fp=[100.0, 85.0, 66.0, 45.0, 15.0, 0.0],
     )
+    term_s = _col_or_nan(ind, "vix_term_ema3").combine_first(_col_or_nan(ind, "vix_term_ratio"))
     term_score = piecewise_score(
-        _col_or_nan(ind, "vix_term_ratio"),
+        term_s,
         xp=[0.78, 0.85, 0.90, 0.95, 1.00, 1.15],
         fp=[100.0, 85.0, 66.0, 44.0, 15.0, 0.0],
     )
-    scored["score_volatility"] = _weighted_blend([(vxn_score, 0.55), (term_score, 0.45)])
+    vxn_vix_s = _col_or_nan(ind, "vxn_vix_ratio").combine_first(
+        _col_or_nan(ind, "vxn") / _col_or_nan(ind, "vix").replace(0.0, np.nan)
+    )
+    vxn_vix_score = piecewise_score(
+        vxn_vix_s,
+        xp=[1.05, 1.15, 1.23, 1.32, 1.42, 1.55],
+        fp=[92.0, 74.0, 56.0, 38.0, 20.0, 6.0],
+    )
+    qqq_rv20_score = piecewise_score(
+        _col_or_nan(ind, "qqq_rv20"),
+        xp=[10.0, 14.0, 18.0, 23.0, 30.0, 42.0],
+        fp=[96.0, 80.0, 62.0, 44.0, 20.0, 4.0],
+    )
+    scored["score_volatility"] = _weighted_blend(
+        [
+            (vxn_score, 0.40),
+            (term_score, 0.25),
+            (vxn_vix_score, 0.20),
+            (qqq_rv20_score, 0.15),
+        ]
+    )
 
     # ------------------------------------------------------------------
-    # M9: Posicionamiento Cross-Asset y Cíclicos/Defensivos
+    # M9: Posicionamiento Cross-Asset (Cíc/Def 3A + SPY/IEF 3M Z + IWM/SPY 3A + EEM/SPY 3A)
     # ------------------------------------------------------------------
+    spy_ief_score = piecewise_score(
+        _col_or_nan(ind, "spy_ief_3m_z"),
+        xp=[-2.2, -1.2, -0.4, 0.0, 0.5, 1.2, 2.2],
+        fp=[4.0, 20.0, 38.0, 50.0, 64.0, 82.0, 96.0],
+    ).combine_first(_col_or_nan(ind, "spy_tlt_2y_pct").clip(0.0, 100.0))
+    iwm_spy_score = _col_or_nan(ind, "iwm_spy_3y_pct").combine_first(
+        _col_or_nan(ind, "xlk_xlp_2y_pct")
+    ).clip(0.0, 100.0)
+    eem_spy_score = _col_or_nan(ind, "eem_spy_3y_pct").combine_first(
+        _col_or_nan(ind, "eem_spy_2y_pct")
+    ).clip(0.0, 100.0)
     scored["score_cyclicals_defensives"] = _weighted_blend(
         [
-            (_col_or_nan(ind, "cyc_def_ma5").clip(0.0, 100.0), 0.60),
-            (_col_or_nan(ind, "spy_tlt_2y_pct").clip(0.0, 100.0), 0.20),
-            (_col_or_nan(ind, "eem_spy_2y_pct").clip(0.0, 100.0), 0.10),
-            (_col_or_nan(ind, "xlk_xlp_2y_pct").clip(0.0, 100.0), 0.10),
+            (_col_or_nan(ind, "cyc_def_ma5").clip(0.0, 100.0), 0.55),
+            (spy_ief_score, 0.20),
+            (iwm_spy_score, 0.15),
+            (eem_spy_score, 0.10),
         ]
     )
 
     # ==================================================================
-    # ESTANDARIZACIÓN CAUSAL EXPZ POR BLOQUE + SCORE COMPUESTO + CONTRIBS
+    # ESTANDARIZACIÓN CAUSAL EXPZ (10A ROLLING) POR BLOQUE + CONTRIBS
     # ==================================================================
     module_score_cols = {
         "liquidity": "score_liquidity",
@@ -966,16 +1133,7 @@ def compute_module_scores_and_composite(
         "cyclicals_defensives": "score_cyclicals_defensives",
     }
 
-    macro_struct_map = {
-        "liquidity": m1_struct,
-        "real_rates": m2_struct,
-        "economic_growth": m3_struct,
-        "inflation": m4_struct,
-        "price_of_risk": m5_struct,
-    }
-
     macro_pairs: list[tuple[pd.Series, float]] = []
-    macro_struct_pairs: list[tuple[pd.Series, float]] = []
     market_pairs: list[tuple[pd.Series, float]] = []
     macro_mods: list[tuple[str, str, float]] = []
     market_mods: list[tuple[str, str, float]] = []
@@ -988,24 +1146,19 @@ def compute_module_scores_and_composite(
         pair = (scored[col_name], w)
         if module_groups.get(mod_id, "macro") == "macro":
             macro_pairs.append(pair)
-            macro_struct_pairs.append((macro_struct_map.get(mod_id, scored[col_name]), w))
             macro_mods.append((mod_id, col_name, w))
         else:
             market_pairs.append(pair)
             market_mods.append((mod_id, col_name, w))
 
     raw_macro = _weighted_blend(macro_pairs) if macro_pairs else pd.Series(np.nan, index=ind.index, dtype=float)
-    raw_macro_struct = (
-        _weighted_blend(macro_struct_pairs)
-        if macro_struct_pairs
-        else pd.Series(np.nan, index=ind.index, dtype=float)
-    )
     raw_market = _weighted_blend(market_pairs) if market_pairs else pd.Series(np.nan, index=ind.index, dtype=float)
     scored["raw_macro"] = raw_macro
-    scored["raw_macro_struct"] = raw_macro_struct
+    scored["raw_macro_struct"] = raw_macro
     scored["raw_market"] = raw_market
 
     scale_mode = str(expz_cfg.get("mode", "expz"))
+    expz_window = int(expz_cfg.get("window", 2520))
     gamma = float(expz_cfg.get("gamma", 22.0))
     min_periods = int(expz_cfg.get("min_periods", 504))
     std_ddof = int(expz_cfg.get("std_ddof", 0))
@@ -1033,24 +1186,34 @@ def compute_module_scores_and_composite(
             if (mask_all_valid and mac_cols)
             else raw_macro.notna()
         )
-        all_mac_struct_valid = (
-            pd.concat([s for s, _ in macro_struct_pairs], axis=1).notna().all(axis=1)
-            if (mask_all_valid and macro_struct_pairs)
-            else raw_macro_struct.notna()
-        )
         all_mkt_valid = (
             scored[mkt_cols].notna().all(axis=1)
             if (mask_all_valid and mkt_cols)
             else raw_market.notna()
         )
         sv_mac = raw_macro.where(all_mac_valid)
-        sv_mac_struct = raw_macro_struct.where(all_mac_struct_valid)
         sv_mkt = raw_market.where(all_mkt_valid)
 
-        mu_mac_prev = sv_mac_struct.expanding(min_periods=min_periods).mean().shift(1)
-        sd_mac_prev = sv_mac_struct.expanding(min_periods=min_periods).std(ddof=std_ddof).shift(1).replace(0.0, np.nan)
-        mu_mkt_prev = sv_mkt.expanding(min_periods=min_periods).mean().shift(1)
-        sd_mkt_prev = sv_mkt.expanding(min_periods=min_periods).std(ddof=std_ddof).shift(1).replace(0.0, np.nan)
+        if expz_window > 0:
+            mu_mac_prev = sv_mac.rolling(window=expz_window, min_periods=min_periods).mean().shift(1)
+            sd_mac_prev = (
+                sv_mac.rolling(window=expz_window, min_periods=min_periods)
+                .std(ddof=std_ddof)
+                .shift(1)
+                .replace(0.0, np.nan)
+            )
+            mu_mkt_prev = sv_mkt.rolling(window=expz_window, min_periods=min_periods).mean().shift(1)
+            sd_mkt_prev = (
+                sv_mkt.rolling(window=expz_window, min_periods=min_periods)
+                .std(ddof=std_ddof)
+                .shift(1)
+                .replace(0.0, np.nan)
+            )
+        else:
+            mu_mac_prev = sv_mac.expanding(min_periods=min_periods).mean().shift(1)
+            sd_mac_prev = sv_mac.expanding(min_periods=min_periods).std(ddof=std_ddof).shift(1).replace(0.0, np.nan)
+            mu_mkt_prev = sv_mkt.expanding(min_periods=min_periods).mean().shift(1)
+            sd_mkt_prev = sv_mkt.expanding(min_periods=min_periods).std(ddof=std_ddof).shift(1).replace(0.0, np.nan)
 
         z_mac = (sv_mac - mu_mac_prev) / sd_mac_prev
         z_mkt = (sv_mkt - mu_mkt_prev) / sd_mkt_prev
@@ -1353,146 +1516,141 @@ def _compute_historical_anchors(scored: pd.DataFrame) -> list[dict[str, Any]]:
 MODULE_SENTIMENT_EXPLANATIONS: dict[str, dict[str, str]] = {
     "liquidity": {
         "why_it_matters": (
-            "La liquidez neta de la Reserva Federal (balance menos TGA y RRP) actúa como el oxígeno monetario "
-            "que sostiene el apalancamiento y los múltiplos de la renta variable, especialmente en tecnología y "
-            "crecimiento. Junto con el índice de condiciones financieras NFCI, mide si el sistema facilita la "
-            "toma de riesgo o fuerza desapalancamiento y aversión al riesgo."
+            "La liquidez neta de la Reserva Federal (balance menos TGA y RRP, suavizada a 20 sesiones) actúa como "
+            "el oxígeno monetario que sostiene el apalancamiento y los múltiplos bursátiles. Junto con el nivel y "
+            "la tendencia del índice NFCI, mide si el sistema facilita la toma de riesgo o fuerza desapalancamiento "
+            "(100% indicadores monetarios y de financiación, sin precios de bolsa)."
         ),
         "fear_signal": (
-            "Inyección neta de liquidez o tensión financiera aguda en NFCI: suelo de miedo donde suele "
-            "activarse el soporte monetario."
+            "Puntuación baja (inyección neta de liquidez o tensión financiera aguda en NFCI): entorno de soporte "
+            "monetario donde suele gestarse el suelo del ciclo."
         ),
         "greed_signal": (
-            "Drenaje persistente de reservas o condiciones financieras excesivamente complacientes que restan "
-            "margen a los múltiplos y aumentan la fragilidad."
+            "Puntuación alta (drenaje persistente de reservas o condiciones excesivamente laxas): aumenta la "
+            "fragilidad de los múltiplos y el riesgo de techo; no equivale a señal alcista."
         ),
     },
     "real_rates": {
         "why_it_matters": (
-            "El tipo real a 10 años (TIPS) es la tasa libre de riesgo real que descuenta los beneficios "
-            "futuros de las compañías, impactando de forma directa en los múltiplos de crecimiento y "
-            "tecnología. El diferencial entre el bono a 2 años y el tipo oficial revela si el mercado "
-            "descuenta rescate monetario o endurecimiento adicional de la Fed."
+            "El tipo real a 10 años (TIPS), su impulso simétrico, el diferencial bono 2A frente al tipo oficial y "
+            "la pendiente de la curva 10Y−2Y marcan el coste real del capital (100% renta fija, sin bolsa). "
+            "Una lectura alta refleja política monetaria restrictiva que comprime valoraciones y acerca riesgo "
+            "de techo, nunca un sesgo alcista para las acciones."
         ),
         "fear_signal": (
-            "Caída de tipos reales y expectativa de recortes de la Fed: alivio monetario que reactiva el "
-            "apetito por riesgo en suelos."
+            "Puntuación baja (caída de tipos reales y expectativa de recortes de la Fed): alivio monetario que "
+            "reduce la presión sobre los múltiplos en zonas de miedo."
         ),
         "greed_signal": (
-            "Repunte o nivel restrictivo de tipos reales y Fed agresiva: fuerte compresión de múltiplos "
-            "sin red de seguridad monetaria."
+            "Puntuación alta (tipos reales exigentes, repunte rápido y Fed restrictiva): freno severo a las "
+            "valoraciones que aproxima riesgo de corrección o venta."
         ),
     },
     "economic_growth": {
         "why_it_matters": (
-            "El pulso de la actividad real y del empleo ancla las expectativas de ingresos y beneficios "
-            "empresariales del mercado. Una economía resistente amortigua las correcciones y acelera las "
-            "recuperaciones, mientras que el deterioro brusco del ciclo dispara el miedo a una recesión "
-            "de beneficios y la aversión al riesgo."
+            "El pulso de la actividad real (CFNAI, producción industrial, permisos de vivienda y el índice semanal "
+            "WEI) junto con el mercado laboral (peticiones iniciales y continuadas CCSA interanuales) ancla las "
+            "expectativas de beneficios empresariales. Es un bloque puramente económico sin métricas bursátiles."
         ),
         "fear_signal": (
-            "Contracción económica o alerta laboral (Sahm/CFNAI): pánico a recesión de beneficios que "
-            "suele coincidir con suelos de ciclo."
+            "Puntuación baja (contracción económica o deterioro laboral en Sahm/CFNAI/CCSA): miedo a recesión "
+            "de beneficios que suele coincidir con suelos de ciclo."
         ),
         "greed_signal": (
-            "Crecimiento recalentado y empleo muy tensionado: alimenta la inflación, frena recortes de "
-            "tipos y limita la expansión adicional de múltiplos."
+            "Puntuación alta (actividad recalentada y empleo muy tenso): alimenta presiones de precios, bloquea "
+            "recortes de tipos y acerca momentos de sobrecalentamiento."
         ),
     },
     "inflation": {
         "why_it_matters": (
-            "La inflación subyacente y las expectativas de precios determinan el margen real de maniobra "
-            "de la Reserva Federal ante una caída bursátil. Cuando los precios se mantienen pegajosos por "
-            "encima del 2%, la Fed no puede acudir al rescate, sube la correlación entre acciones y bonos "
-            "y crece el temor a estanflación."
+            "La inflación subyacente (Core PCE y Core CPI en tasa anual y ritmo trimestral anualizado) junto a las "
+            "expectativas implícitas en bonos (breakeven a 5 años y expectativa futura 5Y5Y) determinan el margen "
+            "real de la Fed. Una puntuación alta significa presión inflacionista y menor red monetaria, es decir, "
+            "riesgo para la bolsa y no una señal alcista."
         ),
         "fear_signal": (
-            "Desinflación consolidada cerca del 2% y expectativas ancladas: devuelve margen a la Fed "
-            "para estimular y respaldar el sentimiento."
+            "Puntuación baja (desinflación consolidada cerca del 2% y expectativas ancladas): devuelve margen a "
+            "la Fed para estimular y estabilizar el riesgo."
         ),
         "greed_signal": (
-            "Inflación alta o repuntando por encima del objetivo: bloquea el apoyo monetario, presiona "
-            "los tipos y castiga valoraciones de riesgo."
+            "Puntuación alta (inflación pegajosa o acelerando sobre el objetivo): bloquea el respaldo monetario, "
+            "presiona los tipos al alza y aproxima zonas de venta prudente."
         ),
     },
     "price_of_risk": {
         "why_it_matters": (
-            "El mercado de crédito corporativo representa el precio institucional del riesgo y suele "
-            "anticipar cambios de sentimiento antes que la renta variable. Los diferenciales de deuda "
-            "corporativa, el estrés financiero y la disposición bancaria a prestar revelan si el capital "
-            "financia el crecimiento con complacencia o exige prima de pánico ante riesgo de impago."
+            "El mercado de crédito corporativo (100% bonos y macro: STLFSI4, Moody's Baa−10Y, encuesta bancaria SLOOS, "
+            "exceso de retorno ajustado por duración en deuda corporativa y diferenciales HY, BBB, CCC y dispersión "
+            "CCC−HY) mide el precio institucional del riesgo de impago. Polaridad contrarian: puntuación baja "
+            "indica estrés crediticio (oportunidad gradual de compra); puntuación alta indica complacencia."
         ),
         "fear_signal": (
-            "Ensanchamiento severo de diferenciales y estrés financiero agudo: miedo institucional "
-            "elevado que históricamente marca zonas de capitulación compradora."
+            "Puntuación baja (estrés crediticio: spreads ensanchándose, tensión CCC−HY o estrés financiero alto): "
+            "miedo institucional que históricamente precede a suelos de mercado."
         ),
         "greed_signal": (
-            "Diferenciales comprimidos y financiación laxa: alta complacencia crediticia con margen "
-            "de seguridad mínimo ante cualquier shock macroeconómico."
+            "Puntuación alta (spreads muy estrechos y financiación laxa): complacencia crediticia con margen "
+            "mínimo de seguridad ante cualquier choque económico."
         ),
     },
     "tech_extension": {
         "why_it_matters": (
-            "La distancia del Nasdaq-100 y los semiconductores frente a su media de 200 sesiones, junto "
-            "al liderazgo Growth frente a Value, mide cuánto consenso alcista y persecución de tendencia "
-            "se acumula en los activos de mayor beta. En extremos, el posicionamiento saturado vuelve "
-            "asimétrico el riesgo ante cualquier catalizador negativo."
+            "La distancia del Nasdaq-100 y los semiconductores frente a su media de 200 sesiones (ajustada por "
+            "volatilidad realizada), el liderazgo Growth frente a Value en 5 años y el impulso táctico (SMA50 y "
+            "RSI14) miden cuánto consenso y persecución de tendencia se acumula en los activos de mayor beta."
         ),
         "fear_signal": (
-            "Descuento profundo bajo medias de largo plazo y rotación fuera de Growth: lavado técnico "
-            "y desapalancamiento propio de capitulación."
+            "Descuento profundo bajo medias de largo plazo, RSI sobrevendido y rotación fuera de Growth: lavado "
+            "técnico propio de fases de capitulación."
         ),
         "greed_signal": (
-            "Fuerte sobreextensión alcista en tecnología y semiconductores: euforia por persecución "
-            "de tendencia con escasos compradores marginales disponibles."
+            "Fuerte sobreextensión alcista en tecnología y semiconductores: euforia por persecución de tendencia "
+            "con escasos compradores marginales disponibles."
         ),
     },
     "market_breadth": {
         "why_it_matters": (
-            "La amplitud mide si el apetito por riesgo es generalizado entre sectores estadounidenses "
-            "y bolsas internacionales o si el índice se sostiene artificialmente en pocos gigantes. "
-            "Cuando la participación se hunde refleja liquidación indiscriminada; cuando se concentra "
-            "en máximos con divergencia bajista advierte distribución institucional silenciosa."
+            "La amplitud suavizada de los 11 sectores de EE. UU. y de 12 mercados internacionales individuales "
+            "(ajustados por dólar), junto al impulso equiponderado RSP/SPY y QQQE/QQQ, revela si el apetito por "
+            "riesgo es generalizado o se sostiene artificialmente en pocos gigantes."
         ),
         "fear_signal": (
-            "Participación sectorial y global desplomada bajo su media de 200 sesiones: liquidación "
-            "generalizada típica de suelos de pánico."
+            "Participación sectorial y global desplomada bajo su media de 200 sesiones: liquidación indiscriminada "
+            "típica de suelos de pánico."
         ),
         "greed_signal": (
-            "Sobrecompra generalizada o máximos estrechos con divergencia bajista: euforia saturada "
-            "o liderazgo frágil propenso a correcciones."
+            "Sobrecompra generalizada o máximos estrechos con divergencia bajista: euforia saturada o liderazgo "
+            "frágil propenso a correcciones."
         ),
     },
     "volatility": {
         "why_it_matters": (
-            "La volatilidad implícita del Nasdaq (^VXN) y la estructura temporal del VIX reflejan en "
-            "tiempo real cuánto pagan los inversores institucionales por cubrir caídas. Es el termómetro "
-            "más rápido del miedo: cuando la curva se invierte estalla la urgencia por protegerse; en "
-            "contango profundo domina la complacencia y abundan las posiciones cortas de volatilidad."
+            "La volatilidad implícita del Nasdaq (^VXN), la estructura temporal suavizada del VIX (EMA 3 días), "
+            "la prima tecnológica ^VXN/^VIX y la volatilidad realizada de 20 días del QQQ reflejan en tiempo real "
+            "cuánto pagan los inversores por protegerse y si el miedo está acelerando o agotándose."
         ),
         "fear_signal": (
-            "Volatilidad disparada y curva invertida (backwardation): pánico agudo y demanda forzada "
-            "de cobertura propios de suelos tácticos."
+            "Volatilidad implícita y realizada disparadas con curva invertida (backwardation): pánico agudo y "
+            "demanda forzada de cobertura propios de suelos tácticos."
         ),
         "greed_signal": (
-            "Volatilidad comprimida y contango profundo: complacencia extrema, coberturas baratas "
-            "y elevada vulnerabilidad a repuntes bruscos de volatilidad."
+            "Volatilidad comprimida, prima tech baja y contango profundo: complacencia extrema, coberturas baratas "
+            "y elevada vulnerabilidad a repuntes bruscos."
         ),
     },
     "cyclicals_defensives": {
         "why_it_matters": (
-            "La rotación relativa entre sectores cíclicos y defensivos, combinada con flujos entre "
-            "bolsa, bonos del Tesoro y mercados emergentes, revela dónde asigna realmente el capital "
-            "institucional. Permite contrastar si el sentimiento declarado coincide con un apetito "
-            "genuino por crecimiento cíclico o con una huida silenciosa hacia refugios."
+            "La rotación relativa entre sectores cíclicos (incluida comunicación XLC) y defensivos en 3 años, "
+            "junto al retorno trimestral bolsa frente a bonos (SPY/IEF), pequeñas frente a grandes (IWM/SPY) y "
+            "emergentes frente a EE. UU. (EEM/SPY), contrasta dónde asigna realmente el capital institucional."
         ),
         "fear_signal": (
-            "Refugio intenso en consumo básico, utilities, salud y bonos: posicionamiento defensivo "
+            "Refugio intenso en consumo básico, utilities, salud y bonos del Tesoro: posicionamiento defensivo "
             "que refleja aversión al riesgo elevada."
         ),
         "greed_signal": (
-            "Rotación agresiva hacia cíclicos, tecnología, renta variable frente a bonos y emergentes: "
-            "apetito por riesgo saturado y concurrido."
+            "Rotación agresiva hacia cíclicos, small caps, emergentes y bolsa frente a bonos: apetito por riesgo "
+            "saturado y concurrido."
         ),
     },
 }
@@ -1704,7 +1862,7 @@ def build_dashboard_payload(
             "category_label": "Macro" if cat == "macro" else "Mercado & Posicionamiento",
             "pillar_3p": pillar_3p,
             "pillar_label": pillar_label,
-            "sentiment": classify_bofa_sentiment(score_val, cap_max=cap_max, euph_min=euph_min),
+            "sentiment": classify_module_sentiment(mod_id, score_val, cap_max=cap_max, euph_min=euph_min),
             "sentiment_explanation": dict(MODULE_SENTIMENT_EXPLANATIONS[mod_id]),
         }
 
@@ -1827,7 +1985,7 @@ def build_dashboard_payload(
         rates_trend_phrase, m2_trend_tag = _classify_trend_3m(
             dfii10_3m,
             threshold=20.0,
-            up_text="han repuntado en el último trimestre, añadiendo presión sobre las valoraciones de crecimiento",
+            up_text="han repuntado en el último trimestre",
             down_text="han cedido en el último trimestre, aliviando el coste real del capital",
             flat_text="se han movido de forma lateral en el último trimestre",
         )
@@ -2006,6 +2164,9 @@ def build_dashboard_payload(
             "wei_chg_3m": wei_chg_3m_now,
             "icsa_4w_k": icsa_4w_now,
             "icsa_vs_52w_min_pct": icsa_vs_min_now,
+            "icsa_yoy_pct": _clean_float(latest.get("icsa_yoy_pct"), 1),
+            "ccsa_4w_k": _clean_float(latest.get("ccsa_4w_ma"), 0),
+            "ccsa_yoy_pct": _clean_float(latest.get("ccsa_yoy_pct"), 1),
             "sahm": sahm_now,
         },
         "interpretation": m3_note,
@@ -2105,6 +2266,7 @@ def build_dashboard_payload(
             "core_pce_yoy_pct": pce_yoy_now,
             "core_pce_3m_ann_pct": pce_3m_now,
             "core_cpi_yoy_pct": cpi_yoy_now,
+            "core_cpi_3m_ann_pct": _clean_float(latest.get("core_cpi_3m_ann_pct"), 2),
             "t5yie": t5yie_now,
             "t10yie": t10yie_now,
             "t5yifr": t5yifr_now,
@@ -2235,8 +2397,8 @@ def build_dashboard_payload(
         elif credit_alert_tier == "watch":
             watch_txt = ", ".join(credit_watch_triggers)
             m5_sit = (
-                f"Vigilancia aislada en el tramo más frágil ({watch_txt}), sin confirmación de caída suficiente en QQQ ni estrés en High Yield ({hy_now:.0f} pb) o STLFSI4: "
-                "no activa alerta prioritaria de compra."
+                f"Vigilancia aislada en el tramo más frágil ({watch_txt}), sin confirmación amplia en High Yield ({hy_now:.0f} pb), "
+                "Moody's Baa−10Y ni ETFs de crédito: no activa alerta prioritaria de compra."
             )
         elif hy_now <= 320 and bbb_now <= 95:
             m5_sit = (
@@ -2286,7 +2448,7 @@ def build_dashboard_payload(
         "id": "price_of_risk",
         "number": 5,
         "title": "Estrés Crediticio y Financiero",
-        "subtitle": f"Estrés financiero (STLFSI4), crédito bancario (SLOOS), Moody's Baa−10Y (10A), ETFs crédito y diferenciales OAS ({credit_window_label})",
+        "subtitle": f"Estrés financiero (STLFSI4), Moody's Baa−10Y (10A), crédito bancario (SLOOS), ETFs crédito y diferenciales OAS ({credit_window_label})",
         "weight": weights["price_of_risk"],
         "score": m5_score,
         **_meta_tags("price_of_risk", "Credit & Stress", "Crédito y riesgo", m5_score),
@@ -2306,6 +2468,7 @@ def build_dashboard_payload(
             "baa10y_chg_3m_bp": baa10y_3m,
             "baa10y_pct_10y": baa10y_pct,
             "baa10y_median_10y_bp": baa10y_med,
+            "ccc_hy_spread_bp": _clean_float(latest.get("ccc_hy_spread_bp"), 0),
         },
         "hy": {
             "label": "High Yield EE. UU. (HY OAS)",
@@ -2407,6 +2570,12 @@ def build_dashboard_payload(
                 f"SMH {_fmt_signed(smh_dist, '%')} bajo su media de 200 días; Growth/Value en {iwf_iwd_now:.0f}/100): "
                 "son niveles donde se construyen suelos atractivos, priorizando compras escalonadas (ver zonas de recompra en Sección 3) conforme el precio recupere la SMA20."
             )
+        elif qqq_dist < 0 or smh_dist < -5 or (m6_score is not None and m6_score < 40):
+            m6_sit = (
+                f"Tecnología y semiconductores atraviesan una fase de debilidad y digestión técnica "
+                f"(QQQ {_fmt_signed(qqq_dist, '%')} y SMH {_fmt_signed(smh_dist, '%')} frente a su media de 200 días; "
+                f"Growth/Value en {iwf_iwd_now:.0f}/100): conviene vigilar la estabilización antes de acelerar compras."
+            )
         else:
             m6_sit = (
                 f"Nasdaq-100 ({_fmt_signed(qqq_dist, '%')}) y semiconductores ({_fmt_signed(smh_dist, '%')}) cotizan dentro de un rango saludable "
@@ -2436,7 +2605,7 @@ def build_dashboard_payload(
         "id": "tech_extension",
         "number": 6,
         "title": "Sobreextensión Tech, Semiconductores y Factor Growth",
-        "subtitle": "Cuánto se alejan Nasdaq-100 (QQQ) y semiconductores (SMH) de su tendencia de 200 sesiones, y dominio de Growth sobre Value",
+        "subtitle": "Cuánto se alejan Nasdaq-100 (QQQ) y semiconductores (SMH) de su tendencia de 200 sesiones (ajustado por vol), Growth/Value 5A y RSI14",
         "weight": weights["tech_extension"],
         "score": m6_score,
         **_meta_tags("tech_extension", "Positioning", "Posicionamiento", m6_score),
@@ -2444,6 +2613,8 @@ def build_dashboard_payload(
             "qqq_dist_sma200_pct": qqq_dist,
             "smh_dist_sma200_pct": smh_dist,
             "iwf_iwd_2y_minmax": iwf_iwd_now,
+            "iwf_iwd_5y_pct": _clean_float(latest.get("iwf_iwd_5y_pct"), 0),
+            "qqq_rsi14": _clean_float(latest.get("qqq_rsi14"), 1),
             "qqq_price": _clean_float(latest.get("price_qqq"), 2),
             "smh_price": _clean_float(latest.get("price_smh"), 2),
         },
@@ -2503,6 +2674,12 @@ def build_dashboard_payload(
                 f"Alerta de divergencia bajista: el Nasdaq se acerca a máximos pero la acción media pierde fuerza frente a las megacaps "
                 f"(QQQE/QQQ {_fmt_signed(qqqe_3m, '%')} en 3M). En paralelo, {pct_sec_now:.0f}% de los sectores US ({sec_above_n}/{sec_valid_n}){glb_part} "
                 "cotizan sobre su media de 200 días: señal clásica de techo estrecho donde conviene preparar recortes escalonados."
+            )
+        elif pct_sec_now >= 50.0 and pct_glb_now is not None and pct_glb_now <= 25.0:
+            m7_sit = (
+                f"Amplitud divergente: el {pct_sec_now:.0f}% de los sectores de EE. UU. ({sec_above_n}/{sec_valid_n}) resiste "
+                f"sobre su media de 200 días, mientras la amplitud internacional está muy castigada ({pct_glb_now:.0f}%, {glb_above_n}/{glb_valid_n} mercados). "
+                "El peso de EE. UU. evita un lavado generalizado, pero la debilidad externa exige selectividad."
             )
         elif breadth_washed:
             m7_sit = (
@@ -2630,7 +2807,7 @@ def build_dashboard_payload(
             else ""
         )
         vxn_band_txt, m8_hist_tag = _pct_band_phrase(vxn_hist["pct"], vxn_hist["span_years"], detail=vxn_detail)
-        m8_note = f"{m8_sit} En los últimos meses la volatilidad {vxn_trend_phrase} y hoy cotiza {vxn_band_txt}."
+        m8_note = f"{m8_sit} En perspectiva reciente, la volatilidad {vxn_trend_phrase} y hoy cotiza {vxn_band_txt}."
     else:
         m8_note = "Datos de volatilidad implícita y estructura temporal en actualización."
         m8_trend_tag = "Sin datos"
@@ -2640,7 +2817,7 @@ def build_dashboard_payload(
         "id": "volatility",
         "number": 8,
         "title": "Volatilidad Nasdaq y Estructura Temporal",
-        "subtitle": "Nivel de miedo o complacencia en opciones del Nasdaq-100 (^VXN) y pendiente entre volatilidad a 1 mes y 3 meses",
+        "subtitle": "Nivel de miedo o complacencia (^VXN), curva VIX suavizada (EMA3), prima tech ^VXN/^VIX y volatilidad realizada QQQ (20d)",
         "weight": weights["volatility"],
         "score": m8_score,
         **_meta_tags("volatility", "Positioning", "Posicionamiento", m8_score),
@@ -2649,6 +2826,8 @@ def build_dashboard_payload(
             "vix": vix_now,
             "vix3m": vix3m_now,
             "vix_term_ratio": term_now,
+            "vxn_vix_ratio": _clean_float(latest.get("vxn_vix_ratio"), 2),
+            "qqq_rv20": _clean_float(latest.get("qqq_rv20"), 1),
         },
         "interpretation": m8_note,
         "section_analysis": {
@@ -2678,15 +2857,27 @@ def build_dashboard_payload(
     eem_spy_pct = _clean_float(latest.get("eem_spy_2y_pct"), 0)
     cyc_hist = _historical_stats(_col_or_nan(scored, "cyc_def_ma5"), years=5)
 
+    eem_spy_3y = _clean_float(latest.get("eem_spy_3y_pct"), 0)
+    iwm_spy_3y = _clean_float(latest.get("iwm_spy_3y_pct"), 0)
+    spy_ief_z_now = _clean_float(latest.get("spy_ief_3m_z"), 2)
+    spy_ief_3m_sc = _clean_float(
+        piecewise_score(
+            pd.Series([latest.get("spy_ief_3m_z")], dtype=float),
+            xp=[-2.2, -1.2, -0.4, 0.0, 0.5, 1.2, 2.2],
+            fp=[4.0, 20.0, 38.0, 50.0, 64.0, 82.0, 96.0],
+        ).iloc[0],
+        0,
+    ) if pd.notna(latest.get("spy_ief_3m_z")) else None
+
     if cyc_raw_now is not None and cyc_ma5_now is not None:
         if cyc_ma5_now >= euph_min:
             m9_sit = (
-                f"El posicionamiento hacia sectores cíclicos está muy estirado ({cyc_ma5_now:.0f}/100 en media de 5 días), "
+                f"El posicionamiento hacia sectores cíclicos está muy estirado ({cyc_ma5_now:.0f}/100 en percentil 3A), "
                 "una banda donde históricamente conviene reducir riesgo por tramos y rotar parcialmente hacia defensivos."
             )
         elif cyc_ma5_now <= cap_max:
             m9_sit = (
-                f"Los sectores cíclicos están muy castigados frente a los defensivos ({cyc_ma5_now:.0f}/100 en media de 5 días), "
+                f"Los sectores cíclicos están muy castigados frente a los defensivos ({cyc_ma5_now:.0f}/100 en percentil 3A), "
                 "una zona de lavado que suele anticipar suelos tácticos cuando el flujo empieza a girar de nuevo hacia cíclicos."
             )
         else:
@@ -2702,12 +2893,18 @@ def build_dashboard_payload(
             down_text="ha girado hacia posiciones más defensivas en el último trimestre",
             flat_text="se mantiene equilibrado sin una rotación dominante en los últimos meses",
         )
-        cross_extra = (
-            f" Entre clases de activos (percentil 2A): bolsa frente a bonos (SPY/TLT) en {spy_tlt_pct:.0f}%, "
-            f"emergentes frente a EE. UU. (EEM/SPY) en {eem_spy_pct:.0f}% y tecnología frente a consumo básico (XLK/XLP) en {xlk_xlp_pct:.0f}%."
-            if (spy_tlt_pct is not None and eem_spy_pct is not None and xlk_xlp_pct is not None)
-            else ""
-        )
+        cross_bits: list[str] = []
+        if spy_ief_3m_sc is not None and spy_ief_z_now is not None:
+            cross_bits.append(f"bolsa frente a bonos (SPY/IEF 3M) en {spy_ief_3m_sc:.0f}/100 (Z {spy_ief_z_now:+.2f})")
+        elif spy_tlt_pct is not None:
+            cross_bits.append(f"bolsa frente a bonos (SPY/TLT 2A) en {spy_tlt_pct:.0f}%")
+        if iwm_spy_3y is not None:
+            cross_bits.append(f"small caps frente a grandes (IWM/SPY 3A) en {iwm_spy_3y:.0f}%")
+        if eem_spy_3y is not None:
+            cross_bits.append(f"emergentes frente a EE. UU. (EEM/SPY 3A) en {eem_spy_3y:.0f}%")
+        elif eem_spy_pct is not None:
+            cross_bits.append(f"emergentes frente a EE. UU. (EEM/SPY 2A) en {eem_spy_pct:.0f}%")
+        cross_extra = (" Entre clases de activos: " + ", ".join(cross_bits) + ".") if cross_bits else ""
         cyc_band_txt, m9_hist_tag = _pct_band_phrase(cyc_hist["pct"], cyc_hist["span_years"])
         m9_note = f"{m9_sit} El flujo sectorial {cyc_trend_phrase}, ubicándose {cyc_band_txt}.{cross_extra}"
     else:
@@ -2719,7 +2916,7 @@ def build_dashboard_payload(
         "id": "cyclicals_defensives",
         "number": 9,
         "title": "Posicionamiento Cross-Asset y Cíclicos vs. Defensivos",
-        "subtitle": "Apetito por riesgo: sectores cíclicos frente a defensivos (rango 2 años) y rotación entre bolsa, bonos y emergentes",
+        "subtitle": "Apetito por riesgo: cíclicos (+XLC) vs. defensivos (P3A), bolsa vs. bonos (SPY/IEF 3M Z), IWM/SPY (P3A) y EEM/SPY (P3A)",
         "weight": weights["cyclicals_defensives"],
         "score": m9_score,
         **_meta_tags("cyclicals_defensives", "Positioning", "Posicionamiento", m9_score),
@@ -2729,6 +2926,9 @@ def build_dashboard_payload(
             "xlk_xlp_2y_pct": xlk_xlp_pct,
             "spy_tlt_2y_pct": spy_tlt_pct,
             "eem_spy_2y_pct": eem_spy_pct,
+            "spy_ief_3m_score": spy_ief_3m_sc,
+            "iwm_spy_3y_pct": iwm_spy_3y,
+            "eem_spy_3y_pct": eem_spy_3y,
         },
         "interpretation": m9_note,
         "section_analysis": {
@@ -2881,6 +3081,8 @@ def build_dashboard_payload(
             "score_hist_years": score_hist["span_years"],
             "macro_3m_delta": _clean_float(macro_hist["delta_3m"], 1),
             "market_3m_delta": _clean_float(market_hist["delta_3m"], 1),
+            "m2_score": m2_score,
+            "m4_score": m4_score,
             "tactical_radar": tactical_radar,
             "macro_quadrant": macro_quadrant,
             "global_context": global_context,
@@ -2901,7 +3103,7 @@ def build_dashboard_payload(
             "score_1m_delta": score_1m_delta,
             "macro_subscore": macro_sub_now,
             "macro_weight_pct": macro_weight_pct,
-            "macro_sentiment": classify_bofa_sentiment(macro_sub_now, cap_max=cap_max, euph_min=euph_min),
+            "macro_sentiment": classify_module_sentiment("macro", macro_sub_now, cap_max=cap_max, euph_min=euph_min),
             "market_subscore": market_sub_now,
             "market_weight_pct": market_weight_pct,
             "market_sentiment": classify_bofa_sentiment(market_sub_now, cap_max=cap_max, euph_min=euph_min),
@@ -3009,6 +3211,14 @@ def build_daily_macro_briefing(
     else:
         alignment_pill = "Mercado más defensivo"
 
+    m2_sc_now = kpis.get("m2_score")
+    m4_sc_now = kpis.get("m4_score")
+    monetary_pressure = bool(
+        headwind_active
+        or (m2_sc_now is not None and float(m2_sc_now) >= 65.0)
+        or (m4_sc_now is not None and float(m4_sc_now) >= 65.0)
+    )
+
     # Titular editorial orientado a decisión (suelos/giros o venta escalonada)
     if early_warning.get("active"):
         headline = "Alerta táctica de techo en tecnología: activar recortes escalonados (10/15/20%) sin perseguir rallies"
@@ -3026,6 +3236,8 @@ def build_daily_macro_briefing(
             headline = f"Zona de capitulación ({score_now:.0f}/100): pesimismo extremo con oportunidad gradual de compra por tramos"
     elif div_pts >= 12.0:
         headline = "El mercado corre por delante de la economía: preparar recortes escalonados si Tech sigue estirándose"
+    elif div_pts <= -12.0 and monetary_pressure:
+        headline = "Divergencia por presión monetaria: tipos e inflación frenan a la bolsa pese al castigo técnico"
     elif div_pts <= -12.0:
         headline = "El mercado descuenta más miedo que la economía: vigilar señales de giro de suelo"
     elif score_now >= 65.0:
@@ -3041,6 +3253,11 @@ def build_daily_macro_briefing(
             balance_clause = (
                 f"Mercado & Posicionamiento ({market_subscore:.0f}/100, peso {market_weight_pct}%) cotiza claramente más caliente "
                 f"que los datos macro ({macro_subscore:.0f}/100, peso {macro_weight_pct}%), reduciendo el margen de error ante cualquier susto."
+            )
+        elif div_pts <= -12.0 and monetary_pressure:
+            balance_clause = (
+                f"Mercado & Posicionamiento ({market_subscore:.0f}/100, peso {market_weight_pct}%) acusa el golpe mientras el bloque Macro "
+                f"({macro_subscore:.0f}/100, peso {macro_weight_pct}%) sigue elevado por presión monetaria e inflacionista (freno de tipos, no complacencia)."
             )
         elif div_pts <= -12.0:
             balance_clause = (

@@ -1884,8 +1884,11 @@ def build_tactical_radar(
         b_tone = "amber"
         b_text = f"Solo {bottom_met}/4 condiciones activas: el ajuste sigue en marcha. Limitarse a preparar liquidez y niveles límite."
 
+    sell_mode_active = bool(euph_conf_now or score_now >= 65.0 or early_warning.get("active") or trap_active)
+    cap_armed_active = bool(cap_armed_now and not sell_mode_active)
+
     bottom_confirmation = {
-        "relevant": bool(buy_plan_allowed or cap_armed_now),
+        "relevant": bool((buy_plan_allowed or cap_armed_active) and not sell_mode_active),
         "met_count": bottom_met,
         "total": len(bottom_checks),
         "status": b_status,
@@ -1895,7 +1898,7 @@ def build_tactical_radar(
     }
 
     # --- Plan táctico por tramos (secuencial y 100% coherente con las puertas de confirmación) ---
-    if buy_plan_allowed or cap_armed_now:
+    if (buy_plan_allowed or cap_armed_active) and not sell_mode_active:
         t1_blocked_by_wall = bool(hike_wall_now and score_now >= cap_max and not green_confirmed_now)
         t1_met = bool(
             green_confirmed_now
@@ -1976,7 +1979,7 @@ def build_tactical_radar(
                 },
             ],
         }
-    elif euph_conf_now or score_now >= 65.0 or early_warning.get("active") or trap_active:
+    elif sell_mode_active:
         step2_sell_met = bool(
             euph_conf_now
             or early_warning.get("active")
@@ -2096,7 +2099,7 @@ def build_tactical_radar(
                 deep_label = "−10% spot"
 
         # Disparador de giro según modo (compra: recuperación SMA20/SMA15; techo: pérdida SMA20)
-        if buy_plan_allowed or cap_armed_now or (s200 is not None and px < s200):
+        if ((buy_plan_allowed or cap_armed_active) and not sell_mode_active) or (s200 is not None and px < s200):
             trig_px = s20 if stag_bear_now else (s15 or s20)
             trig_lbl = "Giro alcista (SMA20)" if stag_bear_now else "Giro alcista (SMA15)"
         else:
@@ -2195,7 +2198,7 @@ def build_tactical_radar(
     if trap_active:
         verdict_blockers.append(f"Trampa Goldilocks (Mkt {market_sub:.0f} vs Macro {macro_sub:.0f})")
 
-    if cap_armed_now and not green_confirmed_now:
+    if cap_armed_active and not green_confirmed_now:
         verdict_catalysts.append(
             "Doble suelo bajista armado" if bear_exh_now else f"Capitulación armada (Mkt {market_sub:.0f})" if market_sub is not None else "Capitulación armada"
         )
@@ -2269,7 +2272,7 @@ def build_tactical_radar(
             if target_sma_px is not None
             else "Confirmación de rebote en Score, Mercado y precio para liberar Tramo 3."
         )
-    elif score_now < 40.0 or cap_armed_now:
+    elif score_now < 40.0 or cap_armed_active:
         v_key, v_label, v_tone = "wait_prepare", "Preparar liquidez · Vigilar confirmación", "teal"
         v_head = (
             f"Entorno de miedo/estrés ({score_now:.1f}/100) con {bottom_met}/4 condiciones activas: "
@@ -2788,17 +2791,20 @@ def enrich_modules_with_deltas_and_freshness(
                 c_dt = _s_max("CFNAIMA3")
                 i_dt = _s_max("INDPRO")
                 w_dt = _s_max("WEI")
-                if c_dt or i_dt or w_dt:
-                    last_update = max(d for d in (c_dt, i_dt, w_dt) if d)
+                cc_dt = _s_max("CCSA")
+                if c_dt or i_dt or w_dt or cc_dt:
+                    last_update = max(d for d in (c_dt, i_dt, w_dt, cc_dt) if d)
                     bits = []
                     if w_dt:
                         bits.append(f"WEI {_fmt_short_es(w_dt)}")
+                    if cc_dt:
+                        bits.append(f"CCSA {_fmt_short_es(cc_dt)}")
                     if i_dt:
                         bits.append(f"INDPRO {_fmt_mon_es(i_dt)}")
                     if c_dt:
                         bits.append(f"CFNAI {_fmt_mon_es(c_dt)}")
                     obs_period = " · ".join(bits)
-                    ref_old = min(d for d in (c_dt, i_dt) if d) if (c_dt or i_dt) else w_dt
+                    ref_old = min(d for d in (c_dt, i_dt) if d) if (c_dt or i_dt) else (w_dt or cc_dt)
                     lag_days = _lag_days_between(as_of_date, ref_old)
                     stale_warning = lag_days is not None and lag_days > 65
             elif mod_id == "inflation":
@@ -2836,7 +2842,14 @@ def enrich_modules_with_deltas_and_freshness(
                     lag_days = _lag_days_between(as_of_date, o_dt or f_dt)
                     stale_warning = lag_days is not None and lag_days > 7
             else:
-                m_dt = _s_max("QQQ") or _s_max("SPY") or as_of_date
+                _mkt_tickers = {
+                    "tech_extension": ("QQQ", "SMH", "IWF", "IWD"),
+                    "market_breadth": ("RSP", "QQQE", "SPY", "XLK", "EWU", "EWJ"),
+                    "volatility": ("^VXN", "^VIX", "^VIX3M"),
+                    "cyclicals_defensives": ("SPY", "IEF", "EEM", "IWM", "XLY", "XLP"),
+                }.get(mod_id, ("QQQ", "SPY"))
+                avail_dts = [d for d in (_s_max(t) for t in _mkt_tickers) if d]
+                m_dt = min(avail_dts) if avail_dts else (_s_max("QQQ") or _s_max("SPY") or as_of_date)
                 last_update = m_dt
                 lag_days = _lag_days_between(as_of_date, m_dt)
                 obs_period = _fmt_short_es(m_dt)
@@ -2984,8 +2997,8 @@ _ANALOG_MODULE_DEFAULT_WEIGHTS: tuple[tuple[str, str, float], ...] = (
     ("liquidity", "score_liquidity", 0.16),
     ("real_rates", "score_real_rates", 0.14),
     ("economic_growth", "score_economic_growth", 0.13),
-    ("inflation", "score_inflation", 0.09),
-    ("price_of_risk", "score_price_of_risk", 0.13),
+    ("inflation", "score_inflation", 0.10),
+    ("price_of_risk", "score_price_of_risk", 0.12),
     ("tech_extension", "score_tech_extension", 0.09),
     ("market_breadth", "score_market_breadth", 0.08),
     ("volatility", "score_volatility", 0.09),

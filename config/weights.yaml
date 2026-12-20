@@ -10,14 +10,14 @@ weights:
   liquidity: 0.16            # M1: Liquidez Neta Fed (+2 bd, sin amortiguación por selloff) + NFCI (16%)
   real_rates: 0.14           # M2: Política Monetaria (DGS2-EFFR +1 bd) y Tipos Reales DFII10 (14%)
   economic_growth: 0.13      # M3: Crecimiento Económico, Actividad (INDPRO/PERMIT nativos MS) y Empleo (13%)
-  inflation: 0.09            # M4: Inflación (Core PCE nativo MS) y Expectativas T5YIE (9%)
-  price_of_risk: 0.13        # M5: Estrés Crediticio continuo 10A (STLFSI4, SLOOS, ETFs crédito duración/carry + OAS asimétrico) (13%)
+  inflation: 0.10            # M4: Inflación (Core PCE + Core CPI nativos MS) y Expectativas T5YIE/T5YIFR (10%)
+  price_of_risk: 0.12        # M5: Estrés Crediticio puro bono/crédito (STLFSI4, BAA10Y, SLOOS, ETFs crédito OLS + OAS continuo) (12%)
 
   # Bloque B — Mercado, Posicionamiento y Técnicos (35%)
-  tech_extension: 0.09       # M6: Sobreextensión QQQ, SMH e IWF/IWD (9%)
-  market_breadth: 0.08       # M7: Amplitud US (11 sectores) + Global (12 mercados) sin tope 74 (8%)
-  volatility: 0.09           # M8: ^VXN y Estructura Temporal ^VIX/^VIX3M (9%)
-  cyclicals_defensives: 0.09 # M9: Posicionamiento Cross-Asset (SPY/TLT, EEM/SPY) y Cíclicos/Def. (9%)
+  tech_extension: 0.09       # M6: Sobreextensión QQQ, SMH (ajustada por vol), IWF/IWD 5A y RSI14/SMA50 (9%)
+  market_breadth: 0.08       # M7: Amplitud US (11 sectores) + Global FX-ajustada (12 países sin duplicados) (8%)
+  volatility: 0.09           # M8: ^VXN, ^VIX/^VIX3M EMA3, ^VXN/^VIX y RV20 QQQ (9%)
+  cyclicals_defensives: 0.09 # M9: Cíclicos/Def. (+XLC, 3A), SPY/IEF 3M Z, IWM/SPY 3A y EEM/SPY 3A (9%)
 
 module_groups:
   liquidity: macro
@@ -32,12 +32,13 @@ module_groups:
 
 expz_standardization:
   mode: expz
+  window: 2520
   gamma: 22.0
   min_periods: 504
   std_ddof: 0
   mask_per_block_all_valid: true
   hawkish_selloff_damping: 0.0
-  macro_stress_transmission: true
+  macro_stress_transmission: false
 
 # Retardos de publicación causales para evitar look-ahead bias en el backtest
 publication_lags:
@@ -83,6 +84,9 @@ publication_lags:
   ICSA:
     unit: calendar_days
     lag: 5
+  CCSA:
+    unit: calendar_days
+    lag: 12
   PERMIT:
     unit: calendar_days
     lag: 52
@@ -102,7 +106,7 @@ publication_lags:
   T5YIFR:
     unit: business_days
     lag: 0
-  # Estrés crediticio y financiero (BAML* con peso asimétrico bajo estrés en M5 + KPI informativo)
+  # Estrés crediticio y financiero (BAML* y BAA10Y 100% puro crédito/bonos)
   BAMLH0A0HYM2:
     unit: business_days
     lag: 0
@@ -141,12 +145,16 @@ thresholds:
   core_pce_hot_pct: 2.8
   t5yie_hot_pct: 2.6
 
-  # M5: Estrés crediticio y financiero (alerta prioritaria de compra)
+  # M5: Estrés crediticio y financiero (alerta prioritaria de compra 100% bonos/crédito)
   hy_priority_buy_bp: 500.0
   bbb_priority_buy_bp: 130.0
   ccc_priority_buy_bp: 1200.0
   stlfsi_stress_buy: 1.5
-  credit_selective_qqq_max_dist_pct: -3.0
+  credit_selective_hy_min_bp: 380.0
+  credit_selective_hy_3m_bp: 75.0
+  credit_selective_hy_dur_dd_pct: -4.5
+  credit_selective_baa_3m_bp: 40.0
+  credit_selective_baa_pct_10y: 55.0
 
   # M6: Sobreextensión Tech & Semis
   qqq_euphoria_pct: 16.0

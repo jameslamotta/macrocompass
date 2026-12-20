@@ -216,6 +216,14 @@ export function PriceOfRiskModule({ data }: { data: PriceOfRiskModuleData }) {
                       )}
                     </span>
                   )}
+                  {kpis.ccc_hy_spread_bp != null && (
+                    <span className="text-[#4B5563] tabular-nums">
+                      Dispersión CCC−HY:{" "}
+                      <strong className={kpis.ccc_hy_spread_bp >= 850 ? "text-[#B45309]" : "text-[#111827]"}>
+                        {kpis.ccc_hy_spread_bp.toFixed(0)} pb
+                      </strong>
+                    </span>
+                  )}
                   <span className="text-[#4B5563] tabular-nums">
                     STLFSI4:{" "}
                     <strong className="text-[#111827]">
