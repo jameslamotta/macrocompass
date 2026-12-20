@@ -231,14 +231,21 @@ alerts_v4:
   euph_min: 76.0
   red_arm_days: 2
   red_arm_window: 30
+  red_macro_hot_arm_min: 80.0
+  red_macro_hot_sc_min: 73.0
   post_cap_grace_days: 63
   red_floor: 68.0
   red_floor_sma50: 65.0
+  red_floor_sma50_macro_min: 75.0
   red_dd_floor: -6.5
   red_no_crash_dd5: -5.0
+  red_max_ret1d: 1.5
   red_sc_drop: 3.0
   red_sc_diff5: -1.5
+  red_macro_crack_mkt_diff5: -5.0
+  red_macro_crack_mkt_drop: 10.0
   red_s20_days: 3
+  red_sma10_hot_macro_min: 78.0
   red_require_sma20_falling: true
   red_require_structural_crack: true
   # Alerta 3 — Alerta Temprana Tech / Ámbar

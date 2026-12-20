@@ -646,3 +646,68 @@ def test_unclipped_covid_bounce_downside_rv20_and_distribution_sell_guards():
     sc_m7 = compute_module_scores_and_composite(ind_m7, cfg)
     assert sc_m7["score_market_breadth"].iloc[1] > sc_m7["score_market_breadth"].iloc[0] + 5.0
 
+
+def test_sell_engine_strict2d_macro_crack_rollover_and_bounce_guard():
+    """Valida las 4 guardas del motor de ventas R9: armado 2d, divergencia Macro/Mercado, SMA10 rápida y anti-rebote."""
+    cfg = load_weights_config()
+    n = 260
+    idx = pd.bdate_range("2025-01-02", periods=n)
+
+    def _base_df() -> pd.DataFrame:
+        px = np.linspace(400.0, 520.0, n)
+        return pd.DataFrame(
+            {
+                "price_qqq": px,
+                "growth_macro_score": np.full(n, 60.0),
+                "growth_macro_score_unclipped": np.full(n, 60.0),
+                "macro_subscore": np.full(n, 62.0),
+                "market_subscore": np.full(n, 56.0),
+                "vxn": np.full(n, 18.0),
+                "vix_term_ratio": np.full(n, 0.88),
+                "core_pce_yoy_pct": np.full(n, 2.9),
+                "policy_spread_bp": np.full(n, 45.0),
+                "net_liq_roc_3m_pct": np.full(n, 1.0),
+                "ccc_vs_20d_min_bp": np.full(n, 55.0),
+            },
+            index=idx,
+        )
+
+    # A) Un pico aislado de 1 solo día >= 76 NO arma euforia (exige red_arm_days=2 sesiones)
+    df_1d = _base_df()
+    df_1d.iloc[240, df_1d.columns.get_loc("growth_macro_score")] = 77.0
+    df_1d.iloc[240, df_1d.columns.get_loc("macro_subscore")] = 79.0
+    df_1d.iloc[245:255, df_1d.columns.get_loc("price_qqq")] = 498.0  # rompe SMA20 y SMA50
+    df_1d.iloc[245:255, df_1d.columns.get_loc("growth_macro_score")] = 70.0
+    df_1d.iloc[245:255, df_1d.columns.get_loc("macro_subscore")] = 76.0
+    sig_1d = compute_ticker_signals(df_1d, ticker="QQQ", config=cfg, assert_invariants=True)
+    assert not sig_1d["red_confirmed"].iloc[245:255].any()
+
+    # B) Macro >= 80 + Mercado cayendo >= 10 pts y < SMA50 dispara venta aunque Composite parezca plano
+    df_mc = _base_df()
+    # 5 sesiones de sobrecalentamiento macro >= 82 con sc = 74.5 (debajo de 76)
+    df_mc.iloc[240:252, df_mc.columns.get_loc("macro_subscore")] = 84.0
+    df_mc.iloc[240:248, df_mc.columns.get_loc("market_subscore")] = 68.0
+    df_mc.iloc[240:248, df_mc.columns.get_loc("growth_macro_score")] = 74.5
+    # Ruptura de precio bajo SMA50 + desplome de mercado (-14 pts), pero Composite sube a 75.0 por subida macro
+    df_mc.iloc[248:254, df_mc.columns.get_loc("price_qqq")] = np.linspace(510.0, 495.0, 6)
+    df_mc.iloc[248:254, df_mc.columns.get_loc("macro_subscore")] = 86.0
+    df_mc.iloc[248:254, df_mc.columns.get_loc("market_subscore")] = np.linspace(60.0, 52.0, 6)
+    df_mc.iloc[248:254, df_mc.columns.get_loc("growth_macro_score")] = 75.0
+    sig_mc = compute_ticker_signals(df_mc, ticker="QQQ", config=cfg, assert_invariants=True)
+    assert sig_mc["red_confirmed"].iloc[248:254].any()
+
+    # C) Día de rebote violento (+3.2%) bloquea el disparo de venta (anti-whipsaw post-flash-crash)
+    df_bnc = _base_df()
+    df_bnc.iloc[235:240, df_bnc.columns.get_loc("growth_macro_score")] = 78.0
+    df_bnc.iloc[235:240, df_bnc.columns.get_loc("macro_subscore")] = 80.0
+    df_bnc.iloc[240:250, df_bnc.columns.get_loc("price_qqq")] = np.linspace(518.0, 496.0, 10)
+    df_bnc.iloc[240:250, df_bnc.columns.get_loc("growth_macro_score")] = 70.0
+    df_bnc.iloc[240:250, df_bnc.columns.get_loc("macro_subscore")] = 79.0
+    # Sesión 250 rebota +3.2% en un solo día -> no debe confirmar venta ese día
+    df_bnc.iloc[250, df_bnc.columns.get_loc("price_qqq")] = 496.0 * 1.032
+    df_bnc.iloc[250, df_bnc.columns.get_loc("growth_macro_score")] = 70.0
+    df_bnc.iloc[250, df_bnc.columns.get_loc("macro_subscore")] = 79.0
+    sig_bnc = compute_ticker_signals(df_bnc, ticker="QQQ", config=cfg, assert_invariants=True)
+    assert not bool(sig_bnc["red_confirmed"].iloc[250])
+
+

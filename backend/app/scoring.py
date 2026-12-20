@@ -95,14 +95,21 @@ DEFAULT_V4_ALERT_PARAMS: dict[str, float | int | bool] = {
     "euph_min": 76.0,
     "red_arm_days": 2,
     "red_arm_window": 30,
+    "red_macro_hot_arm_min": 80.0,
+    "red_macro_hot_sc_min": 73.0,
     "post_cap_grace_days": 63,
     "red_floor": 68.0,
     "red_floor_sma50": 65.0,
+    "red_floor_sma50_macro_min": 75.0,
     "red_dd_floor": -6.5,
     "red_no_crash_dd5": -5.0,
+    "red_max_ret1d": 1.5,
     "red_sc_drop": 3.0,
     "red_sc_diff5": -1.5,
+    "red_macro_crack_mkt_diff5": -5.0,
+    "red_macro_crack_mkt_drop": 10.0,
     "red_s20_days": 3,
+    "red_sma10_hot_macro_min": 78.0,
     "red_require_sma20_falling": True,
     "red_require_structural_crack": True,
     "amber_min": 70.0,
@@ -450,17 +457,32 @@ def compute_ticker_signals(
     # 2. Red — Euforia Confirmada (distribución con confirmación de tendencia y grieta estructural)
     red_arm_days = int(p["red_arm_days"])
     red_arm_win = int(p["red_arm_window"])
+    red_macro_hot_arm_min = float(p.get("red_macro_hot_arm_min", 80.0))
+    red_macro_hot_sc_min = float(p.get("red_macro_hot_sc_min", 73.0))
     red_s20_days = int(p["red_s20_days"])
     red_floor = float(p["red_floor"])
     red_floor_sma50 = float(p.get("red_floor_sma50", red_floor))
+    red_floor_sma50_macro_min = float(p.get("red_floor_sma50_macro_min", 75.0))
     red_no_crash_dd5 = float(p.get("red_no_crash_dd5", -5.0))
+    red_max_ret1d = float(p.get("red_max_ret1d", 1.5))
+    red_sma10_hot_macro_min = float(p.get("red_sma10_hot_macro_min", 78.0))
+    red_macro_crack_mkt_diff5 = float(p.get("red_macro_crack_mkt_diff5", -5.0))
+    red_macro_crack_mkt_drop = float(p.get("red_macro_crack_mkt_drop", 10.0))
     req_sma20_fall = bool(p.get("red_require_sma20_falling", True))
     req_struct_crack = bool(p.get("red_require_structural_crack", True))
 
-    euph_armed = mature_63d & (
-        ((sc >= euph_min).fillna(False).rolling(red_arm_win, min_periods=1).sum() >= red_arm_days)
-        | ((sc.rolling(25, min_periods=1).max() >= euph_min) & (mac.rolling(25, min_periods=1).max() >= euph_min))
+    # Armado estricto de 2+ sesiones (elimina falsos picos de 1 día como jul-2023) o
+    # sobrecalentamiento macro extremo (mac >= 80 & sc >= 73 durante 2+ sesiones)
+    std_arm_2d = (sc >= euph_min).fillna(False).rolling(red_arm_win, min_periods=1).sum() >= red_arm_days
+    mac_hot_arm_2d = (
+        ((mac >= red_macro_hot_arm_min) & (sc >= red_macro_hot_sc_min))
+        .fillna(False)
+        .rolling(red_arm_win, min_periods=1)
+        .sum()
+        >= red_arm_days
     )
+    euph_armed = mature_63d & (std_arm_2d | mac_hot_arm_2d)
+
     c_red_semis = (sq_r.notna() & sq_s50.notna() & (sq_r < sq_s50) & sq_1m.notna() & (sq_1m <= -2.0)).fillna(False)
     c_red_credit = ((ccc_jump.notna() & (ccc_jump >= 40.0)) | (hy_jump.notna() & (hy_jump >= 20.0))).fillna(False)
     c_red_bdiv = (
@@ -490,20 +512,43 @@ def compute_ticker_signals(
     px_below_s20_streak = (px < sma20).fillna(False).rolling(red_s20_days).sum() >= red_s20_days
     px_below_s50 = (px < sma50).fillna(False)
     if req_sma20_fall:
-        red_px_break = (px_below_s20_streak | px_below_s50) & ((sma20 <= sma20.shift(5)).fillna(False) | px_below_s50)
+        # Bajo macro restrictiva (>=78), SMA10 girando a la baja evita el retardo de 5 sesiones de SMA20
+        sma10_falling = (sma10 <= sma10.shift(5)).fillna(False)
+        sma20_falling = (sma20 <= sma20.shift(5)).fillna(False)
+        red_px_break = (
+            (px_below_s20_streak & sma10_falling & (mac >= red_sma10_hot_macro_min).fillna(False))
+            | (px_below_s20_streak & sma20_falling)
+            | px_below_s50
+        )
     else:
         red_px_break = px_below_s20_streak | px_below_s50
 
-    red_score_ok = (sc >= red_floor) | ((sc >= red_floor_sma50) & px_below_s50)
+    red_score_ok = (sc >= red_floor) | (
+        (sc >= red_floor_sma50) & px_below_s50 & (mac >= red_floor_sma50_macro_min).fillna(False)
+    )
+    # Giro bajista: caída del Composite O divergencia Macro al rojo vivo (>=80) + ruptura de Mercado (-10 pts, <SMA50)
+    std_rollover = (sc.diff(5) <= float(p["red_sc_diff5"])) & (
+        (sc.rolling(25, min_periods=1).max() - sc) >= float(p["red_sc_drop"])
+    )
+    mac_crack_rollover = (
+        (mac >= red_macro_hot_arm_min)
+        & (mkt.diff(5) <= red_macro_crack_mkt_diff5)
+        & ((mkt.rolling(25, min_periods=1).max() - mkt) >= red_macro_crack_mkt_drop)
+        & px_below_s50
+    )
+    red_rollover_ok = std_rollover | mac_crack_rollover
+
+    ret1d = px.pct_change(1, fill_method=None) * 100.0
     red_no_flash_crash = dd5.isna() | (dd5 >= red_no_crash_dd5 * beta_dd)
+    red_no_bounce_day = ret1d.isna() | (ret1d <= red_max_ret1d * beta_dd)
     red_raw = (
         euph_armed
         & (dd63 >= float(p["red_dd_floor"]) * beta_dd)
         & red_no_flash_crash
+        & red_no_bounce_day
         & (px >= (1.0 - 0.02 * beta_dd) * sma200)
         & red_score_ok
-        & (sc.diff(5) <= float(p["red_sc_diff5"]))
-        & ((sc.rolling(25, min_periods=1).max() - sc) >= float(p["red_sc_drop"]))
+        & red_rollover_ok
         & red_px_break
         & crack_gate_ok
     ).fillna(False)
