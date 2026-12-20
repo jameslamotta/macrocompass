@@ -37,6 +37,7 @@ from app.data_fetcher import DataRepository
 from app.database import MacroDatabase
 from app.euphoria import build_euphoria_payload
 from app.indicators import compute_all_indicators
+from app.insights import build_signal_score_disclaimer
 from app.scoring import build_dashboard_payload, compute_module_scores_and_composite
 
 logger = logging.getLogger(__name__)
@@ -616,6 +617,31 @@ def format_alert_message(
         f"• {_tactical_action(score, bool(ew.get('active')), bool(regime.get('sahm_caution')), cap_max, euph_min, prox_pts, radar=radar)}",
     ]
 
+    # Disclaimer explícito si salta alerta de compra/venta/techo con el score fuera de Capitulación (<25) o Euforia (≥76)
+    active_sig = summary.get("active_signal_state") or radar.get("active_signal_state") or {}
+    off_zone_disclaimer = active_sig.get("score_disclaimer")
+    if not off_zone_disclaimer:
+        if bool(radar.get("euphoria_confirmed")):
+            sig_kind, sig_sub = "red", "euphoria_confirmed"
+        elif bool(ew.get("active")):
+            sig_kind, sig_sub = "amber", "tech_early_warning"
+        elif bool(radar.get("capitulation_confirmed")):
+            sig_kind, sig_sub = "green", "capitulation_confirmed"
+        elif bool((radar.get("v_washout") or {}).get("active")) and score <= 48.0:
+            sig_kind, sig_sub = "green", "tactical_washout_buy"
+        else:
+            sig_kind, sig_sub = None, None
+        off_zone_disclaimer = build_signal_score_disclaimer(
+            sig_kind,
+            sig_sub,
+            score,
+            macro_score=macro_sub,
+            cap_max=cap_max,
+            euph_min=euph_min,
+        ).get("score_disclaimer")
+    if off_zone_disclaimer:
+        lines.append(f"• ℹ️ {off_zone_disclaimer}")
+
     if quad.get("label"):
         q_str = (quad.get("frontier") or {}).get("label") or quad["label"]
         conf = (quad.get("confidence") or {}).get("label")
@@ -681,6 +707,11 @@ def format_alert_message(
                 plan = _asset_trade_plan(a)
                 if plan:
                     lines.append(f"   ↳ {plan}")
+            if score < euph_min:
+                lines.append(
+                    f"• ℹ️ Aviso: el score global ({score:.1f}) está fuera de Euforia (≥{euph_min:.0f}); "
+                    "estos recortes responden a sobreextensión individual del activo."
+                )
         elif euph_state["watch_assets"]:
             w_txt = ", ".join(f"{a['ticker']} ({a['euphoria_score']:.0f})" for a in euph_state["watch_assets"][:5] if a.get("euphoria_score") is not None)
             lines.append(f"• 🟡 Sin recortes activos · En vigilancia: {w_txt}")
@@ -695,6 +726,11 @@ def format_alert_message(
                 if a.get("euphoria_score") is not None
             )
             lines.append(f"• 🟢 Sin euforia · {len(euph_state['rebuy_assets'])} activos en Zona de Recompra: {r_list}")
+            if score >= cap_max:
+                lines.append(
+                    f"• ℹ️ Aviso: el score global ({score:.1f}) está fuera de Capitulación (<{cap_max:.0f}); "
+                    "esta zona de recompra refleja castigo individual del activo."
+                )
         else:
             lines.append("• ⚪ Todos los Mag7 y Semis en zona neutral (Mantener núcleo).")
 

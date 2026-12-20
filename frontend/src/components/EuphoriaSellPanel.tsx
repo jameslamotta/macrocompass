@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp, Info } from "lucide-react";
 import { CollapsibleLegend } from "@/components/CollapsibleLegend";
 import { CollapsibleSection } from "@/components/CollapsibleSection";
 import { EuphoriaAssetDetail, LEVEL_STYLES } from "@/components/EuphoriaAssetDetail";
@@ -166,6 +166,35 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
                 </span>
               )}
             </div>
+            {sellCount > 0 &&
+              ctx.growth_macro_score != null &&
+              ctx.growth_macro_score < 76 && (
+                <div
+                  id="euphoria-sell-off-zone-disclaimer"
+                  className="mt-2 flex items-start gap-1.5 rounded-lg border border-slate-200/90 bg-white/85 px-2.5 py-1.5 text-[11px] leading-snug text-slate-700 dark:border-slate-700/80 dark:bg-slate-900/80 dark:text-slate-200"
+                >
+                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
+                  <span>
+                    Aviso: el score global ({ctx.growth_macro_score.toFixed(1)}) está fuera de Euforia (≥76);
+                    estos recortes responden a sobreextensión individual del activo.
+                  </span>
+                </div>
+              )}
+            {sellCount === 0 &&
+              rebuyCount > 0 &&
+              ctx.growth_macro_score != null &&
+              ctx.growth_macro_score >= 25 && (
+                <div
+                  id="euphoria-rebuy-off-zone-disclaimer"
+                  className="mt-2 flex items-start gap-1.5 rounded-lg border border-slate-200/90 bg-white/85 px-2.5 py-1.5 text-[11px] leading-snug text-slate-700 dark:border-slate-700/80 dark:bg-slate-900/80 dark:text-slate-200"
+                >
+                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
+                  <span>
+                    Aviso: el score global ({ctx.growth_macro_score.toFixed(1)}) no está en Capitulación (&lt;25);
+                    la zona de recompra refleja castigo individual del activo.
+                  </span>
+                </div>
+              )}
           </div>
 
           <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-3 dark:border-slate-800 dark:bg-slate-950/50">

@@ -269,6 +269,25 @@ export function TacticalRadarPanel({
         </p>
       )}
 
+      {/* Aviso cuando salta alerta activa con el score fuera de Capitulación (<25) o Euforia (≥76) */}
+      {radar.active_signal_state &&
+        radar.active_signal_state.signal !== "none" &&
+        radar.active_signal_state.off_extreme_zone &&
+        radar.active_signal_state.score_disclaimer && (
+          <div
+            id="radar-signal-off-zone-disclaimer"
+            className="mt-3 flex items-start gap-2.5 rounded-xl border border-slate-200/90 bg-slate-50/90 px-3.5 py-2.5 text-xs text-slate-700 dark:border-slate-700/80 dark:bg-slate-900/75 dark:text-slate-200"
+          >
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
+            <div className="leading-snug">
+              <span className="font-bold text-slate-900 dark:text-slate-100">
+                {radar.active_signal_state.score_disclaimer_short || "Score fuera de zona extrema"}:{" "}
+              </span>
+              <span>{radar.active_signal_state.score_disclaimer}</span>
+            </div>
+          </div>
+        )}
+
       {/* Aviso de Freno Monetario (si no está ya resumido en el Muro de Subidas del veredicto) */}
       {monetary_headwind.active && !v4_gates?.hike_wall && (
         <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/75 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">

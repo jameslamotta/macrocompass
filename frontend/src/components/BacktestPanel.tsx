@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp, Info } from "lucide-react";
 import {
   CartesianGrid,
   ComposedChart,
@@ -15,6 +15,7 @@ import {
   YAxis,
 } from "recharts";
 import { CollapsibleLegend } from "@/components/CollapsibleLegend";
+import { InfoTooltip } from "@/components/InfoTooltip";
 import { ChartZoomToolbar, useChartZoom } from "@/components/useChartZoom";
 import { formatDateES, formatSigned } from "@/lib/api";
 import type { BacktestPayload } from "@/lib/types";
@@ -226,7 +227,7 @@ export function BacktestPanel({
 
           <div className="rounded-xl border border-red-200/80 bg-red-50/60 px-3.5 py-3 sm:px-4 dark:border-red-900/60 dark:bg-red-950/35">
             <div className="text-[11px] font-bold text-red-700 dark:text-red-400">
-              Euforia Confirmada (≥ {euphMin} + giro)
+              Euforia Confirmada (≥ {euphMin} o Macro ≥ 80 + giro)
             </div>
             <div className="mt-1 text-xl font-bold text-slate-900 tabular-nums dark:text-slate-50">
               {fmtEpisodes(activeStats.red_zone.episodes)}
@@ -448,11 +449,23 @@ export function BacktestPanel({
                               signal_subtype?: string | null;
                               signal_label?: string | null;
                               score?: number | null;
+                              macro_score?: number | null;
+                              off_extreme_zone?: boolean;
+                              score_disclaimer?: string | null;
                             }
                           | undefined;
                         if (!pt || pt.price == null) return null;
+                        const tooltipDisclaimer =
+                          pt.score_disclaimer ??
+                          (pt.score != null && pt.red_marker != null && pt.score < euphMin
+                            ? `Aviso: score (${Number(pt.score).toFixed(1)}) bajo Euforia (≥${euphMin}); venta confirmada tras giro de techo.`
+                            : pt.score != null && pt.green_marker != null && pt.score >= capMax
+                            ? `Aviso: score (${Number(pt.score).toFixed(1)}) fuera de Capitulación (<${capMax}); compra por giro confirmado o lavado táctico en V.`
+                            : pt.score != null && pt.amber_marker != null && pt.score < euphMin
+                            ? `Aviso: score (${Number(pt.score).toFixed(1)}) bajo Euforia (≥${euphMin}); pre-aviso por extensión tech.`
+                            : null);
                         return (
-                          <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md dark:border-slate-700 dark:bg-slate-900">
+                          <div className="max-w-[270px] rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md dark:border-slate-700 dark:bg-slate-900">
                             <div className="font-semibold text-slate-900 dark:text-slate-100">
                               {formatDateES(String(label ?? ""))}
                             </div>
@@ -483,6 +496,11 @@ export function BacktestPanel({
                             {pt.green_marker != null && (
                               <div className="mt-1 font-semibold text-emerald-700 dark:text-emerald-400">
                                 ● {pt.signal_label || "Capitulación / Lavado en V"}
+                              </div>
+                            )}
+                            {tooltipDisclaimer && (
+                              <div className="mt-1.5 border-t border-slate-100 pt-1 text-[10.5px] leading-snug text-slate-600 dark:border-slate-800 dark:text-slate-300">
+                                ℹ {tooltipDisclaimer}
                               </div>
                             )}
                           </div>
@@ -746,6 +764,20 @@ export function BacktestPanel({
                     </span>
                   </div>
 
+                  <div className="mb-2.5 flex items-start gap-2 rounded-lg border border-slate-200/80 bg-white/85 px-3 py-2 text-[11px] leading-snug text-slate-600 dark:border-slate-800 dark:bg-slate-900/75 dark:text-slate-300">
+                    <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
+                    <span>
+                      <strong className="font-semibold text-slate-800 dark:text-slate-100">
+                        Aviso sobre el Score al disparo:
+                      </strong>{" "}
+                      las señales confirmadas esperan giro de precio y confirmación técnica, por lo que pueden
+                      activarse cuando el score ya ha salido de Capitulación (&lt;{capMax}) o Euforia (≥{euphMin}),
+                      o por lavado táctico en V / sobrecalentamiento macro extremo (Macro ≥80). Los episodios marcados
+                      con <span className="font-semibold text-slate-800 dark:text-slate-100">Fuera de zona</span>{" "}
+                      detallan el motivo al pasar el ratón o pulsar en el icono de información.
+                    </span>
+                  </div>
+
                   {filteredEpisodes.length === 0 ? (
                     <div className="rounded-lg bg-white px-3 py-4 text-center text-xs text-slate-500 dark:bg-slate-900 dark:text-slate-400">
                       No hay episodios registrados para este filtro en la ventana seleccionada.
@@ -775,17 +807,45 @@ export function BacktestPanel({
                                 : ep.type === "red"
                                 ? "border-red-200 bg-red-50 text-red-700 dark:border-red-800/70 dark:bg-red-950/60 dark:text-red-300"
                                 : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/60 dark:text-amber-300";
+                            const epOffZone =
+                              ep.off_extreme_zone ??
+                              (ep.entry_score !== null &&
+                                ((ep.type === "red" && ep.entry_score < euphMin) ||
+                                  (ep.type === "green" && ep.entry_score >= capMax) ||
+                                  (ep.type === "amber" && ep.entry_score < euphMin)));
+                            const epDisclaimer =
+                              ep.score_disclaimer ??
+                              (epOffZone && ep.entry_score !== null
+                                ? ep.type === "red"
+                                  ? `Aviso: score (${ep.entry_score.toFixed(1)}) bajo Euforia (≥${euphMin}); venta confirmada tras giro de techo o Macro ≥80.`
+                                  : ep.type === "green"
+                                  ? `Aviso: score (${ep.entry_score.toFixed(1)}) fuera de Capitulación (<${capMax}); compra por giro confirmado o lavado táctico en V.`
+                                  : `Aviso: score (${ep.entry_score.toFixed(1)}) bajo Euforia (≥${euphMin}); alerta temprana por extensión tech.`
+                                : null);
                             return (
                               <tr
                                 key={ep.id}
                                 className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50"
                               >
                                 <td className="px-3 py-2">
-                                  <span
-                                    className={`inline-flex rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${badgeCls}`}
-                                  >
-                                    {ep.type_label}
-                                  </span>
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span
+                                      className={`inline-flex rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${badgeCls}`}
+                                    >
+                                      {ep.type_label}
+                                    </span>
+                                    {epOffZone && epDisclaimer && (
+                                      <InfoTooltip
+                                        title={ep.score_disclaimer_short || "Score fuera de zona extrema"}
+                                        content={epDisclaimer}
+                                        ariaLabel={`Aviso sobre score en ${ep.type_label} del ${formatDateES(ep.start_date)}`}
+                                        className="inline-flex cursor-help items-center gap-0.5 rounded-full border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[9.5px] font-semibold text-slate-600 transition hover:bg-slate-200/80 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                                      >
+                                        <Info className="h-2.5 w-2.5 shrink-0 text-blue-600 dark:text-blue-400" />
+                                        <span>Fuera de zona</span>
+                                      </InfoTooltip>
+                                    )}
+                                  </div>
                                 </td>
                                 <td className="px-3 py-2 text-slate-900 dark:text-slate-100">
                                   {formatDateES(ep.start_date)}
@@ -860,8 +920,8 @@ export function BacktestPanel({
 
           <CollapsibleLegend
             id="legend-backtest"
-            count={6}
-            description="Significado de ejecución causal t+1, Acierto 3M, FP 3M, Max DD 3M y escala logarítmica."
+            count={7}
+            description="Significado de ejecución causal t+1, señales fuera de zona, Acierto 3M, FP 3M, Max DD 3M y escala logarítmica."
           >
             <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 text-[12px] leading-snug text-slate-600 sm:grid-cols-2 lg:grid-cols-3 dark:text-slate-300">
               <div>
@@ -869,6 +929,14 @@ export function BacktestPanel({
                   Causal t+1 (sin look-ahead):{" "}
                 </dt>
                 <dd className="inline">cada señal usa solo datos ya publicados y entra al cierre de t+1.</dd>
+              </div>
+              <div>
+                <dt className="inline font-semibold text-slate-900 dark:text-slate-100">
+                  Señal fuera de zona (&lt;{capMax} / ≥{euphMin}):{" "}
+                </dt>
+                <dd className="inline">
+                  las alertas confirmadas esperan giro técnico (por eso el score puede haber salido ya de Capitulación o Euforia), o reflejan lavado táctico en V / sobrecalentamiento macro ≥80.
+                </dd>
               </div>
               <div>
                 <dt className="inline font-semibold text-slate-900 dark:text-slate-100">

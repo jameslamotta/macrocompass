@@ -15,6 +15,7 @@ from app.insights import (
     build_asset_allocation_biases,
     build_global_context,
     build_macro_quadrant,
+    build_signal_score_disclaimer,
     build_tactical_radar,
     compute_forward_max_drawdown,
     compute_historical_analog,
@@ -2000,6 +2001,16 @@ def build_dashboard_payload(
     active_signal_state["green_active"] = green_active
     active_signal_state["capitulation_confirmed"] = cap_active
     active_signal_state["tactical_washout_buy"] = tac_active
+    active_signal_state.update(
+        build_signal_score_disclaimer(
+            active_signal_state.get("signal"),
+            active_signal_state.get("subtype"),
+            score_now,
+            macro_score=macro_sub_now,
+            cap_max=cap_max,
+            euph_min=euph_min,
+        )
+    )
 
     def _meta_tags(
         mod_id: str,
@@ -3812,22 +3823,33 @@ def build_backtest_payload(
             sig_subtype = None
             sig_label = None
 
-        points.append(
-            {
-                "date": pd.Timestamp(dt).strftime("%Y-%m-%d"),
-                "price": price_v,
-                "score": score_v,
-                "macro_score": macro_v,
-                "market_score": market_v,
-                "tech_early_warning": amber_v,
-                "signal": sig_kind,
-                "signal_subtype": sig_subtype,
-                "signal_label": sig_label,
-                "red_marker": price_v if red_v else None,
-                "amber_marker": price_v if amber_v else None,
-                "green_marker": price_v if green_v else None,
-            }
-        )
+        pt_obj: dict[str, Any] = {
+            "date": pd.Timestamp(dt).strftime("%Y-%m-%d"),
+            "price": price_v,
+            "score": score_v,
+            "macro_score": macro_v,
+            "market_score": market_v,
+            "tech_early_warning": amber_v,
+            "signal": sig_kind,
+            "signal_subtype": sig_subtype,
+            "signal_label": sig_label,
+            "red_marker": price_v if red_v else None,
+            "amber_marker": price_v if amber_v else None,
+            "green_marker": price_v if green_v else None,
+        }
+        if sig_kind is not None:
+            pt_disc = build_signal_score_disclaimer(
+                sig_kind,
+                sig_subtype,
+                score_v,
+                macro_score=macro_v,
+                cap_max=cap_max,
+                euph_min=euph_min,
+            )
+            if pt_disc["off_extreme_zone"]:
+                pt_obj["off_extreme_zone"] = True
+                pt_obj["score_disclaimer"] = pt_disc["score_disclaimer"]
+        points.append(pt_obj)
 
     def _episode_start_positions(mask: pd.Series) -> list[int]:
         positions = np.flatnonzero(mask.astype(bool).to_numpy(dtype=bool))
@@ -3979,6 +4001,8 @@ def build_backtest_payload(
         is_green=is_green,
         is_cap=is_cap,
         is_tac=is_tac,
+        cap_max=cap_max,
+        euph_min=euph_min,
     )
 
     return {

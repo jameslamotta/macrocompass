@@ -52,6 +52,9 @@ export interface ActiveSignalState {
   green_active?: boolean;
   capitulation_confirmed?: boolean;
   tactical_washout_buy?: boolean;
+  off_extreme_zone?: boolean;
+  score_disclaimer_short?: string | null;
+  score_disclaimer?: string | null;
 }
 
 export interface SeriesFreshnessEntry {
@@ -866,6 +869,9 @@ export interface BacktestEpisode {
   fwd_3m_pct: number | null;
   fwd_6m_pct: number | null;
   fwd_1y_pct?: number | null;
+  off_extreme_zone?: boolean;
+  score_disclaimer_short?: string | null;
+  score_disclaimer?: string | null;
 }
 
 export interface BacktestPoint {
@@ -881,6 +887,8 @@ export interface BacktestPoint {
   red_marker: number | null;
   amber_marker?: number | null;
   green_marker: number | null;
+  off_extreme_zone?: boolean;
+  score_disclaimer?: string | null;
 }
 
 export interface BacktestPayload {

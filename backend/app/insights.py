@@ -58,6 +58,82 @@ def _last_change_date(series: pd.Series) -> str | None:
     return pd.Timestamp(changed.index[-1]).strftime("%Y-%m-%d")
 
 
+def build_signal_score_disclaimer(
+    signal: str | None,
+    subtype: str | None,
+    score: float | None,
+    *,
+    macro_score: float | None = None,
+    cap_max: float = 25.0,
+    euph_min: float = 76.0,
+) -> dict[str, Any]:
+    """Devuelve aviso/disclaimer cuando una alerta de compra, venta o techo salta fuera de Capitulación (<25) o Euforia (≥76)."""
+    if not signal or signal == "none" or score is None or math.isnan(float(score)):
+        return {
+            "off_extreme_zone": False,
+            "score_disclaimer_short": None,
+            "score_disclaimer": None,
+        }
+
+    sc = float(score)
+    mac = float(macro_score) if (macro_score is not None and not math.isnan(float(macro_score))) else None
+    sub = str(subtype or "")
+
+    if signal == "red" and sc < euph_min:
+        if mac is not None and mac >= 80.0:
+            return {
+                "off_extreme_zone": True,
+                "score_disclaimer_short": "Score fuera de Euforia (giro tras techo / Macro ≥ 80)",
+                "score_disclaimer": (
+                    f"Aviso: el score actual ({sc:.1f}) está por debajo de Euforia (≥{euph_min:.0f}), "
+                    f"pero la venta se confirma por giro bajista y ruptura técnica bajo sobrecalentamiento macro extremo (Macro {mac:.1f})."
+                ),
+            }
+        return {
+            "off_extreme_zone": True,
+            "score_disclaimer_short": f"Score fuera de Euforia (giro confirmado tras techo ≥{euph_min:.0f})",
+            "score_disclaimer": (
+                f"Aviso: el score actual ({sc:.1f}) ya ha cedido por debajo de Euforia (≥{euph_min:.0f}); "
+                "es normal en una venta confirmada porque la alerta espera a que el precio rompa soporte y el score gire tras haber tocado zona de techo."
+            ),
+        }
+
+    if signal == "green" and sc >= cap_max:
+        if sub == "tactical_washout_buy":
+            return {
+                "off_extreme_zone": True,
+                "score_disclaimer_short": "Score fuera de Capitulación (lavado táctico en V)",
+                "score_disclaimer": (
+                    f"Aviso: el score actual ({sc:.1f}) no ha entrado en Capitulación (<{cap_max:.0f}); "
+                    "esta compra responde a un Lavado Táctico en V por pico rápido de volatilidad ya calmado dentro de una tendencia primaria alcista."
+                ),
+            }
+        return {
+            "off_extreme_zone": True,
+            "score_disclaimer_short": "Score fuera de Capitulación (giro confirmado tras suelo)",
+            "score_disclaimer": (
+                f"Aviso: el score actual ({sc:.1f}) ya ha salido de Capitulación (<{cap_max:.0f}); "
+                "la compra confirmada espera a que el pánico frene y el precio gire al alza para evitar atrapar un cuchillo cayendo."
+            ),
+        }
+
+    if signal == "amber" and sc < euph_min:
+        return {
+            "off_extreme_zone": True,
+            "score_disclaimer_short": "Score fuera de Euforia (pre-aviso por extensión tech)",
+            "score_disclaimer": (
+                f"Aviso: el score actual ({sc:.1f}) aún no alcanza Euforia (≥{euph_min:.0f}); "
+                "esta alerta temprana avisa de sobreextensión y fragilidad interna en tech/semis antes de un posible techo global."
+            ),
+        }
+
+    return {
+        "off_extreme_zone": False,
+        "score_disclaimer_short": None,
+        "score_disclaimer": None,
+    }
+
+
 # ======================================================================
 # 1. CUADRANTE MACRO (CRECIMIENTO × INFLACIÓN)
 # ======================================================================
@@ -1115,13 +1191,26 @@ def build_tactical_radar(
         cap_conf_now = bool(active_signal_state.get("capitulation_confirmed", cap_conf_now))
         v_wash_now = bool(active_signal_state.get("tactical_washout_buy", v_wash_now))
         active_sig_payload = dict(active_signal_state)
+        if "off_extreme_zone" not in active_sig_payload:
+            active_sig_payload.update(
+                build_signal_score_disclaimer(
+                    active_sig_payload.get("signal"),
+                    active_sig_payload.get("subtype"),
+                    score_now,
+                    macro_score=_clean_float(latest.get("macro_subscore"), 1),
+                    cap_max=cap_max,
+                    euph_min=euph_min,
+                )
+            )
     else:
         cap_flag = cap_conf_now and score_now <= 48.0 and not euph_conf_now and not early_warning.get("active")
         tac_flag = v_wash_now and score_now <= 48.0 and not euph_conf_now and not early_warning.get("active") and not cap_flag
         amb_flag = bool(early_warning.get("active")) and not euph_conf_now
+        sig_kind_now = "red" if euph_conf_now else ("amber" if amb_flag else ("green" if (cap_flag or tac_flag) else "none"))
+        sig_sub_now = "euphoria_confirmed" if euph_conf_now else ("tech_early_warning" if amb_flag else ("capitulation_confirmed" if cap_flag else ("tactical_washout_buy" if tac_flag else "none")))
         active_sig_payload = {
-            "signal": "red" if euph_conf_now else ("amber" if amb_flag else ("green" if (cap_flag or tac_flag) else "none")),
-            "subtype": "euphoria_confirmed" if euph_conf_now else ("tech_early_warning" if amb_flag else ("capitulation_confirmed" if cap_flag else ("tactical_washout_buy" if tac_flag else "none"))),
+            "signal": sig_kind_now,
+            "subtype": sig_sub_now,
             "label": "Euforia Confirmada · Reducir Riesgo" if euph_conf_now else ("Alerta Temprana Tech · Vigilar Techos" if amb_flag else ("Capitulación Confirmada · Compra Estructural" if cap_flag else ("Lavado Táctico en V · Recompra Escalonada" if tac_flag else f"Sin señal táctica extrema · Régimen {regime['label']}"))),
             "tone": "red" if euph_conf_now else ("amber" if amb_flag else ("green" if (cap_flag or tac_flag) else "slate")),
             "red_active": euph_conf_now,
@@ -1129,6 +1218,14 @@ def build_tactical_radar(
             "green_active": cap_flag or tac_flag,
             "capitulation_confirmed": cap_flag,
             "tactical_washout_buy": tac_flag,
+            **build_signal_score_disclaimer(
+                sig_kind_now,
+                sig_sub_now,
+                score_now,
+                macro_score=_clean_float(latest.get("macro_subscore"), 1),
+                cap_max=cap_max,
+                euph_min=euph_min,
+            ),
         }
 
     buy_plan_allowed = bool(
@@ -2919,6 +3016,8 @@ def extract_backtest_episodes(
     is_cap: pd.Series | None = None,
     is_tac: pd.Series | None = None,
     window_start_dt: pd.Timestamp | None = None,
+    cap_max: float = 25.0,
+    euph_min: float = 76.0,
 ) -> list[dict[str, Any]]:
     """Agrupa sesiones extremas contiguas en episodios discretos para tabla histórica del backtest."""
     episodes: list[dict[str, Any]] = []
@@ -2967,6 +3066,17 @@ def extract_backtest_episodes(
                     ep_subtype = "capitulation"
                     ep_label = "Capitulación"
 
+            entry_sc = _clean_float(start_row.get("growth_macro_score"), 1)
+            entry_mac = _clean_float(start_row.get("macro_subscore"), 1)
+            disc = build_signal_score_disclaimer(
+                ep_type,
+                ep_subtype,
+                entry_sc,
+                macro_score=entry_mac,
+                cap_max=cap_max,
+                euph_min=euph_min,
+            )
+
             episodes.append(
                 {
                     "id": f"{ep_type}-{pd.Timestamp(start_dt).strftime('%Y-%m-%d')}",
@@ -2976,12 +3086,15 @@ def extract_backtest_episodes(
                     "start_date": pd.Timestamp(start_dt).strftime("%Y-%m-%d"),
                     "end_date": pd.Timestamp(end_dt).strftime("%Y-%m-%d"),
                     "sessions": len(grp),
-                    "entry_score": _clean_float(start_row.get("growth_macro_score"), 1),
+                    "entry_score": entry_sc,
                     "entry_price": _clean_float(start_row.get(price_col), 2),
                     "max_dd_3m_pct": _clean_float(start_row.get("fwd_max_dd_3m_pct"), 1),
                     "fwd_3m_pct": _clean_float(start_row.get("fwd_3m_pct"), 1),
                     "fwd_6m_pct": _clean_float(start_row.get("fwd_6m_pct"), 1),
                     "fwd_1y_pct": _clean_float(start_row.get("fwd_1y_pct"), 1),
+                    "off_extreme_zone": disc["off_extreme_zone"],
+                    "score_disclaimer_short": disc["score_disclaimer_short"],
+                    "score_disclaimer": disc["score_disclaimer"],
                 }
             )
 

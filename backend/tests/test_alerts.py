@@ -529,3 +529,80 @@ def test_alert_state_3_day_reactivation_and_c11_score_guard(tmp_path):
     )
     assert should_w is True
     assert any("Resumen semanal" in r for r in reasons_w)
+
+
+def test_off_extreme_zone_disclaimers_in_alerts_and_helper():
+    """Valida que salte aviso/disclaimer explícito cuando una compra o venta activa ocurre fuera de Capitulación (<25) o Euforia (≥76)."""
+    from app.insights import build_signal_score_disclaimer
+
+    # 1) Venta confirmada con score 66.4 (<76) y Macro 79 -> disclaimer de giro tras techo
+    d_sell = build_signal_score_disclaimer("red", "euphoria_confirmed", 66.4, macro_score=79.0)
+    assert d_sell["off_extreme_zone"] is True
+    assert "por debajo de Euforia" in d_sell["score_disclaimer"]
+
+    # 2) Venta confirmada con score 73.8 (<76) y Macro 84.0 (>=80) -> disclaimer de sobrecalentamiento macro extremo
+    d_sell_mac = build_signal_score_disclaimer("red", "euphoria_confirmed", 73.8, macro_score=84.0)
+    assert d_sell_mac["off_extreme_zone"] is True
+    assert "sobrecalentamiento macro extremo" in d_sell_mac["score_disclaimer"]
+    assert "Macro 84.0" in d_sell_mac["score_disclaimer"]
+
+    # 3) Venta con score 78.0 (>=76) -> dentro de zona, SIN disclaimer
+    d_sell_in = build_signal_score_disclaimer("red", "euphoria_confirmed", 78.0, macro_score=82.0)
+    assert d_sell_in["off_extreme_zone"] is False
+    assert d_sell_in["score_disclaimer"] is None
+
+    # 4) Compra por capitulación confirmada con score 33.0 (>=25) -> disclaimer de giro tras suelo
+    d_cap = build_signal_score_disclaimer("green", "capitulation_confirmed", 33.0)
+    assert d_cap["off_extreme_zone"] is True
+    assert "ya ha salido de Capitulación" in d_cap["score_disclaimer"]
+
+    # 5) Compra por lavado táctico en V con score 41.8 (>=25) -> disclaimer de lavado táctico
+    d_tac = build_signal_score_disclaimer("green", "tactical_washout_buy", 41.8)
+    assert d_tac["off_extreme_zone"] is True
+    assert "Lavado Táctico en V" in d_tac["score_disclaimer"]
+
+    # 6) Compra con score 19.5 (<25) -> dentro de zona, SIN disclaimer
+    d_cap_in = build_signal_score_disclaimer("green", "capitulation_confirmed", 19.5)
+    assert d_cap_in["off_extreme_zone"] is False
+    assert d_cap_in["score_disclaimer"] is None
+
+    # 7) Telegram: venta confirmada con score 71.3 (<76) incluye línea ℹ️ de aviso en el mensaje
+    p_sell = _sample_payload(71.3, "calentamiento", "Calentamiento", ew_active=False)
+    p_sell["summary"]["tactical_radar"] = {
+        "euphoria_confirmed": True,
+        "capitulation_confirmed": False,
+        "v_washout": {"active": False},
+        "signal_phase": {"key": "rolling_over", "label": "Girando desde techo"},
+    }
+    msg_sell = format_alert_message(p_sell, reasons=["Giro de Euforia Global confirmado"])
+    assert "ℹ️ Aviso: el score actual (71.3)" in msg_sell
+    assert "Euforia (≥76)" in msg_sell
+
+    # 8) Telegram: lavado táctico en V con score 41.8 (>=25) incluye línea ℹ️ de aviso
+    p_vw = _sample_payload(41.8, "neutral", "Neutral", ew_active=False)
+    p_vw["summary"]["tactical_radar"] = {
+        "euphoria_confirmed": False,
+        "capitulation_confirmed": False,
+        "v_washout": {"active": True},
+        "signal_phase": {"key": "v_washout_buy", "label": "Suelo táctico en V"},
+    }
+    msg_vw = format_alert_message(p_vw, reasons=["Suelo táctico en V confirmado"])
+    assert "ℹ️ Aviso: el score actual (41.8)" in msg_vw
+    assert "Lavado Táctico en V" in msg_vw
+
+    # 9) Telegram: recorte individual Mag7/Semis con score global 62.0 (<76) incluye aviso en bloque Mag7
+    p_mag = _sample_payload(62.0, "neutral", "Neutral", ew_active=False)
+    euph_mock = {
+        "assets": [
+            {
+                "ticker": "NVDA",
+                "level": "trim1",
+                "level_label": "Recorte 1 (10%)",
+                "euphoria_score": 86.0,
+                "kpis": {},
+            }
+        ]
+    }
+    msg_mag = format_alert_message(p_mag, reasons=["NVDA entra en Recorte 1"], euphoria_payload=euph_mock)
+    assert "el score global (62.0) está fuera de Euforia" in msg_mag
+

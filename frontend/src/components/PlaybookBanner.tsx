@@ -8,6 +8,7 @@ import {
   ChevronUp,
   Circle,
   Flame,
+  Info,
   Landmark,
   ShieldAlert,
   TrendingUp,
@@ -392,7 +393,7 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
             </div>
             {summary.active_signal_state &&
               summary.active_signal_state.signal !== "none" && (
-                <div className="mt-2">
+                <div className="mt-2 space-y-1.5">
                   <span
                     id="canonical-signal-badge"
                     className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
@@ -412,6 +413,16 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
                     />
                     {summary.active_signal_state.label}
                   </span>
+                  {summary.active_signal_state.off_extreme_zone &&
+                    summary.active_signal_state.score_disclaimer && (
+                      <div
+                        id="signal-off-zone-disclaimer"
+                        className="flex items-start gap-1.5 rounded-lg border border-slate-200/90 bg-white/85 px-2.5 py-1.5 text-[11px] leading-snug text-slate-700 dark:border-slate-700/80 dark:bg-slate-900/80 dark:text-slate-200"
+                      >
+                        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
+                        <span>{summary.active_signal_state.score_disclaimer}</span>
+                      </div>
+                    )}
                 </div>
               )}
             <p
