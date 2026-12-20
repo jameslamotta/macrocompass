@@ -32,7 +32,7 @@ module_groups:
 
 expz_standardization:
   mode: expz
-  window: 2520
+  window: 0
   gamma: 22.0
   min_periods: 504
   std_ddof: 0
@@ -208,8 +208,9 @@ alerts_v4:
   cap_vt_calm: 0.95
   cap_fresh_dd25_min: -7.5
   bear_exhaustion_dd252_min: -22.0
-  bear_exhaustion_score_max: 34.0
-  bear_exhaustion_mkt_max: 20.0
+  bear_exhaustion_score_max: 46.0
+  bear_exhaustion_mkt_max: 22.0
+  bear_exhaustion_turn_ceil: 48.0
   bear_exhaustion_pol_max_bp: 25.0
   bear_exhaustion_t5yie_max: 2.30
   hike_wall_pol_bp: 50.0
@@ -232,10 +233,14 @@ alerts_v4:
   red_arm_window: 30
   post_cap_grace_days: 63
   red_floor: 68.0
-  red_dd_floor: -5.5
+  red_floor_sma50: 65.0
+  red_dd_floor: -6.5
+  red_no_crash_dd5: -5.0
   red_sc_drop: 3.0
   red_sc_diff5: -1.5
   red_s20_days: 3
+  red_require_sma20_falling: true
+  red_require_structural_crack: true
   # Alerta 3 — Alerta Temprana Tech / Ámbar
   amber_min: 70.0
   amber_persist: 2

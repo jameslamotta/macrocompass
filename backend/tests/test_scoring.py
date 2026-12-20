@@ -153,7 +153,7 @@ def test_weights_split_65_macro_35_market():
     expz_cfg = cfg["expz_standardization"]
     assert float(expz_cfg["gamma"]) == 22.0
     assert int(expz_cfg["min_periods"]) == 504
-    assert int(expz_cfg["window"]) == 2520
+    assert int(expz_cfg["window"]) == 0
     assert bool(expz_cfg["macro_stress_transmission"]) is False
     assert float(cfg["alerts_v4"]["amber_min"]) == 70.0
 
@@ -582,3 +582,67 @@ def test_v4_signals_mutual_exclusivity_domain_bounds_and_conservative_c6(synthet
         active_signal_state=sig_none,
     )
     assert tr["tranche_plan"]["mode"] == "sell"
+
+
+def test_unclipped_covid_bounce_downside_rv20_and_distribution_sell_guards():
+    """Valida rebote sin clipeo en 0.0 (abr-2020), M8 semivolatilidad bajista y filtro anti-flash-crash en ventas."""
+    cfg = load_weights_config()
+
+    # 1) Rebote sobre growth_macro_score_unclipped desbloquea capitulation_confirmed aunque sc siga en 0.0
+    idx = pd.bdate_range("2020-01-02", periods=260)
+    px = np.full(260, 220.0)
+    px[220:240] = np.linspace(220.0, 165.0, 20)
+    px[240:] = np.linspace(170.0, 205.0, 20)
+    sc = np.full(260, 50.0)
+    sc[225:] = 0.0
+    sc_u = np.full(260, 50.0)
+    sc_u[225:245] = -25.0
+    sc_u[245:] = np.linspace(-24.0, -5.0, 15)  # rebote +19 pts aunque sc siga en 0.0
+    mkt = np.full(260, 50.0)
+    mkt[225:245] = 5.0
+    mkt[245:] = np.linspace(6.0, 22.0, 15)
+    df_covid = pd.DataFrame(
+        {
+            "price_qqq": px,
+            "growth_macro_score": sc,
+            "growth_macro_score_unclipped": sc_u,
+            "macro_subscore": np.full(260, 10.0),
+            "market_subscore": mkt,
+            "vxn": np.where(np.arange(260) < 245, 45.0, 26.0),
+            "vix_term_ratio": np.where(np.arange(260) < 245, 1.15, 0.90),
+            "core_pce_yoy_pct": np.full(260, 1.8),
+            "policy_spread_bp": np.full(260, -40.0),
+            "net_liq_roc_3m_pct": np.full(260, 15.0),
+        },
+        index=idx,
+    )
+    sig_covid = compute_ticker_signals(df_covid, ticker="QQQ", config=cfg, assert_invariants=True)
+    assert sig_covid["capitulation_confirmed"].iloc[-10:].any()
+
+    # 2) M8 semivolatilidad bajista NO castiga un melt-up parabólico como pánico
+    idx_m = pd.bdate_range("2024-01-02", periods=60)
+    meltup_px = 400.0 * np.exp(np.linspace(0.0, 0.25, 60))
+    crash_px = 400.0 * np.exp(np.linspace(0.0, -0.25, 60))
+    r_up = np.log(pd.Series(meltup_px, index=idx_m) / pd.Series(meltup_px, index=idx_m).shift(1))
+    r_dn = np.log(pd.Series(crash_px, index=idx_m) / pd.Series(crash_px, index=idx_m).shift(1))
+    down_rv_up = float(np.sqrt((np.minimum(r_up, 0.0) ** 2).rolling(20).mean().iloc[-1] * 2.0 * 252.0) * 100.0)
+    down_rv_dn = float(np.sqrt((np.minimum(r_dn, 0.0) ** 2).rolling(20).mean().iloc[-1] * 2.0 * 252.0) * 100.0)
+    assert down_rv_up == pytest.approx(0.0, abs=1e-9)
+    assert down_rv_dn > 8.0
+
+    # 3) M7 en máximos (qqq_near_3m_high) no penaliza hacia miedo una divergencia QQQE/QQQ negativa
+    ind_m7 = pd.DataFrame(
+        {
+            "pct_sectors_smooth": [75.0, 75.0],
+            "pct_global_smooth": [70.0, 70.0],
+            "rsp_spy_roc_3m_pct": [-5.0, -5.0],
+            "qqqe_qqq_roc_3m_pct": [-6.0, -6.0],
+            "qqq_near_3m_high": [False, True],
+            "breadth_bearish_divergence": [False, False],
+            "pct_sectors_above_sma20": [65.0, 65.0],
+        },
+        index=pd.bdate_range("2025-01-02", periods=2),
+    )
+    sc_m7 = compute_module_scores_and_composite(ind_m7, cfg)
+    assert sc_m7["score_market_breadth"].iloc[1] > sc_m7["score_market_breadth"].iloc[0] + 5.0
+

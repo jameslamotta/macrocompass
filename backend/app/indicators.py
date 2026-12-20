@@ -581,11 +581,16 @@ def compute_all_indicators(
     res["vix_term_ratio"] = vix_term_ratio
     res["vix_term_ema3"] = vix_term_ratio.ewm(span=3, min_periods=1, adjust=False).mean()
     res["vxn_vix_ratio"] = vxn / vix.replace(0.0, np.nan)
-    res["qqq_rv20"] = np.log(qqq_pos / qqq_pos.shift(1)).rolling(20, min_periods=10).std() * np.sqrt(252.0) * 100.0
+    r_qqq_m8 = np.log(qqq_pos / qqq_pos.shift(1))
+    res["qqq_rv20"] = r_qqq_m8.rolling(20, min_periods=10).std() * np.sqrt(252.0) * 100.0
+    # Semivolatilidad bajista anualizada 20d (no penaliza melt-ups parabólicos como pánico)
+    res["qqq_down_rv20"] = (
+        np.sqrt((np.minimum(r_qqq_m8, 0.0) ** 2).rolling(20, min_periods=10).mean() * 2.0 * 252.0) * 100.0
+    )
 
     # ------------------------------------------------------------------
     # Módulo 9: Posicionamiento Cross-Asset y Cíclicos vs. Defensivos (9%)
-    # Cíclicos (+XLC)/Def. percentil 3A + SPY/IEF 3M Z + IWM/SPY 3A + EEM/SPY 3A
+    # Cíclicos (+XLC)/Def. percentil 3A + XLK/XLP 3A + SPY/IEF 3M Z + IWM/SPY 3A + EEM/SPY 3A
     # ------------------------------------------------------------------
     cyc_idx = compute_equal_weight_index(df, CYCLICAL_ETFS)
     def_idx = compute_equal_weight_index(df, DEFENSIVE_ETFS)
@@ -597,6 +602,7 @@ def compute_all_indicators(
     xlp = _safe_col(df, "XLP")
     xlk_xlp_ratio = xlk / xlp.replace(0.0, np.nan)
     xlk_xlp_2y_pct = rolling_percentile_0_100(xlk_xlp_ratio, window=504, min_periods=126)
+    xlk_xlp_3y_pct = rolling_percentile_0_100(xlk_xlp_ratio, window=756, min_periods=126)
 
     tlt = _safe_col(df, "TLT")
     eem = _safe_col(df, "EEM")
@@ -618,6 +624,7 @@ def compute_all_indicators(
     res["cyc_def_raw_0_100"] = cyc_def_raw_0_100
     res["cyc_def_ma5"] = cyc_def_ma5
     res["xlk_xlp_ratio"] = xlk_xlp_ratio
+    res["xlk_xlp_3y_pct"] = xlk_xlp_3y_pct
     res["xlk_xlp_2y_pct"] = xlk_xlp_2y_pct
     res["spy_tlt_ratio"] = spy_tlt_ratio
     res["spy_tlt_2y_pct"] = spy_tlt_2y_pct
