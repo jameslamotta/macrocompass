@@ -296,7 +296,8 @@ def compute_ticker_signals(
     sma20 = px.rolling(20, min_periods=15).mean()
     sma50 = px.rolling(50, min_periods=30).mean()
     sma200 = px.rolling(200, min_periods=120).mean()
-    dd5 = (px / px.rolling(5, min_periods=3).max().replace(0.0, np.nan) - 1.0) * 100.0
+    # Drawdown en 5 sesiones completas [t-5..t] (rolling(6), consistente con diff(5)/shift(5))
+    dd5 = (px / px.rolling(6, min_periods=3).max().replace(0.0, np.nan) - 1.0) * 100.0
     dd25 = (px / px.rolling(25, min_periods=10).max().replace(0.0, np.nan) - 1.0) * 100.0
     dd63 = (px / px.rolling(63, min_periods=15).max().replace(0.0, np.nan) - 1.0) * 100.0
     dd252 = (px / px.rolling(252, min_periods=63).max().replace(0.0, np.nan) - 1.0) * 100.0
