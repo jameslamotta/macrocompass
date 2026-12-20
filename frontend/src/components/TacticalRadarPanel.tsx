@@ -9,10 +9,13 @@ import {
   Flame,
   Globe,
   History,
+  Info,
   ShieldAlert,
   Sparkles,
 } from "lucide-react";
+import { InfoTooltip } from "@/components/InfoTooltip";
 import { formatSigned } from "@/lib/api";
+import { CONCEPTS, getConceptFromText } from "@/lib/concepts";
 import type {
   EuphoriaPayload,
   GlobalContext,
@@ -187,15 +190,33 @@ export function TacticalRadarPanel({
             decision_verdict.catalysts.length > 0 ||
             (eurSig && eurSig.hedging_stance !== "neutral")) && (
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px]">
-              {decision_verdict.blockers.map((blk) => (
-                <span
-                  key={blk}
-                  className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 font-semibold text-red-800 dark:border-red-800/70 dark:bg-red-950/60 dark:text-red-300"
-                >
-                  <ShieldAlert className="h-3 w-3 shrink-0" />
-                  {blk}
-                </span>
-              ))}
+              {decision_verdict.blockers.map((blk) => {
+                const concept = getConceptFromText(blk);
+                if (concept) {
+                  return (
+                    <InfoTooltip
+                      key={blk}
+                      title={concept.title}
+                      content={concept.short}
+                      ariaLabel={`${concept.title}: ${concept.oneLiner}`}
+                      className="inline-flex cursor-help items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 font-semibold text-red-800 transition hover:border-red-300 dark:border-red-800/70 dark:bg-red-950/60 dark:text-red-300 dark:hover:border-red-700"
+                    >
+                      <ShieldAlert className="h-3 w-3 shrink-0" />
+                      <span>{blk}</span>
+                      <Info className="h-3 w-3 shrink-0 opacity-75" />
+                    </InfoTooltip>
+                  );
+                }
+                return (
+                  <span
+                    key={blk}
+                    className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 font-semibold text-red-800 dark:border-red-800/70 dark:bg-red-950/60 dark:text-red-300"
+                  >
+                    <ShieldAlert className="h-3 w-3 shrink-0" />
+                    {blk}
+                  </span>
+                );
+              })}
               {decision_verdict.catalysts.map((cat) => (
                 <span
                   key={cat}
@@ -217,6 +238,21 @@ export function TacticalRadarPanel({
                   EUR/USD {eurSpot != null ? eurSpot.toFixed(3) : ""} · {eurSig.label}
                 </a>
               )}
+            </div>
+          )}
+
+          {v4_gates?.hike_wall && (
+            <div
+              id="hike-wall-explainer"
+              className="mt-2.5 flex items-start gap-2 rounded-lg border border-amber-200/80 bg-white/75 px-3 py-2 text-[11.5px] leading-snug text-slate-700 dark:border-amber-800/50 dark:bg-slate-900/65 dark:text-slate-300"
+            >
+              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400" />
+              <p>
+                <strong className="font-semibold text-slate-900 dark:text-slate-100">
+                  {CONCEPTS.hike_wall.title}
+                </strong>{" "}
+                {CONCEPTS.hike_wall.short}
+              </p>
             </div>
           )}
 
@@ -411,8 +447,20 @@ export function TacticalRadarPanel({
                   ) : (
                     <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-300 dark:text-slate-600" />
                   )}
-                  <div className="min-w-0">
-                    <div className="font-semibold leading-snug">{chk.label}</div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-1.5 font-semibold leading-snug">
+                      <span>{chk.label}</span>
+                      {chk.id === "b_macro_gate" && (
+                        <InfoTooltip
+                          title={CONCEPTS.hike_wall.title}
+                          content={CONCEPTS.hike_wall.short}
+                          ariaLabel="Explicación de Muro de Subidas y lavado profundo"
+                          className="mt-0.5 inline-flex shrink-0 cursor-help items-center justify-center rounded-full opacity-75 transition hover:opacity-100"
+                        >
+                          <Info className="h-3.5 w-3.5" />
+                        </InfoTooltip>
+                      )}
+                    </div>
                     <div className="mt-0.5 font-mono text-[10.5px] opacity-85 tabular-nums">
                       {chk.reading}
                     </div>

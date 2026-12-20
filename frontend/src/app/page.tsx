@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Landmark, Layers, TrendingUp } from "lucide-react";
+import { Info, Landmark, Layers, TrendingUp } from "lucide-react";
 import { BacktestPanel } from "@/components/BacktestPanel";
 import { CollapsibleSection } from "@/components/CollapsibleSection";
 import { EuphoriaSellPanel } from "@/components/EuphoriaSellPanel";
 import { GlobalContextPanel } from "@/components/GlobalContextPanel";
 import { HeaderBar } from "@/components/HeaderBar";
+import { InfoTooltip } from "@/components/InfoTooltip";
 import { MacroBriefingCard } from "@/components/MacroBriefingCard";
 import { ModuleScoreStrip } from "@/components/ModuleScoreStrip";
 import { PlaybookBanner } from "@/components/PlaybookBanner";
@@ -22,6 +23,7 @@ import { RealRatesModule } from "@/components/modules/RealRatesModule";
 import { TechExtensionModule } from "@/components/modules/TechExtensionModule";
 import { VolatilityModule } from "@/components/modules/VolatilityModule";
 import { fetchBacktest, fetchDashboard, fetchEuphoria, triggerRefresh } from "@/lib/api";
+import { getConceptFromText } from "@/lib/concepts";
 import type {
   AnyModuleData,
   BacktestPayload,
@@ -259,6 +261,10 @@ export default function MacroCompassPage() {
     ? (dashboard.summary.tactical_radar.top_canaries.active_count ?? 0)
     : 0;
   const sec1Verdict = dashboard.summary.tactical_radar?.decision_verdict;
+  const sec1VerdictConcept = getConceptFromText(sec1Verdict?.action_label);
+  const sec1Description = sec1VerdictConcept
+    ? `Veredicto del día, plan por tramos y estrategia. ${sec1VerdictConcept.label}: ${sec1VerdictConcept.oneLiner}`
+    : "Veredicto del día, condiciones de giro, plan por tramos, cuadrante macro y pesos de cartera.";
   const sec1VerdictToneClass =
     sec1Verdict?.tone === "green"
       ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300"
@@ -326,18 +332,29 @@ export default function MacroCompassPage() {
           sectionNumber={1}
           eyebrow="Sección 1 · Ejecución y Posicionamiento"
           title="Táctica, Estrategia y Resumen de Módulos"
-          description="Veredicto del día, condiciones de giro, plan por tramos, cuadrante macro y pesos de cartera."
+          description={sec1Description}
           isOpen={section1Open}
           onToggle={() => setSection1Open((prev) => !prev)}
           badges={
             <>
-              {sec1Verdict && (
-                <span
-                  className={`rounded-lg border px-2.5 py-1 text-xs font-bold ${sec1VerdictToneClass}`}
-                >
-                  {sec1Verdict.action_label}
-                </span>
-              )}
+              {sec1Verdict &&
+                (sec1VerdictConcept ? (
+                  <InfoTooltip
+                    as="span"
+                    title={sec1VerdictConcept.title}
+                    content={sec1VerdictConcept.short}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold ${sec1VerdictToneClass}`}
+                  >
+                    <span>{sec1Verdict.action_label}</span>
+                    <Info className="h-3 w-3 shrink-0 opacity-75" />
+                  </InfoTooltip>
+                ) : (
+                  <span
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-bold ${sec1VerdictToneClass}`}
+                  >
+                    {sec1Verdict.action_label}
+                  </span>
+                ))}
               {dashboard.summary.macro_quadrant && (
                 <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
                   {dashboard.summary.macro_quadrant.label}
