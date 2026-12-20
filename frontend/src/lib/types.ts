@@ -200,6 +200,12 @@ export interface SectionAnalysis {
   history_label: string;
 }
 
+export interface SentimentExplanation {
+  why_it_matters: string;
+  fear_signal: string;
+  greed_signal: string;
+}
+
 export interface FinancialConditionsLens {
   status: "stress" | "caution" | "supportive" | "neutral" | string;
   label: string;
@@ -540,6 +546,7 @@ export interface BaseModule {
   sentiment?: BofASentiment;
   interpretation: string;
   section_analysis?: SectionAnalysis;
+  sentiment_explanation?: SentimentExplanation;
 }
 
 export interface LiquidityPoint {

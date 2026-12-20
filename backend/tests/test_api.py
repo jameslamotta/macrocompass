@@ -2,12 +2,41 @@
 
 from __future__ import annotations
 
+import json
+import re
+
 from fastapi.testclient import TestClient
 
 from app import main as app_main
 from app.config import load_weights_config
 from app.indicators import compute_all_indicators
-from app.scoring import compute_module_scores_and_composite
+from app.scoring import MODULE_SENTIMENT_EXPLANATIONS, compute_module_scores_and_composite
+
+_EXPECTED_MODULE_IDS = (
+    "liquidity",
+    "real_rates",
+    "economic_growth",
+    "inflation",
+    "price_of_risk",
+    "tech_extension",
+    "market_breadth",
+    "volatility",
+    "cyclicals_defensives",
+)
+_FORBIDDEN_BRAND_RE = re.compile(r"\b(bofa|boa|bank\s+of\s+america)\b", re.IGNORECASE)
+_FORBIDDEN_JARGON_RE = re.compile(r"\b(v2|v4(?:\.1)?|v5|expz|propuesta\s+a)\b", re.IGNORECASE)
+
+
+def test_module_sentiment_explanations_completeness_and_safety():
+    """Todos los 9 módulos tienen explicación de sentimiento sin marcas prohibidas ni jerga interna."""
+    assert set(MODULE_SENTIMENT_EXPLANATIONS.keys()) == set(_EXPECTED_MODULE_IDS)
+    for mod_id in _EXPECTED_MODULE_IDS:
+        entry = MODULE_SENTIMENT_EXPLANATIONS[mod_id]
+        assert set(entry.keys()) == {"why_it_matters", "fear_signal", "greed_signal"}
+        for field, text in entry.items():
+            assert isinstance(text, str) and len(text.strip()) >= 20, f"{mod_id}.{field} demasiado corto"
+            assert not _FORBIDDEN_BRAND_RE.search(text), f"Marca prohibida en {mod_id}.{field}: {text}"
+            assert not _FORBIDDEN_JARGON_RE.search(text), f"Jerga interna en {mod_id}.{field}: {text}"
 
 
 def test_fastapi_endpoints_with_synthetic_data(synthetic_aligned_df, monkeypatch):
@@ -47,7 +76,12 @@ def test_fastapi_endpoints_with_synthetic_data(synthetic_aligned_df, monkeypatch
     r_dash = client.get("/api/dashboard")
     assert r_dash.status_code == 200
     dash = r_dash.json()
+    # Serialización JSON estricta sin NaN/Infinity y UTF-8 limpio
+    serialized = json.dumps(dash, allow_nan=False, ensure_ascii=False)
+    assert serialized
+
     assert len(dash["modules"]) == 9
+    assert {m["id"] for m in dash["modules"]} == set(_EXPECTED_MODULE_IDS)
     macro_mods = [m for m in dash["modules"] if m["category"] == "macro"]
     market_mods = [m for m in dash["modules"] if m["category"] == "market"]
     assert len(macro_mods) == 5
@@ -56,6 +90,13 @@ def test_fastapi_endpoints_with_synthetic_data(synthetic_aligned_df, monkeypatch
     assert all("section_analysis" in m and m["section_analysis"]["paragraph"] for m in dash["modules"])
     assert all(m["category_label"] == "Mercado & Posicionamiento" for m in market_mods)
     for mod in dash["modules"]:
+        expl = mod.get("sentiment_explanation")
+        assert isinstance(expl, dict), f"Falta sentiment_explanation en {mod['id']}"
+        for field in ("why_it_matters", "fear_signal", "greed_signal"):
+            val = expl.get(field)
+            assert isinstance(val, str) and len(val.strip()) >= 20, f"Campo inválido {mod['id']}.{field}"
+            assert not _FORBIDDEN_BRAND_RE.search(val), f"Marca prohibida en {mod['id']}.sentiment_explanation.{field}"
+            assert not _FORBIDDEN_JARGON_RE.search(val), f"Jerga interna en {mod['id']}.sentiment_explanation.{field}"
         if mod["id"] == "market_breadth":
             assert "bofa" in mod["title"].lower()
             assert "bofa" not in str(mod["category_label"]).lower()

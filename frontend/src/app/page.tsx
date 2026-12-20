@@ -410,7 +410,7 @@ export default function MacroCompassPage() {
           sectionNumber={2}
           eyebrow="Sección 2 · Motor de Señales"
           title={`Indicadores Macro (${macroWeightPct}%) y Mercado (${marketWeightPct}%)`}
-          description="Gráficos de los 9 indicadores (M1–M9), Cobre/Oro, Dólar (UUP) y EUR/USD."
+          description="Gráficos de los 9 indicadores (M1–M9), por qué influye cada uno en el sentimiento, Cobre/Oro, Dólar (UUP) y EUR/USD."
           isOpen={section2Open}
           onToggle={() => setSection2Open((prev) => !prev)}
           badges={

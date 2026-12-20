@@ -39,6 +39,7 @@ export function VolatilityModule({ data }: { data: VolatilityModuleData }) {
       sentiment={data.sentiment}
       interpretation={data.interpretation}
       sectionAnalysis={data.section_analysis}
+      sentimentExplanation={data.sentiment_explanation}
       freshness={data.freshness}
       badge={
         isComplacent ? (

@@ -1,10 +1,15 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { History, TrendingUp } from "lucide-react";
+import { Compass, History, TrendingUp } from "lucide-react";
 import { CollapsibleLegend } from "@/components/CollapsibleLegend";
 import { MODULE_GLOSSARY, type GlossaryEntry } from "@/lib/glossary";
-import type { BofASentiment, ModuleFreshness, SectionAnalysis } from "@/lib/types";
+import type {
+  BofASentiment,
+  ModuleFreshness,
+  SectionAnalysis,
+  SentimentExplanation,
+} from "@/lib/types";
 import { scoreColorClasses } from "./ModuleScoreStrip";
 
 const PILLAR_ES: Record<string, string> = {
@@ -29,6 +34,7 @@ interface ChartCardProps {
   freshness?: ModuleFreshness;
   interpretation: string;
   sectionAnalysis?: SectionAnalysis;
+  sentimentExplanation?: SentimentExplanation;
   glossary?: GlossaryEntry[];
   badge?: ReactNode;
   kpis?: ReactNode;
@@ -49,6 +55,7 @@ export function ChartCard({
   sentiment,
   interpretation,
   sectionAnalysis,
+  sentimentExplanation,
   glossary,
   badge,
   kpis,
@@ -65,6 +72,10 @@ export function ChartCard({
     pillarLabel || (pillar3p ? PILLAR_ES[pillar3p] || pillar3p : undefined);
   const analysisText = sectionAnalysis?.paragraph || interpretation;
   const legendItems = glossary ?? MODULE_GLOSSARY[id] ?? [];
+  const whyText = sentimentExplanation?.why_it_matters?.trim() ?? "";
+  const fearText = sentimentExplanation?.fear_signal?.trim() ?? "";
+  const greedText = sentimentExplanation?.greed_signal?.trim() ?? "";
+  const hasSentimentBlock = Boolean(whyText || fearText || greedText);
 
   return (
     <section
@@ -151,6 +162,46 @@ export function ChartCard({
           {analysisText}
         </p>
       </div>
+
+      {/* Bloque pedagógico: por qué importa este indicador para el sentimiento del mercado */}
+      {hasSentimentBlock && (
+        <div
+          id={`sentiment-why-${id}`}
+          className="mt-3 rounded-xl border border-blue-200/75 bg-blue-50/45 px-4 py-3.5 dark:border-blue-900/60 dark:bg-blue-950/25"
+        >
+          <div className="flex items-center gap-1.5">
+            <Compass className="h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
+            <span className="text-[11px] font-bold tracking-[0.06em] text-blue-900 uppercase dark:text-blue-200">
+              ¿Por qué importa para el sentimiento del mercado?
+            </span>
+          </div>
+          {whyText && (
+            <p className="mt-1.5 text-[13px] leading-[1.6] text-slate-700 dark:text-slate-300">
+              {whyText}
+            </p>
+          )}
+          {(fearText || greedText) && (
+            <div className="mt-2.5 grid grid-cols-1 gap-2 text-[11.5px] leading-snug sm:grid-cols-2">
+              {fearText && (
+                <div className="rounded-lg border border-emerald-200/80 bg-emerald-50/60 px-3 py-2 text-slate-700 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-slate-300">
+                  <span className="block text-[10.5px] font-bold tracking-wide text-emerald-800 uppercase dark:text-emerald-300">
+                    Score bajo · Miedo / Estímulo
+                  </span>
+                  <span className="mt-0.5 block">{fearText}</span>
+                </div>
+              )}
+              {greedText && (
+                <div className="rounded-lg border border-red-200/75 bg-red-50/55 px-3 py-2 text-slate-700 dark:border-red-900/60 dark:bg-red-950/25 dark:text-slate-300">
+                  <span className="block text-[10.5px] font-bold tracking-wide text-red-800 uppercase dark:text-red-300">
+                    Score alto · Apetito / Tensión
+                  </span>
+                  <span className="mt-0.5 block">{greedText}</span>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Leyenda clara de siglas y términos técnicos de la sección (minimizada por defecto) */}
       {legendItems.length > 0 && (

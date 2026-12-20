@@ -40,6 +40,7 @@ export function InflationModule({ data }: { data: InflationModuleData }) {
       sentiment={data.sentiment}
       interpretation={data.interpretation}
       sectionAnalysis={data.section_analysis}
+      sentimentExplanation={data.sentiment_explanation}
       freshness={data.freshness}
       badge={
         isHot ? (

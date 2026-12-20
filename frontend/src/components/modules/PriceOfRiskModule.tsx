@@ -165,6 +165,7 @@ export function PriceOfRiskModule({ data }: { data: PriceOfRiskModuleData }) {
       freshness={data.freshness}
       interpretation={data.interpretation}
       sectionAnalysis={data.section_analysis}
+      sentimentExplanation={data.sentiment_explanation}
       badge={
         data.priority_buy_alert ? (
           <span className="rounded-full border border-[#BBF7D0] bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-bold text-[#15803D]">

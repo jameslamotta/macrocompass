@@ -1350,6 +1350,154 @@ def _compute_historical_anchors(scored: pd.DataFrame) -> list[dict[str, Any]]:
     return anchors
 
 
+MODULE_SENTIMENT_EXPLANATIONS: dict[str, dict[str, str]] = {
+    "liquidity": {
+        "why_it_matters": (
+            "La liquidez neta de la Reserva Federal (balance menos TGA y RRP) actúa como el oxígeno monetario "
+            "que sostiene el apalancamiento y los múltiplos de la renta variable, especialmente en tecnología y "
+            "crecimiento. Junto con el índice de condiciones financieras NFCI, mide si el sistema facilita la "
+            "toma de riesgo o fuerza desapalancamiento y aversión al riesgo."
+        ),
+        "fear_signal": (
+            "Inyección neta de liquidez o tensión financiera aguda en NFCI: suelo de miedo donde suele "
+            "activarse el soporte monetario."
+        ),
+        "greed_signal": (
+            "Drenaje persistente de reservas o condiciones financieras excesivamente complacientes que restan "
+            "margen a los múltiplos y aumentan la fragilidad."
+        ),
+    },
+    "real_rates": {
+        "why_it_matters": (
+            "El tipo real a 10 años (TIPS) es la tasa libre de riesgo real que descuenta los beneficios "
+            "futuros de las compañías, impactando de forma directa en los múltiplos de crecimiento y "
+            "tecnología. El diferencial entre el bono a 2 años y el tipo oficial revela si el mercado "
+            "descuenta rescate monetario o endurecimiento adicional de la Fed."
+        ),
+        "fear_signal": (
+            "Caída de tipos reales y expectativa de recortes de la Fed: alivio monetario que reactiva el "
+            "apetito por riesgo en suelos."
+        ),
+        "greed_signal": (
+            "Repunte o nivel restrictivo de tipos reales y Fed agresiva: fuerte compresión de múltiplos "
+            "sin red de seguridad monetaria."
+        ),
+    },
+    "economic_growth": {
+        "why_it_matters": (
+            "El pulso de la actividad real y del empleo ancla las expectativas de ingresos y beneficios "
+            "empresariales del mercado. Una economía resistente amortigua las correcciones y acelera las "
+            "recuperaciones, mientras que el deterioro brusco del ciclo dispara el miedo a una recesión "
+            "de beneficios y la aversión al riesgo."
+        ),
+        "fear_signal": (
+            "Contracción económica o alerta laboral (Sahm/CFNAI): pánico a recesión de beneficios que "
+            "suele coincidir con suelos de ciclo."
+        ),
+        "greed_signal": (
+            "Crecimiento recalentado y empleo muy tensionado: alimenta la inflación, frena recortes de "
+            "tipos y limita la expansión adicional de múltiplos."
+        ),
+    },
+    "inflation": {
+        "why_it_matters": (
+            "La inflación subyacente y las expectativas de precios determinan el margen real de maniobra "
+            "de la Reserva Federal ante una caída bursátil. Cuando los precios se mantienen pegajosos por "
+            "encima del 2%, la Fed no puede acudir al rescate, sube la correlación entre acciones y bonos "
+            "y crece el temor a estanflación."
+        ),
+        "fear_signal": (
+            "Desinflación consolidada cerca del 2% y expectativas ancladas: devuelve margen a la Fed "
+            "para estimular y respaldar el sentimiento."
+        ),
+        "greed_signal": (
+            "Inflación alta o repuntando por encima del objetivo: bloquea el apoyo monetario, presiona "
+            "los tipos y castiga valoraciones de riesgo."
+        ),
+    },
+    "price_of_risk": {
+        "why_it_matters": (
+            "El mercado de crédito corporativo representa el precio institucional del riesgo y suele "
+            "anticipar cambios de sentimiento antes que la renta variable. Los diferenciales de deuda "
+            "corporativa, el estrés financiero y la disposición bancaria a prestar revelan si el capital "
+            "financia el crecimiento con complacencia o exige prima de pánico ante riesgo de impago."
+        ),
+        "fear_signal": (
+            "Ensanchamiento severo de diferenciales y estrés financiero agudo: miedo institucional "
+            "elevado que históricamente marca zonas de capitulación compradora."
+        ),
+        "greed_signal": (
+            "Diferenciales comprimidos y financiación laxa: alta complacencia crediticia con margen "
+            "de seguridad mínimo ante cualquier shock macroeconómico."
+        ),
+    },
+    "tech_extension": {
+        "why_it_matters": (
+            "La distancia del Nasdaq-100 y los semiconductores frente a su media de 200 sesiones, junto "
+            "al liderazgo Growth frente a Value, mide cuánto consenso alcista y persecución de tendencia "
+            "se acumula en los activos de mayor beta. En extremos, el posicionamiento saturado vuelve "
+            "asimétrico el riesgo ante cualquier catalizador negativo."
+        ),
+        "fear_signal": (
+            "Descuento profundo bajo medias de largo plazo y rotación fuera de Growth: lavado técnico "
+            "y desapalancamiento propio de capitulación."
+        ),
+        "greed_signal": (
+            "Fuerte sobreextensión alcista en tecnología y semiconductores: euforia por persecución "
+            "de tendencia con escasos compradores marginales disponibles."
+        ),
+    },
+    "market_breadth": {
+        "why_it_matters": (
+            "La amplitud mide si el apetito por riesgo es generalizado entre sectores estadounidenses "
+            "y bolsas internacionales o si el índice se sostiene artificialmente en pocos gigantes. "
+            "Cuando la participación se hunde refleja liquidación indiscriminada; cuando se concentra "
+            "en máximos con divergencia bajista advierte distribución institucional silenciosa."
+        ),
+        "fear_signal": (
+            "Participación sectorial y global desplomada bajo su media de 200 sesiones: liquidación "
+            "generalizada típica de suelos de pánico."
+        ),
+        "greed_signal": (
+            "Sobrecompra generalizada o máximos estrechos con divergencia bajista: euforia saturada "
+            "o liderazgo frágil propenso a correcciones."
+        ),
+    },
+    "volatility": {
+        "why_it_matters": (
+            "La volatilidad implícita del Nasdaq (^VXN) y la estructura temporal del VIX reflejan en "
+            "tiempo real cuánto pagan los inversores institucionales por cubrir caídas. Es el termómetro "
+            "más rápido del miedo: cuando la curva se invierte estalla la urgencia por protegerse; en "
+            "contango profundo domina la complacencia y abundan las posiciones cortas de volatilidad."
+        ),
+        "fear_signal": (
+            "Volatilidad disparada y curva invertida (backwardation): pánico agudo y demanda forzada "
+            "de cobertura propios de suelos tácticos."
+        ),
+        "greed_signal": (
+            "Volatilidad comprimida y contango profundo: complacencia extrema, coberturas baratas "
+            "y elevada vulnerabilidad a repuntes bruscos de volatilidad."
+        ),
+    },
+    "cyclicals_defensives": {
+        "why_it_matters": (
+            "La rotación relativa entre sectores cíclicos y defensivos, combinada con flujos entre "
+            "bolsa, bonos del Tesoro y mercados emergentes, revela dónde asigna realmente el capital "
+            "institucional. Permite contrastar si el sentimiento declarado coincide con un apetito "
+            "genuino por crecimiento cíclico o con una huida silenciosa hacia refugios."
+        ),
+        "fear_signal": (
+            "Refugio intenso en consumo básico, utilities, salud y bonos: posicionamiento defensivo "
+            "que refleja aversión al riesgo elevada."
+        ),
+        "greed_signal": (
+            "Rotación agresiva hacia cíclicos, tecnología, renta variable frente a bonos y emergentes: "
+            "apetito por riesgo saturado y concurrido."
+        ),
+    },
+}
+
+
 def build_dashboard_payload(
     scored: pd.DataFrame,
     metadata: dict[str, Any],
@@ -1557,6 +1705,7 @@ def build_dashboard_payload(
             "pillar_3p": pillar_3p,
             "pillar_label": pillar_label,
             "sentiment": classify_bofa_sentiment(score_val, cap_max=cap_max, euph_min=euph_min),
+            "sentiment_explanation": dict(MODULE_SENTIMENT_EXPLANATIONS[mod_id]),
         }
 
     # ==================================================================
