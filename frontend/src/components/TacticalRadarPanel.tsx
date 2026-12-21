@@ -256,6 +256,31 @@ export function TacticalRadarPanel({
             </div>
           )}
 
+          {radar.hike_wall_rebound?.active && (
+            <div
+              id="radar-hike-wall-rebound-notice"
+              className="mt-2.5 flex items-start gap-2 rounded-lg border border-sky-200/90 bg-sky-50/85 px-3 py-2 text-[11.5px] leading-snug text-sky-950 dark:border-sky-800/70 dark:bg-sky-950/45 dark:text-sky-100"
+            >
+              <Activity className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-700 dark:text-sky-400" />
+              <div className="space-y-0.5">
+                <p>
+                  <strong className="font-semibold">
+                    Aviso informativo · {radar.hike_wall_rebound.label}
+                  </strong>{" "}
+                  <span className="inline-flex items-center rounded border border-sky-300/80 bg-white/80 px-1.5 py-0 text-[10px] font-bold uppercase tracking-wide text-sky-800 dark:border-sky-700/80 dark:bg-sky-900/60 dark:text-sky-200">
+                    No señal Verde estructural
+                  </span>
+                </p>
+                <p className="text-sky-900/90 dark:text-sky-200/90">
+                  {radar.hike_wall_rebound.summary}
+                </p>
+                <p className="text-[11px] font-medium text-amber-900 dark:text-amber-300">
+                  {radar.hike_wall_rebound.caution}
+                </p>
+              </div>
+            </div>
+          )}
+
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-900/10 pt-2 text-[12px] text-slate-700 dark:border-white/10 dark:text-slate-300">
             <span>
               <strong className="text-slate-900 dark:text-slate-100">Próximo gatillo:</strong>{" "}

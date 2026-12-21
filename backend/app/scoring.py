@@ -80,8 +80,13 @@ DEFAULT_V4_ALERT_PARAMS: dict[str, float | int | bool] = {
     "bear_exhaustion_turn_ceil": 48.0,
     "bear_exhaustion_pol_max_bp": 25.0,
     "bear_exhaustion_t5yie_max": 2.30,
+    "bear_exh_macro_ease_pts": 2.0,
+    "bear_exh_mkt_bounce_min": 6.0,
     "hike_wall_pol_bp": 50.0,
     "hike_wall_pce_min": 2.8,
+    "hike_wall_rebound_mkt_min20": 15.0,
+    "hike_wall_rebound_mkt_bounce": 12.0,
+    "hike_wall_rebound_vt_max": 0.98,
     "deep_gen_score_max": 18.0,
     "deep_gen_dd252_min": -28.0,
     "deep_gen_nlr_min": -5.0,
@@ -93,6 +98,14 @@ DEFAULT_V4_ALERT_PARAMS: dict[str, float | int | bool] = {
     "tac_vt_panic": 1.00,
     "tac_vt_calm": 0.95,
     "tac_sma200_floor_pct": 0.01,
+    "tac_red_cooldown_only": True,
+    "tac_macro_drag_score_max": 60.0,
+    "tac_macro_drag_mkt_min10": 34.0,
+    "tac_macro_drag_mkt_max": 52.0,
+    "tac_macro_drag_dd15_min": -9.5,
+    "tac_macro_drag_dd_now": -2.5,
+    "tac_macro_drag_vxn_panic": 24.5,
+    "tac_macro_drag_vt_panic": 0.98,
     "euph_min": 76.0,
     "red_arm_days": 2,
     "red_arm_window": 30,
@@ -111,6 +124,9 @@ DEFAULT_V4_ALERT_PARAMS: dict[str, float | int | bool] = {
     "red_macro_crack_mkt_drop": 10.0,
     "red_s20_days": 3,
     "red_sma10_hot_macro_min": 78.0,
+    "red_fast2d_macro_min": 78.0,
+    "red_fast2d_sc_diff5": -4.0,
+    "red_fast2d_min_cracks": 2,
     "red_require_sma20_falling": True,
     "red_require_structural_crack": True,
     "amber_min": 70.0,
@@ -119,6 +135,9 @@ DEFAULT_V4_ALERT_PARAMS: dict[str, float | int | bool] = {
     "amber_mkt_min": 70.0,
     "amber_vxn_lift": 1.15,
     "amber_dd_floor": -7.0,
+    "amber_blowoff_qd_min": 19.0,
+    "amber_blowoff_sc_min": 74.0,
+    "amber_blowoff_mkt_min": 73.0,
 }
 
 BETA_DD_BY_TICKER: dict[str, float] = {"SPY": 0.78, "QQQ": 1.00, "SMH": 1.35}
@@ -416,11 +435,20 @@ def compute_ticker_signals(
         (sc < cap_turn_ceil_eff)
         & (sc <= float(p["tac_score_max"]))
     ).fillna(False)
-    bounce_ok = (
+    bounce_std_ok = (
         (sc_bounce_eff >= float(p["sc_bounce_min"]))
         & above_ma3_eff
         & (mkt >= mkt_min15 + float(p["mkt_bounce_min"]))
     ).fillna(False)
+    # W4 B1: en agotamiento bajista con Macro enfriándose (desinflación), un rebote fuerte de Mercado confirma giro sin retardo aritmético
+    macro_easing_15d = (
+        mac <= mac.rolling(15, min_periods=1).max() - float(p.get("bear_exh_macro_ease_pts", 2.0))
+    ).fillna(False)
+    mkt_bounce_strong = (
+        (mkt >= mkt_min15 + float(p.get("bear_exh_mkt_bounce_min", 6.0)))
+        & (mkt >= mkt.rolling(3, min_periods=1).mean())
+    ).fillna(False)
+    bounce_ok = (bounce_std_ok | (bear_exhaustion_armed & macro_easing_15d & mkt_bounce_strong)).fillna(False)
     cap_raw = (
         cap_armed
         & fresh_pullback_ok
@@ -467,6 +495,9 @@ def compute_ticker_signals(
     red_no_crash_dd5 = float(p.get("red_no_crash_dd5", -5.0))
     red_max_ret1d = float(p.get("red_max_ret1d", 1.5))
     red_sma10_hot_macro_min = float(p.get("red_sma10_hot_macro_min", 78.0))
+    red_fast2d_macro_min = float(p.get("red_fast2d_macro_min", 78.0))
+    red_fast2d_sc_diff5 = float(p.get("red_fast2d_sc_diff5", -4.0))
+    red_fast2d_min_cracks = int(p.get("red_fast2d_min_cracks", 2))
     red_macro_crack_mkt_diff5 = float(p.get("red_macro_crack_mkt_diff5", -5.0))
     red_macro_crack_mkt_drop = float(p.get("red_macro_crack_mkt_drop", 10.0))
     req_sma20_fall = bool(p.get("red_require_sma20_falling", True))
@@ -510,11 +541,12 @@ def compute_ticker_signals(
         else pd.Series(True, index=scored.index, dtype=bool)
     )
 
+    px_below_s20_2d = (px < sma20).fillna(False).rolling(2).sum() >= 2
     px_below_s20_streak = (px < sma20).fillna(False).rolling(red_s20_days).sum() >= red_s20_days
     px_below_s50 = (px < sma50).fillna(False)
+    sma10_falling = (sma10 <= sma10.shift(5)).fillna(False)
     if req_sma20_fall:
         # Bajo macro restrictiva (>=78), SMA10 girando a la baja evita el retardo de 5 sesiones de SMA20
-        sma10_falling = (sma10 <= sma10.shift(5)).fillna(False)
         sma20_falling = (sma20 <= sma20.shift(5)).fillna(False)
         red_px_break = (
             (px_below_s20_streak & sma10_falling & (mac >= red_sma10_hot_macro_min).fillna(False))
@@ -542,7 +574,7 @@ def compute_ticker_signals(
     ret1d = px.pct_change(1, fill_method=None) * 100.0
     red_no_flash_crash = dd5.isna() | (dd5 >= red_no_crash_dd5 * beta_dd)
     red_no_bounce_day = ret1d.isna() | (ret1d <= red_max_ret1d * beta_dd)
-    red_raw = (
+    red_std = (
         euph_armed
         & (dd63 >= float(p["red_dd_floor"]) * beta_dd)
         & red_no_flash_crash
@@ -553,30 +585,67 @@ def compute_ticker_signals(
         & red_px_break
         & crack_gate_ok
     ).fillna(False)
+    # W4 S2: bajo sobrecalentamiento macro extremo (>=78), caída rápida (diff5 <= -4) y >=2 grietas, bastan 2 cierres < SMA20
+    red_fast2d = (
+        euph_armed
+        & (dd63 >= float(p["red_dd_floor"]) * beta_dd)
+        & red_no_flash_crash
+        & red_no_bounce_day
+        & (px >= (1.0 - 0.02 * beta_dd) * sma200)
+        & (sc >= red_floor)
+        & (sc.diff(5) <= red_fast2d_sc_diff5)
+        & ((sc.rolling(25, min_periods=1).max() - sc) >= float(p["red_sc_drop"]))
+        & px_below_s20_2d
+        & sma10_falling
+        & (mac >= red_fast2d_macro_min).fillna(False)
+        & (struct_cracks_5d >= red_fast2d_min_cracks)
+    ).fillna(False)
+    red_raw = (red_std | red_fast2d).fillna(False)
 
-    # 1B. Green — Lavado Táctico en V (bloqueado tras techo reciente de euforia o venta roja confirmada)
+    # 1B. Green — Lavado Táctico en V (W4 B2: cooldown solo tras techo Rojo confirmado + rama desacoplada de Macro alta)
     tac_floor = float(p["tac_sma200_floor_pct"])
-    tac_raw = (
+    tac_no_recent_top = (
+        ~(red_raw.rolling(63, min_periods=1).max() > 0).fillna(False)
+        if bool(p.get("tac_red_cooldown_only", True))
+        else (
+            (~(sc.rolling(63, min_periods=1).max() >= euph_min).fillna(False))
+            & (~(red_raw.rolling(63, min_periods=1).max() > 0).fillna(False))
+        )
+    )
+    tac_std_gate = (
         (sc <= float(p["tac_score_max"]))
         & (mkt <= float(p["tac_mkt_max"]))
-        & (sma200 > sma200.shift(20))
-        & (~(sc.rolling(63, min_periods=1).max() >= euph_min).fillna(False))
-        & (~(red_raw.rolling(63, min_periods=1).max() > 0).fillna(False))
-        & (~hawkish_stag)
-        & (~hike_wall)
         & (dd63.rolling(15, min_periods=1).min() <= float(p["tac_dd15_min"]) * beta_dd)
         & (dd63 <= float(p["tac_dd_now"]) * beta_dd)
         & (
             (vxn.rolling(15, min_periods=1).max() >= float(p["tac_vxn_panic"]))
             | (vt.rolling(15, min_periods=1).max() >= float(p["tac_vt_panic"]))
         )
+    )
+    tac_macro_drag_gate = (
+        (sc <= float(p.get("tac_macro_drag_score_max", 60.0)))
+        & (mkt.rolling(10, min_periods=1).min() <= float(p.get("tac_macro_drag_mkt_min10", 34.0)))
+        & (mkt <= float(p.get("tac_macro_drag_mkt_max", 52.0)))
+        & (dd63.rolling(15, min_periods=1).min() <= float(p.get("tac_macro_drag_dd15_min", -9.5)) * beta_dd)
+        & (dd63 <= float(p.get("tac_macro_drag_dd_now", -2.5)) * beta_dd)
+        & (
+            (vxn.rolling(15, min_periods=1).max() >= float(p.get("tac_macro_drag_vxn_panic", 24.5)))
+            | (vt.rolling(15, min_periods=1).max() >= float(p.get("tac_macro_drag_vt_panic", 0.98)))
+        )
+    )
+    tac_raw = (
+        (tac_std_gate | tac_macro_drag_gate)
+        & (sma200 > sma200.shift(20))
+        & tac_no_recent_top
+        & (~hawkish_stag)
+        & (~hike_wall)
         & (vt <= float(p["tac_vt_calm"]))
         & (px > sma10)
         & (px >= (1.0 - tac_floor * beta_dd) * sma200)
         & (~cap_armed)
     ).fillna(False)
 
-    # 3. Amber — Alerta Temprana Tech
+    # 3. Amber — Alerta Temprana Tech (+ W4 persistencia parabólica bajo shock macro)
     c_ext = (qd.notna() & (qd >= float(p["amber_qd_min"]))).fillna(False)
     c_macro_shock = ((nlr.notna() & (nlr < -2.2)) | (dmx.notna() & (dmx >= 30.0))).fillna(False)
     c_frag = (
@@ -606,8 +675,20 @@ def compute_ticker_signals(
         & (dd63 >= float(p["amber_dd_floor"]) * beta_dd)
         & (px >= sma200)
     ).fillna(False)
+    amber_blowoff_day = (
+        mature_63d
+        & (sc >= float(p.get("amber_blowoff_sc_min", 74.0)))
+        & (mkt >= float(p.get("amber_blowoff_mkt_min", 73.0)))
+        & (qd.notna() & (qd >= float(p.get("amber_blowoff_qd_min", 19.0))))
+        & c_macro_shock
+        & (dd63 >= float(p["amber_dd_floor"]) * beta_dd)
+        & (px >= sma200)
+    ).fillna(False)
     amber_persist = int(p["amber_persist"])
-    amber_raw = (amber_day.rolling(amber_persist).sum() >= amber_persist).fillna(False)
+    amber_raw = (
+        (amber_day.rolling(amber_persist).sum() >= amber_persist)
+        | (amber_blowoff_day.rolling(amber_persist).sum() >= amber_persist)
+    ).fillna(False)
 
     # Jerarquía estricta de exclusión mutua: Red > Amber > Green (Cap > Tac)
     final_red = red_raw.astype(bool)
@@ -620,8 +701,14 @@ def compute_ticker_signals(
         assert not (final_red & final_amber).any(), "Mutual exclusivity violation: Red & Amber!"
         assert not (final_red & final_green).any(), "Mutual exclusivity violation: Red & Green!"
         assert not (final_amber & final_green).any(), "Mutual exclusivity violation: Amber & Green!"
-        if final_green.any():
-            assert (sc.loc[final_green] <= float(p["tac_score_max"]) + 1e-12).all(), "Score coherence violation on Green!"
+        if final_cap.any():
+            assert (sc.loc[final_cap] <= float(p["tac_score_max"]) + 1e-12).all(), "Score coherence violation on Cap Green!"
+        if final_tac.any():
+            tac_max_bound = max(
+                float(p["tac_score_max"]),
+                float(p.get("tac_macro_drag_score_max", p["tac_score_max"])),
+            )
+            assert (sc.loc[final_tac] <= tac_max_bound + 1e-12).all(), "Score coherence violation on Tac Green!"
         if final_amber.any():
             assert (sc.loc[final_amber] >= float(p["amber_min"]) - 1e-12).all(), "Score coherence violation on Amber!"
         if final_red.any():
@@ -644,6 +731,25 @@ def compute_ticker_signals(
     vt_max20 = vt.rolling(20, min_periods=1).max()
     dd25_min15 = dd25.rolling(15, min_periods=1).min()
 
+    # Aviso informativo separado (NO señal Verde estructural): rebote táctico de Mercado tras pánico bajo Muro de Subidas
+    hike_wall_rebound = (
+        hike_wall
+        & (~final_green)
+        & (~final_red)
+        & (~final_amber)
+        & sc.notna()
+        & (sc < 65.0)
+        & mkt_min20.notna()
+        & (mkt_min20 <= float(p.get("hike_wall_rebound_mkt_min20", 15.0)))
+        & mkt.notna()
+        & mkt_min15.notna()
+        & (mkt >= mkt_min15 + float(p.get("hike_wall_rebound_mkt_bounce", 12.0)))
+        & px.notna()
+        & sma15.notna()
+        & (px > sma15)
+        & (vt.isna() | (vt <= float(p.get("hike_wall_rebound_vt_max", 0.98))))
+    ).fillna(False)
+
     return {
         "green_union": final_green,
         "capitulation_confirmed": final_cap,
@@ -658,6 +764,7 @@ def compute_ticker_signals(
         "cap_armed_panic": cap_armed_panic.astype(bool),
         "bear_exhaustion_armed": bear_exhaustion_armed.astype(bool),
         "hike_wall": hike_wall.astype(bool),
+        "hike_wall_rebound": hike_wall_rebound.astype(bool),
         "deep_gen_washout": deep_gen_washout.astype(bool),
         "stag_bear": stag_bear.astype(bool),
         "fresh_pullback_ok": fresh_pullback_ok.astype(bool),
@@ -1440,6 +1547,7 @@ def compute_module_scores_and_composite(
     scored["v4_cap_armed_panic"] = qqq_sig["cap_armed_panic"]
     scored["v4_bear_exhaustion_armed"] = qqq_sig["bear_exhaustion_armed"]
     scored["v4_hike_wall"] = qqq_sig["hike_wall"]
+    scored["v4_hike_wall_rebound"] = qqq_sig["hike_wall_rebound"]
     scored["v4_deep_gen_washout"] = qqq_sig["deep_gen_washout"]
     scored["v4_stag_bear"] = qqq_sig["stag_bear"]
     scored["v4_fresh_pullback_ok"] = qqq_sig["fresh_pullback_ok"]

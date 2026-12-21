@@ -606,3 +606,28 @@ def test_off_extreme_zone_disclaimers_in_alerts_and_helper():
     msg_mag = format_alert_message(p_mag, reasons=["NVDA entra en Recorte 1"], euphoria_payload=euph_mock)
     assert "el score global (62.0) está fuera de Euforia" in msg_mag
 
+    # 10) W4: Lavado Táctico en V con score 59.0 y Macro alta (64.4) muestra disclaimer claro y _tactical_action sí reconoce washout
+    d_w4 = build_signal_score_disclaimer("green", "tactical_washout_buy", 59.0, macro_score=64.4)
+    assert d_w4["off_extreme_zone"] is True
+    assert "Macro alta" in d_w4["score_disclaimer_short"]
+    assert "64.4" in d_w4["score_disclaimer"]
+
+    # 11) Telegram: aviso informativo «Rebote táctico bajo Muro de Subidas» aparece en el mensaje sin disparar compra Verde
+    p_hw = _sample_payload(51.2, "neutral", "Neutral", ew_active=False)
+    p_hw["summary"]["tactical_radar"] = {
+        "euphoria_confirmed": False,
+        "capitulation_confirmed": False,
+        "v_washout": {"active": False},
+        "hike_wall_rebound": {
+            "active": True,
+            "label": "Rebote táctico bajo Muro de Subidas",
+            "summary": "Mercado descarga pánico con QQQ > SMA15 bajo Muro de Subidas.",
+            "caution": "No equivale a una señal Verde estructural (riesgo de bear-market rally tipo jul-2022).",
+        },
+        "signal_phase": {"key": "neutral_drift", "label": "Equilibrio"},
+    }
+    msg_hw = format_alert_message(p_hw, reasons=["Resumen semanal (cierre de semana)"])
+    assert "Rebote táctico bajo Muro de Subidas" in msg_hw
+    assert "No equivale a una señal Verde estructural" in msg_hw
+
+

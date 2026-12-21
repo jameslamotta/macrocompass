@@ -292,6 +292,7 @@ export interface V4Gates {
   cap_armed: boolean;
   bear_exhaustion_armed: boolean;
   hike_wall: boolean;
+  hike_wall_rebound?: boolean;
   deep_gen_washout: boolean;
   stag_bear: boolean;
   bounce_ok: boolean;
@@ -302,6 +303,15 @@ export interface V4Gates {
   score_window_ok?: boolean;
   cap_turn_ceil?: number;
   cap_arm_days_left?: number | null;
+}
+
+export interface HikeWallReboundNotice {
+  active: boolean;
+  label: string;
+  summary: string;
+  caution: string;
+  mkt_min20?: number | null;
+  mkt_bounce_15d?: number | null;
 }
 
 export interface MonetaryHeadwind {
@@ -413,6 +423,7 @@ export interface TacticalRadar {
   decision_verdict?: DecisionVerdict;
   v4_gates?: V4Gates;
   v_washout?: { active: boolean; label: string; summary: string };
+  hike_wall_rebound?: HikeWallReboundNotice;
   signal_phase: TacticalSignalPhase;
   monetary_headwind: MonetaryHeadwind;
   goldilocks_trap?: GoldilocksTrap;

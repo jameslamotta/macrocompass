@@ -711,3 +711,125 @@ def test_sell_engine_strict2d_macro_crack_rollover_and_bounce_guard():
     assert not bool(sig_bnc["red_confirmed"].iloc[250])
 
 
+def test_w4_tuning_and_informational_hike_wall_rebound_notice():
+    """Valida las 4 mejoras W4 (B1 desinflación, B2 washout bajo Macro alta + cooldown Rojo, S2 2d, Ámbar blowoff) y el aviso bajo Muro de Subidas."""
+    cfg = load_weights_config()
+    n = 260
+    idx = pd.bdate_range("2025-01-02", periods=n)
+
+    def _base_bull() -> pd.DataFrame:
+        px = np.linspace(420.0, 560.0, n)
+        return pd.DataFrame(
+            {
+                "price_qqq": px,
+                "growth_macro_score": np.full(n, 58.0),
+                "growth_macro_score_unclipped": np.full(n, 58.0),
+                "macro_subscore": np.full(n, 64.0),
+                "market_subscore": np.full(n, 47.0),
+                "vxn": np.full(n, 19.0),
+                "vix_term_ratio": np.full(n, 0.88),
+                "core_pce_yoy_pct": np.full(n, 2.6),
+                "core_pce_3m_ann_pct": np.full(n, 2.3),
+                "policy_spread_bp": np.full(n, -10.0),
+                "net_liq_roc_3m_pct": np.full(n, 2.0),
+                "dfii10_max_shock_bp": np.full(n, 5.0),
+                "qqq_dist_sma200_pct": np.full(n, 10.0),
+            },
+            index=idx,
+        )
+
+    # 1) B1: bear_exhaustion con Macro enfriándose (-4 pts) y Mercado rebotando (+9 pts) confirma giro aunque sc_bounce < 2.5
+    df_b1 = _base_bull()
+    df_b1["price_qqq"] = np.concatenate([np.full(140, 400.0), np.linspace(400.0, 260.0, 100), np.linspace(260.0, 290.0, 20)])
+    df_b1["growth_macro_score"] = np.full(n, 45.0)
+    df_b1["growth_macro_score_unclipped"] = np.full(n, 45.0)
+    df_b1["macro_subscore"] = np.full(n, 58.0)
+    df_b1["market_subscore"] = np.full(n, 21.0)
+    df_b1["core_pce_yoy_pct"] = np.full(n, 5.1)
+    df_b1["core_pce_3m_ann_pct"] = np.full(n, 4.3)
+    df_b1["policy_spread_bp"] = np.full(n, 5.0)
+    # En últimas 5 sesiones: Macro cae 58 -> 54 (-4), Mercado sube 21 -> 30 (+9), Score compuesto casi plano (45 -> 45.6, < +2.5)
+    df_b1.iloc[255:, df_b1.columns.get_loc("macro_subscore")] = 54.0
+    df_b1.iloc[255:, df_b1.columns.get_loc("market_subscore")] = 30.0
+    df_b1.iloc[255:, df_b1.columns.get_loc("growth_macro_score")] = 45.6
+    df_b1.iloc[255:, df_b1.columns.get_loc("growth_macro_score_unclipped")] = 45.6
+    sig_b1 = compute_ticker_signals(df_b1, ticker="QQQ", config=cfg, assert_invariants=True)
+    assert bool(sig_b1["capitulation_confirmed"].iloc[-5:].any())
+
+    # 2) B2: Lavado Táctico en V desacoplado de Macro alta (sc=58 <= 60, mkt_min10=28 <= 34, dd15=-11%)
+    #    y SIN bloqueo por pico bruto >=76 sin confirmar techo Rojo
+    df_b2 = _base_bull()
+    df_b2.iloc[215:218, df_b2.columns.get_loc("growth_macro_score")] = 77.0  # pico no confirmado (<63d antes)
+    df_b2.iloc[242:252, df_b2.columns.get_loc("price_qqq")] = np.linspace(550.0, 490.0, 10)  # dd ~ -11.5%
+    df_b2.iloc[245:252, df_b2.columns.get_loc("market_subscore")] = 28.0
+    df_b2.iloc[245:252, df_b2.columns.get_loc("vxn")] = 31.0
+    df_b2.iloc[245:252, df_b2.columns.get_loc("vix_term_ratio")] = 1.03
+    df_b2.iloc[252:, df_b2.columns.get_loc("price_qqq")] = np.linspace(505.0, 536.0, 8)  # dd ~ -4%, > SMA10 & > SMA200
+    df_b2.iloc[252:, df_b2.columns.get_loc("market_subscore")] = 48.0
+    df_b2.iloc[252:, df_b2.columns.get_loc("growth_macro_score")] = 58.0
+    df_b2.iloc[252:, df_b2.columns.get_loc("growth_macro_score_unclipped")] = 58.0
+    df_b2.iloc[252:, df_b2.columns.get_loc("vix_term_ratio")] = 0.92
+    sig_b2 = compute_ticker_signals(df_b2, ticker="QQQ", config=cfg, assert_invariants=True)
+    assert bool(sig_b2["tactical_washout_buy"].iloc[-8:].any())
+
+    # 3) S2: Confirmación rápida 2d < SMA20 bajo Macro >= 78 + >=2 grietas + caída rápida diff5 <= -4
+    df_s2 = _base_bull()
+    df_s2["core_pce_yoy_pct"] = np.full(n, 3.0)
+    df_s2["policy_spread_bp"] = np.full(n, 45.0)
+    df_s2["ccc_vs_20d_min_bp"] = np.full(n, 55.0)
+    df_s2.iloc[245:256, df_s2.columns.get_loc("growth_macro_score")] = 78.0
+    df_s2.iloc[245:256, df_s2.columns.get_loc("macro_subscore")] = 82.0
+    df_s2.iloc[252:258, df_s2.columns.get_loc("price_qqq")] = [558.0, 556.0, 555.0, 553.0, 540.0, 539.0]  # solo 2 días < SMA20
+    df_s2.iloc[256:258, df_s2.columns.get_loc("growth_macro_score")] = 71.0
+    df_s2.iloc[256:258, df_s2.columns.get_loc("macro_subscore")] = 80.0
+    sig_s2 = compute_ticker_signals(df_s2, ticker="QQQ", config=cfg, assert_invariants=True)
+    assert bool(sig_s2["red_confirmed"].iloc[257])
+
+    # 4) Amber blowoff: qd >= 19% + shock macro + sc >= 74 + mkt >= 73 durante 2 días mantiene Ámbar activa
+    df_amb = _base_bull()
+    df_amb["qqq_dist_sma200_pct"] = np.full(n, 20.2)
+    df_amb["net_liq_roc_3m_pct"] = np.full(n, -3.1)
+    df_amb["growth_macro_score"] = np.full(n, 75.4)
+    df_amb["market_subscore"] = np.full(n, 76.1)
+    sig_amb = compute_ticker_signals(df_amb, ticker="QQQ", config=cfg, assert_invariants=True)
+    assert bool(sig_amb["amber_masked"].iloc[-1])
+
+    # 5) Aviso informativo «Rebote táctico bajo Muro de Subidas»: activo cuando hay rebote fuerte de Mercado bajo hike_wall,
+    #    pero NUNCA activa green_union ni altera la señal Verde estructural
+    df_hw = _base_bull()
+    df_hw["price_qqq"] = np.concatenate([np.full(180, 720.0), np.linspace(720.0, 610.0, 70), np.linspace(620.0, 675.0, 10)])
+    df_hw["policy_spread_bp"] = np.full(n, 67.0)
+    df_hw["core_pce_yoy_pct"] = np.full(n, 3.26)
+    df_hw["macro_subscore"] = np.full(n, 62.0)
+    df_hw["market_subscore"] = np.concatenate([np.full(240, 45.0), np.full(12, 8.0), np.linspace(12.0, 32.0, 8)])
+    df_hw["growth_macro_score"] = 0.65 * df_hw["macro_subscore"] + 0.35 * df_hw["market_subscore"]
+    df_hw["growth_macro_score_unclipped"] = df_hw["growth_macro_score"]
+    df_hw["vix_term_ratio"] = np.where(np.arange(n) < 252, 1.08, 0.87)
+    sig_hw = compute_ticker_signals(df_hw, ticker="QQQ", config=cfg, assert_invariants=True)
+    assert bool(sig_hw["hike_wall"].iloc[-1]) is True
+    assert bool(sig_hw["hike_wall_rebound"].iloc[-1]) is True
+    assert bool(sig_hw["green_union"].iloc[-1]) is False
+
+    df_hw["v4_hike_wall"] = sig_hw["hike_wall"]
+    df_hw["v4_hike_wall_rebound"] = sig_hw["hike_wall_rebound"]
+    df_hw["v4_mkt_min15"] = sig_hw["mkt_min15"]
+    df_hw["v4_mkt_min20"] = sig_hw["mkt_min20"]
+    df_hw["qqq_sma15"] = sig_hw["sma15"]
+    df_hw["qqq_sma200"] = sig_hw["sma200"]
+    ew_off = {"active": False, "conditions_met": 0, "required": 2, "regime_gate_met": False, "conditions": []}
+    radar_hw = build_tactical_radar(
+        df_hw,
+        df_hw.iloc[-1],
+        float(df_hw["growth_macro_score"].iloc[-1]),
+        {"key": "neutral", "label": "Neutral"},
+        ew_off,
+        False,
+        [],
+        cfg=cfg,
+    )
+    assert radar_hw["v4_gates"]["hike_wall_rebound"] is True
+    assert radar_hw["hike_wall_rebound"]["active"] is True
+    assert "bear-market rally" in radar_hw["hike_wall_rebound"]["caution"]
+
+
+

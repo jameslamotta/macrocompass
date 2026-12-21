@@ -294,7 +294,7 @@ def _tactical_action(
     phase_key = ((radar or {}).get("signal_phase") or {}).get("key")
     headwind = bool(((radar or {}).get("monetary_headwind") or {}).get("active"))
     euph_conf = bool((radar or {}).get("euphoria_confirmed"))
-    v_wash = bool(((radar or {}).get("v_washout") or {}).get("active")) and (score <= 48.0)
+    v_wash = bool(((radar or {}).get("v_washout") or {}).get("active")) and (score <= 60.0)
     top_met = int(((radar or {}).get("top_confirmation") or {}).get("met_count") or 0)
     bottom = (radar or {}).get("bottom_confirmation") or {}
     b_met = bottom.get("met_count")
@@ -325,7 +325,7 @@ def _tactical_action(
             "VALORACIÓN / EXTENSIÓN TECH EXIGENTE · Alerta Temprana Tech activa: buen momento para deshacer "
             "un tramo (10–15%) en posiciones muy extendidas (ver Sección 3) y ajustar stops chandelier."
         )
-    if (v_wash or phase_key == "v_washout_buy") and (score <= 48.0):
+    if (v_wash or phase_key == "v_washout_buy") and (score <= 60.0):
         return (
             "SUELO TÁCTICO EN V CONFIRMADO · Pánico rápido de volatilidad ya calmado con tendencia primaria alcista: "
             "ventana táctica para añadir en líderes tech/semis."
@@ -627,7 +627,7 @@ def format_alert_message(
             sig_kind, sig_sub = "amber", "tech_early_warning"
         elif bool(radar.get("capitulation_confirmed")):
             sig_kind, sig_sub = "green", "capitulation_confirmed"
-        elif bool((radar.get("v_washout") or {}).get("active")) and score <= 48.0:
+        elif bool((radar.get("v_washout") or {}).get("active")) and score <= 60.0:
             sig_kind, sig_sub = "green", "tactical_washout_buy"
         else:
             sig_kind, sig_sub = None, None
@@ -641,6 +641,12 @@ def format_alert_message(
         ).get("score_disclaimer")
     if off_zone_disclaimer:
         lines.append(f"• ℹ️ {off_zone_disclaimer}")
+
+    hw_reb = radar.get("hike_wall_rebound") or {}
+    if hw_reb.get("active"):
+        lines.append(
+            f"• ℹ️ {hw_reb.get('label', 'Rebote táctico bajo Muro de Subidas')}: {hw_reb.get('caution', 'no equivale a señal Verde estructural (riesgo de bear-market rally).')}"
+        )
 
     if quad.get("label"):
         q_str = (quad.get("frontier") or {}).get("label") or quad["label"]

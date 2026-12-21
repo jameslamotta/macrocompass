@@ -100,6 +100,15 @@ def build_signal_score_disclaimer(
 
     if signal == "green" and sc >= cap_max:
         if sub == "tactical_washout_buy":
+            if sc > 48.0 and mac is not None and mac >= 55.0:
+                return {
+                    "off_extreme_zone": True,
+                    "score_disclaimer_short": "Score fuera de Capitulación (lavado táctico en Mercado con Macro alta)",
+                    "score_disclaimer": (
+                        f"Aviso: el score compuesto ({sc:.1f}) sigue en zona neutral porque el bloque Macro ({mac:.1f}) permanece elevado, "
+                        "pero el bloque Mercado sufrió un lavado rápido de pánico/volatilidad ya estabilizado sobre SMA10 dentro de una tendencia primaria alcista."
+                    ),
+                }
             return {
                 "off_extreme_zone": True,
                 "score_disclaimer_short": "Score fuera de Capitulación (lavado táctico en V)",
@@ -1203,8 +1212,13 @@ def build_tactical_radar(
                 )
             )
     else:
+        av4_sig = (cfg or {}).get("alerts_v4") or {}
+        tac_ceil_sig = max(
+            float(av4_sig.get("tac_score_max", 48.0)),
+            float(av4_sig.get("tac_macro_drag_score_max", 60.0)),
+        )
         cap_flag = cap_conf_now and score_now <= 48.0 and not euph_conf_now and not early_warning.get("active")
-        tac_flag = v_wash_now and score_now <= 48.0 and not euph_conf_now and not early_warning.get("active") and not cap_flag
+        tac_flag = v_wash_now and score_now <= tac_ceil_sig and not euph_conf_now and not early_warning.get("active") and not cap_flag
         amb_flag = bool(early_warning.get("active")) and not euph_conf_now
         sig_kind_now = "red" if euph_conf_now else ("amber" if amb_flag else ("green" if (cap_flag or tac_flag) else "none"))
         sig_sub_now = "euphoria_confirmed" if euph_conf_now else ("tech_early_warning" if amb_flag else ("capitulation_confirmed" if cap_flag else ("tactical_washout_buy" if tac_flag else "none")))
@@ -1228,9 +1242,15 @@ def build_tactical_radar(
             ),
         }
 
+    av4_buy = (cfg or {}).get("alerts_v4") or {}
+    tac_ceil_buy = max(
+        float(av4_buy.get("tac_score_max", 48.0)),
+        float(av4_buy.get("tac_macro_drag_score_max", 60.0)),
+    )
     buy_plan_allowed = bool(
         score_now < 40.0
-        or (score_now <= 48.0 and (cap_conf_now or v_wash_now))
+        or (score_now <= 48.0 and cap_conf_now)
+        or (score_now <= tac_ceil_buy and v_wash_now)
         or (credit_buy and score_now < 50.0)
     )
 
@@ -1802,10 +1822,34 @@ def build_tactical_radar(
     turn_ok_fb = bool(qqq_px is not None and target_sma_px is not None and qqq_px > target_sma_px and vt_calm_fb)
     turn_ok_now = _bool_or("v4_turn_ok", turn_ok_fb)
 
+    green_confirmed_now = bool(cap_conf_now or v_wash_now)
+    hw_reb_mkt_min20_th = float(av4.get("hike_wall_rebound_mkt_min20", 15.0))
+    hw_reb_mkt_bounce_th = float(av4.get("hike_wall_rebound_mkt_bounce", 12.0))
+    hw_reb_vt_max_th = float(av4.get("hike_wall_rebound_vt_max", 0.98))
+    hike_wall_rebound_fb = bool(
+        hike_wall_now
+        and not green_confirmed_now
+        and not euph_conf_now
+        and not early_warning.get("active")
+        and score_now < 65.0
+        and mkt_min20 is not None
+        and mkt_min20 <= hw_reb_mkt_min20_th
+        and mkt_bounce_15d is not None
+        and mkt_bounce_15d >= hw_reb_mkt_bounce_th
+        and qqq_px is not None
+        and qqq_sma15 is not None
+        and qqq_px > qqq_sma15
+        and (vix_term_now is None or vix_term_now <= hw_reb_vt_max_th)
+    )
+    hike_wall_rebound_now = _bool_or("v4_hike_wall_rebound", hike_wall_rebound_fb)
+    if green_confirmed_now or euph_conf_now or early_warning.get("active") or not hike_wall_now:
+        hike_wall_rebound_now = False
+
     v4_gates = {
         "cap_armed": cap_armed_now,
         "bear_exhaustion_armed": bear_exh_now,
         "hike_wall": hike_wall_now,
+        "hike_wall_rebound": hike_wall_rebound_now,
         "deep_gen_washout": deep_gen_now,
         "stag_bear": stag_bear_now,
         "bounce_ok": bounce_ok_now,
@@ -1817,8 +1861,6 @@ def build_tactical_radar(
         "cap_turn_ceil": cap_turn_ceil,
         "cap_arm_days_left": cap_arm_days_left,
     }
-
-    green_confirmed_now = bool(cap_conf_now or v_wash_now)
 
     # Si hay Trampa Goldilocks estando el score global por debajo de 65, reflejarlo en la fase táctica
     if trap_active and score_now < 65.0:
@@ -2421,6 +2463,43 @@ def build_tactical_radar(
         ),
     }
 
+    if hike_wall_rebound_now:
+        mkt_bits: list[str] = []
+        if mkt_bounce_15d is not None:
+            mkt_bits.append(f"+{mkt_bounce_15d:.1f} pts en 15d")
+        if mkt_min20 is not None:
+            mkt_bits.append(f"mín. 20d: {mkt_min20:.1f}")
+        mkt_txt = f" ({' · '.join(mkt_bits)})" if mkt_bits else ""
+        vt_note = f" y VIX/VIX3M calmándose ({vix_term_now:.2f})" if vix_term_now is not None else ""
+        hw_metrics = (
+            f"Policy {pol_bp:+.0f} pb · Core PCE {pce_yoy:.2f}% · QQQ < SMA200"
+            if (pol_bp is not None and pce_yoy is not None)
+            else "tipos restrictivos e inflación alta con QQQ < SMA200"
+        )
+        hike_wall_rebound_info: dict[str, Any] = {
+            "active": True,
+            "label": "Rebote táctico bajo Muro de Subidas",
+            "summary": (
+                f"El bloque Mercado descarga pánico extremo{mkt_txt} con QQQ sobre SMA15{vt_note}, "
+                f"pero el Muro de Subidas sigue activo ({hw_metrics})."
+            ),
+            "caution": (
+                "No equivale a una señal Verde estructural (riesgo de bear-market rally tipo jul-2022). "
+                "Si se aprovecha, limitar a un primer tramo pequeño y stop estricto."
+            ),
+            "mkt_min20": mkt_min20,
+            "mkt_bounce_15d": mkt_bounce_15d,
+        }
+    else:
+        hike_wall_rebound_info = {
+            "active": False,
+            "label": "Sin rebote táctico bajo Muro de Subidas",
+            "summary": "",
+            "caution": "",
+            "mkt_min20": mkt_min20,
+            "mkt_bounce_15d": mkt_bounce_15d,
+        }
+
     resolved_credit_tier = credit_alert_tier or (
         "selective" if credit_buy else ("watch" if credit_watch_triggers else "none")
     )
@@ -2439,6 +2518,7 @@ def build_tactical_radar(
         "decision_verdict": decision_verdict,
         "v4_gates": v4_gates,
         "v_washout": v_washout_info,
+        "hike_wall_rebound": hike_wall_rebound_info,
         "signal_phase": phase,
         "monetary_headwind": monetary_headwind,
         "goldilocks_trap": goldilocks_trap,

@@ -171,6 +171,7 @@ def test_strict_no_lookahead_prefix_invariance():
         "capitulation_confirmed",
         "tactical_washout_buy",
         "green_union",
+        "v4_hike_wall_rebound",
     ):
         assert (scored_trunc[bool_col].fillna(False) == scored_full_prefix[bool_col].fillna(False)).all(), (
             f"Look-ahead bias detectado en flag '{bool_col}'"

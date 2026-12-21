@@ -213,12 +213,17 @@ alerts_v4:
   bear_exhaustion_turn_ceil: 48.0
   bear_exhaustion_pol_max_bp: 25.0
   bear_exhaustion_t5yie_max: 2.30
+  bear_exh_macro_ease_pts: 2.0
+  bear_exh_mkt_bounce_min: 6.0
   hike_wall_pol_bp: 50.0
   hike_wall_pce_min: 2.8
+  hike_wall_rebound_mkt_min20: 15.0
+  hike_wall_rebound_mkt_bounce: 12.0
+  hike_wall_rebound_vt_max: 0.98
   deep_gen_score_max: 18.0
   deep_gen_dd252_min: -28.0
   deep_gen_nlr_min: -5.0
-  # Alerta 1B — Lavado Táctico en V
+  # Alerta 1B — Lavado Táctico en V (estándar + desacoplado de Macro alta, cooldown solo por techo Rojo confirmado)
   tac_score_max: 48.0
   tac_mkt_max: 62.0
   tac_dd15_min: -8.5
@@ -227,6 +232,14 @@ alerts_v4:
   tac_vt_panic: 1.00
   tac_vt_calm: 0.95
   tac_sma200_floor_pct: 0.01
+  tac_red_cooldown_only: true
+  tac_macro_drag_score_max: 60.0
+  tac_macro_drag_mkt_min10: 34.0
+  tac_macro_drag_mkt_max: 52.0
+  tac_macro_drag_dd15_min: -9.5
+  tac_macro_drag_dd_now: -2.5
+  tac_macro_drag_vxn_panic: 24.5
+  tac_macro_drag_vt_panic: 0.98
   # Alerta 2 — Euforia Confirmada / Venta
   euph_min: 76.0
   red_arm_days: 2
@@ -246,6 +259,9 @@ alerts_v4:
   red_macro_crack_mkt_drop: 10.0
   red_s20_days: 3
   red_sma10_hot_macro_min: 78.0
+  red_fast2d_macro_min: 78.0
+  red_fast2d_sc_diff5: -4.0
+  red_fast2d_min_cracks: 2
   red_require_sma20_falling: true
   red_require_structural_crack: true
   # Alerta 3 — Alerta Temprana Tech / Ámbar
@@ -255,6 +271,9 @@ alerts_v4:
   amber_mkt_min: 70.0
   amber_vxn_lift: 1.15
   amber_dd_floor: -7.0
+  amber_blowoff_qd_min: 19.0
+  amber_blowoff_sc_min: 74.0
+  amber_blowoff_mkt_min: 73.0
 
 zone_thresholds:
   capitulation_max: 25.0
