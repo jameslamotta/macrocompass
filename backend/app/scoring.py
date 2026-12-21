@@ -132,12 +132,19 @@ DEFAULT_V4_ALERT_PARAMS: dict[str, float | int | bool] = {
     "amber_min": 70.0,
     "amber_persist": 2,
     "amber_qd_min": 11.0,
+    "amber_p1_qd_min": 11.5,
+    "amber_frag_qd_min": 14.0,
+    "amber_stall_sc_min": 74.0,
+    "amber_stall_mkt_min": 68.0,
     "amber_mkt_min": 70.0,
     "amber_vxn_lift": 1.15,
     "amber_dd_floor": -7.0,
     "amber_blowoff_qd_min": 19.0,
     "amber_blowoff_sc_min": 74.0,
     "amber_blowoff_mkt_min": 73.0,
+    "amber_blowoff_euph_mkt_min": 80.0,
+    "amber_triple_sc_min": 75.0,
+    "amber_triple_mkt_cracks": 2,
 }
 
 BETA_DD_BY_TICKER: dict[str, float] = {"SPY": 0.78, "QQQ": 1.00, "SMH": 1.35}
@@ -645,12 +652,12 @@ def compute_ticker_signals(
         & (~cap_armed)
     ).fillna(False)
 
-    # 3. Amber — Alerta Temprana Tech (+ W4 persistencia parabólica bajo shock macro)
+    # 3. Amber — Alerta Temprana Tech V2 (A7d: 3 pilares causales de alta precisión, persistencia 2d)
     c_ext = (qd.notna() & (qd >= float(p["amber_qd_min"]))).fillna(False)
     c_macro_shock = ((nlr.notna() & (nlr < -2.2)) | (dmx.notna() & (dmx >= 30.0))).fillna(False)
     c_frag = (
         divf
-        | (sq_r.notna() & sq_s50.notna() & (sq_r < sq_s50) & sq_1m.notna() & (sq_1m <= -2.0))
+        | c_red_semis
         | (
             iwf.notna()
             & (iwf > 90.0)
@@ -664,31 +671,54 @@ def compute_ticker_signals(
         (px < sma10)
         | (vxn >= vxn.rolling(10, min_periods=5).min() * float(p["amber_vxn_lift"]))
     ).fillna(False)
+
+    # Pilar 1: Frenazo real (px < SMA10 o ^VXN >= +15%) bajo tensión (sc >= 74, qd >= 11.5%, mkt >= 68)
+    amber_p1_qd = qd.notna() & (qd >= float(p.get("amber_p1_qd_min", 11.5)))
+    amber_p1 = (
+        (sc >= float(p.get("amber_stall_sc_min", 74.0)))
+        & amber_p1_qd
+        & (
+            (c_macro_shock | divf)
+            | (c_frag & qd.notna() & (qd >= float(p.get("amber_frag_qd_min", 14.0))))
+        )
+        & mom_stall
+        & (mkt >= float(p.get("amber_stall_mkt_min", 68.0)))
+    ).fillna(False)
+
+    # Pilar 2: Extensión parabólica / Blowoff (qd >= 19% con shock macro + sc>=74 + mkt>=73, O mkt>=80 + sc>=70 + shock/frag)
+    amber_p2 = (
+        (qd.notna() & (qd >= float(p.get("amber_blowoff_qd_min", 19.0))))
+        & (
+            (
+                c_macro_shock
+                & (sc >= float(p.get("amber_blowoff_sc_min", 74.0)))
+                & (mkt >= float(p.get("amber_blowoff_mkt_min", 73.0)))
+            )
+            | (
+                (mkt >= float(p.get("amber_blowoff_euph_mkt_min", 80.0)))
+                & (sc >= float(p["amber_min"]))
+                & (c_frag | c_macro_shock)
+            )
+        )
+    ).fillna(False)
+
+    # Pilar 3: Convergencia de 3 grietas en euforia (sc >= 75, qd >= 11.5%, shock macro + >=2 grietas de mercado simultáneas)
+    amber_mkt_cracks_day = divf.astype(int) + c_red_semis.astype(int) + c_red_credit.astype(int)
+    amber_p3 = (
+        (sc >= float(p.get("amber_triple_sc_min", 75.0)))
+        & amber_p1_qd
+        & c_macro_shock
+        & (amber_mkt_cracks_day >= int(p.get("amber_triple_mkt_cracks", 2)))
+    ).fillna(False)
+
     amber_day = (
         mature_63d
-        & (sc >= float(p["amber_min"]))
-        & c_ext
-        & (
-            (c_macro_shock & c_frag)
-            | ((c_macro_shock | c_frag) & mom_stall & (mkt >= float(p["amber_mkt_min"])))
-        )
-        & (dd63 >= float(p["amber_dd_floor"]) * beta_dd)
-        & (px >= sma200)
-    ).fillna(False)
-    amber_blowoff_day = (
-        mature_63d
-        & (sc >= float(p.get("amber_blowoff_sc_min", 74.0)))
-        & (mkt >= float(p.get("amber_blowoff_mkt_min", 73.0)))
-        & (qd.notna() & (qd >= float(p.get("amber_blowoff_qd_min", 19.0))))
-        & c_macro_shock
+        & (amber_p1 | amber_p2 | amber_p3)
         & (dd63 >= float(p["amber_dd_floor"]) * beta_dd)
         & (px >= sma200)
     ).fillna(False)
     amber_persist = int(p["amber_persist"])
-    amber_raw = (
-        (amber_day.rolling(amber_persist).sum() >= amber_persist)
-        | (amber_blowoff_day.rolling(amber_persist).sum() >= amber_persist)
-    ).fillna(False)
+    amber_raw = (amber_day.rolling(amber_persist).sum() >= amber_persist).fillna(False)
 
     # Jerarquía estricta de exclusión mutua: Red > Amber > Green (Cap > Tac)
     final_red = red_raw.astype(bool)

@@ -600,9 +600,10 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
                 ))}
               </div>
               <div className="mt-2 text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
-                Filtro de activación: Score ≥ {early_warning_tech.min_score ?? 70}, Mercado ≥{" "}
-                {early_warning_tech.min_market_score ?? 70} y persistencia de{" "}
-                {early_warning_tech.persist_days ?? 2} sesiones.
+                Activación (persistencia {early_warning_tech.persist_days ?? 2} ses.): frenazo bajo tensión
+                (Score ≥ 74 · Mercado ≥ 68 · QQQ ≥ +11,5%), extensión parabólica (QQQ ≥ +19% con shock
+                macro o Mercado ≥ 80 y Score ≥ {early_warning_tech.min_score ?? 70}) o triple grieta en
+                euforia (Score ≥ 75).
               </div>
             </div>
           )}

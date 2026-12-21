@@ -390,7 +390,7 @@ def test_module_sentiment_labels_and_narrative_consistency():
 
 
 def test_amber_v4_extension_persistence_and_regime_gate():
-    """Alerta Ámbar V4 requiere Score >= 70, extensión QQQ >= +11%, persistencia 2d y rama macro o momentum."""
+    """Alerta Ámbar V2 (A7d) valida sus 3 pilares causales (frenazo, blowoff parabólico y triple grieta), persistencia 2d y filtro anti-ruido."""
     cfg = load_weights_config()
     n = 145
     idx = pd.bdate_range("2026-01-02", periods=n)
@@ -401,9 +401,9 @@ def test_amber_v4_extension_persistence_and_regime_gate():
             "price_spy": np.linspace(480.0, 580.0, n),
             "price_smh": np.linspace(200.0, 260.0, n),
             "qqq_dist_sma200_pct": np.full(n, 14.0),
-            "growth_macro_score": np.full(n, 72.5),
-            "macro_subscore": np.full(n, 74.0),
-            "market_subscore": np.full(n, 69.7),
+            "growth_macro_score": np.full(n, 74.5),
+            "macro_subscore": np.full(n, 76.0),
+            "market_subscore": np.full(n, 71.7),
             "vxn": np.full(n, 16.0),
             "net_liq_roc_3m_pct": np.full(n, 1.0),
             "dfii10_max_shock_bp": np.full(n, 5.0),
@@ -411,42 +411,61 @@ def test_amber_v4_extension_persistence_and_regime_gate():
             "qqqe_qqq_roc_1m_pct": np.full(n, 0.5),
             "iwf_iwd_2y_minmax": np.full(n, 50.0),
             "smh_qqq_ratio": np.full(n, 0.50),
+            "smh_qqq_sma50": np.full(n, 0.50),
             "smh_qqq_roc_1m_pct": np.full(n, 0.5),
+            "ccc_vs_20d_min_bp": np.full(n, 5.0),
         },
         index=idx,
     )
 
-    # 1 solo día con rama (c_ext & c_macro_shock & c_frag) -> NO dispara por amber_persist=2
+    # 0) Filtro anti-ruido: rally sano con choque macro + 1 sola grieta y SIN frenazo (patrón may-24 / oct-25) -> NO dispara
+    df_noise = base.copy()
+    df_noise.iloc[-2:, df_noise.columns.get_loc("dfii10_max_shock_bp")] = 35.0
+    df_noise.iloc[-2:, df_noise.columns.get_loc("breadth_bearish_divergence")] = True
+    sig_noise = compute_ticker_signals(df_noise, ticker="QQQ", config=cfg, assert_invariants=True)
+    assert bool(sig_noise["c_macro_shock"].iloc[-1]) is True
+    assert bool(sig_noise["c_frag"].iloc[-1]) is True
+    assert bool(sig_noise["mom_stall"].iloc[-1]) is False
+    assert bool(sig_noise["amber_unmasked"].iloc[-1]) is False
+
+    # 1) Persistencia 2d: 1 solo día en Pilar 1 (frenazo + divf) -> NO dispara
     df_1d = base.copy()
-    df_1d.iloc[-1, df_1d.columns.get_loc("dfii10_max_shock_bp")] = 35.0
     df_1d.iloc[-1, df_1d.columns.get_loc("breadth_bearish_divergence")] = True
+    df_1d.iloc[-1, df_1d.columns.get_loc("vxn")] = 21.0  # >= +15% sobre mínimo 10d
     sig_1d = compute_ticker_signals(df_1d, ticker="QQQ", config=cfg, assert_invariants=True)
-    assert bool(sig_1d["c_ext"].iloc[-1]) is True
-    assert bool(sig_1d["c_macro_shock"].iloc[-1]) is True
-    assert bool(sig_1d["c_frag"].iloc[-1]) is True
+    assert bool(sig_1d["mom_stall"].iloc[-1]) is True
     assert bool(sig_1d["amber_unmasked"].iloc[-1]) is False
 
-    # 2 días consecutivos en rama macro (c_ext & c_macro_shock & c_frag) -> SÍ dispara
-    df_a2 = df_1d.copy()
-    df_a2.iloc[-2, df_a2.columns.get_loc("dfii10_max_shock_bp")] = 35.0
-    df_a2.iloc[-2, df_a2.columns.get_loc("breadth_bearish_divergence")] = True
-    sig_a2 = compute_ticker_signals(df_a2, ticker="QQQ", config=cfg, assert_invariants=True)
-    assert bool(sig_a2["amber_unmasked"].iloc[-1]) is True
-    assert bool(sig_a2["amber_masked"].iloc[-1]) is True
+    # 2) Pilar 1 (2d): frenazo (^VXN >= +15%) + divergencia de amplitud con Score >= 74 y Mercado >= 68 -> SÍ dispara
+    df_p1 = df_1d.copy()
+    df_p1.iloc[-2, df_p1.columns.get_loc("breadth_bearish_divergence")] = True
+    df_p1.iloc[-2, df_p1.columns.get_loc("vxn")] = 21.0
+    sig_p1 = compute_ticker_signals(df_p1, ticker="QQQ", config=cfg, assert_invariants=True)
+    assert bool(sig_p1["amber_unmasked"].iloc[-1]) is True
+    assert bool(sig_p1["amber_masked"].iloc[-1]) is True
 
-    # Rama momentum (c_ext & c_frag & mom_stall & mkt >= 70) sin choque macro -> SÍ dispara
-    df_b = base.copy()
-    df_b["market_subscore"] = 74.0
-    df_b.iloc[-2:, df_b.columns.get_loc("breadth_bearish_divergence")] = True
-    df_b.iloc[-2:, df_b.columns.get_loc("vxn")] = 21.0  # >= +15% sobre mínimo 10d
-    sig_b = compute_ticker_signals(df_b, ticker="QQQ", config=cfg, assert_invariants=True)
-    assert bool(sig_b["c_macro_shock"].iloc[-1]) is False
-    assert bool(sig_b["mom_stall"].iloc[-1]) is True
-    assert bool(sig_b["amber_unmasked"].iloc[-1]) is True
+    # 3) Pilar 2 (2d): extensión parabólica (qd >= +19%) con Mercado >= 80 y Score >= 70 (patrón jul-2024) -> SÍ dispara
+    df_p2 = base.copy()
+    df_p2["growth_macro_score"] = 70.4
+    df_p2["market_subscore"] = 81.9
+    df_p2["qqq_dist_sma200_pct"] = 20.1
+    df_p2.iloc[-2:, df_p2.columns.get_loc("breadth_bearish_divergence")] = True
+    sig_p2 = compute_ticker_signals(df_p2, ticker="QQQ", config=cfg, assert_invariants=True)
+    assert bool(sig_p2["amber_unmasked"].iloc[-1]) is True
 
-    # Score < 70 corta la puerta de régimen aunque la extensión y choque estén activos
-    df_gated = df_a2.copy()
+    # 4) Pilar 3 (2d): convergencia de 3 grietas en euforia (Score >= 75 + shock macro + divf + crédito) sin frenazo -> SÍ dispara
+    df_p3 = base.copy()
+    df_p3["growth_macro_score"] = 78.2
+    df_p3.iloc[-2:, df_p3.columns.get_loc("dfii10_max_shock_bp")] = 35.0
+    df_p3.iloc[-2:, df_p3.columns.get_loc("breadth_bearish_divergence")] = True
+    df_p3.iloc[-2:, df_p3.columns.get_loc("ccc_vs_20d_min_bp")] = 55.0
+    sig_p3 = compute_ticker_signals(df_p3, ticker="QQQ", config=cfg, assert_invariants=True)
+    assert bool(sig_p3["amber_unmasked"].iloc[-1]) is True
+
+    # 5) Score < 70 corta la puerta de régimen incluso con extensión parabólica y triple grieta
+    df_gated = df_p3.copy()
     df_gated["growth_macro_score"] = 68.0
+    df_gated["qqq_dist_sma200_pct"] = 20.5
     sig_gated = compute_ticker_signals(df_gated, ticker="QQQ", config=cfg, assert_invariants=True)
     assert bool(sig_gated["amber_regime_gate"].iloc[-1]) is False
     assert bool(sig_gated["amber_unmasked"].iloc[-1]) is False

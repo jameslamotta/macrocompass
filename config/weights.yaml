@@ -264,16 +264,23 @@ alerts_v4:
   red_fast2d_min_cracks: 2
   red_require_sma20_falling: true
   red_require_structural_crack: true
-  # Alerta 3 — Alerta Temprana Tech / Ámbar
+  # Alerta 3 — Alerta Temprana Tech V2 (3 pilares causales: frenazo bajo tensión, blowoff parabólico, triple grieta en euforia)
   amber_min: 70.0
   amber_persist: 2
   amber_qd_min: 11.0
+  amber_p1_qd_min: 11.5
+  amber_frag_qd_min: 14.0
+  amber_stall_sc_min: 74.0
+  amber_stall_mkt_min: 68.0
   amber_mkt_min: 70.0
   amber_vxn_lift: 1.15
   amber_dd_floor: -7.0
   amber_blowoff_qd_min: 19.0
   amber_blowoff_sc_min: 74.0
   amber_blowoff_mkt_min: 73.0
+  amber_blowoff_euph_mkt_min: 80.0
+  amber_triple_sc_min: 75.0
+  amber_triple_mkt_cracks: 2
 
 zone_thresholds:
   capitulation_max: 25.0
