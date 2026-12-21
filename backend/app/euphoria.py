@@ -49,8 +49,11 @@ ASSET_NAMES: dict[str, str] = {
     "AMZN": "Amazon",
     "META": "Meta Platforms",
     "TSLA": "Tesla",
-    "OPEN": "Opendoor Technologies",
     "NBIS": "Nebius Group",
+    "BN": "Brookfield Corporation",
+    "TEM": "Tempus AI",
+    "LMND": "Lemonade",
+    "COIN": "Coinbase Global",
     "SMH": "VanEck Semiconductor ETF",
     "SOXX": "iShares Semiconductor ETF",
     "TSM": "TSMC (ADR)",
@@ -83,7 +86,7 @@ TOP_RISK_LEVELS: list[dict[str, Any]] = [
 TOP_RISK_GATE = 54.0
 
 # Fase B · Perfiles de volatilidad y ventana causal de armado tras pico de euforia
-HIGH_BETA_TICKERS: frozenset[str] = frozenset({"NVDA", "TSLA", "AMD", "MU", "MRVL", "OPEN", "NBIS"})
+HIGH_BETA_TICKERS: frozenset[str] = frozenset({"NVDA", "TSLA", "AMD", "MU", "MRVL", "NBIS", "TEM", "LMND", "COIN"})
 BASKET_ETF_TICKERS: frozenset[str] = frozenset({"MAG7", "SMH", "SOXX"})
 ARMED_SELL_WINDOW = 30   # ~6 semanas bursátiles de memoria causal tras alcanzar el umbral de venta táctica
 TRIM_HOOK_WINDOW = 20    # ~4 semanas para detectar primera pérdida de inercia antes de recortar cohetes verticales

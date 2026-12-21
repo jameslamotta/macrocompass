@@ -121,7 +121,7 @@ VOL_INDICES: tuple[str, ...] = ("^VXN", "^VIX", "^VIX3M")
 ALL_MARKET_TICKERS: tuple[str, ...] = (*EQUITY_ETFS, *VOL_INDICES)
 
 # Módulo «Venta en Euforia»: Mag7 y Semiconductores (fuera del scoring principal)
-MAG7_TICKERS: tuple[str, ...] = ("NVDA", "GOOGL", "AMZN", "META", "TSLA", "OPEN", "NBIS")
+MAG7_TICKERS: tuple[str, ...] = ("NVDA", "GOOGL", "AMZN", "META", "TSLA", "NBIS", "BN", "TEM", "LMND", "COIN")
 SEMIS_TICKERS: tuple[str, ...] = ("SMH", "SOXX", "NVDA", "TSM", "AMD", "ASML", "MU", "MRVL")
 EUPHORIA_TICKERS: tuple[str, ...] = tuple(dict.fromkeys((*MAG7_TICKERS, *SEMIS_TICKERS)))
 EUPHORIA_EXTRA_TICKERS: tuple[str, ...] = tuple(t for t in EUPHORIA_TICKERS if t not in EQUITY_ETFS)

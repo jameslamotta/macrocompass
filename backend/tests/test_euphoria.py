@@ -34,11 +34,15 @@ def test_euphoria_payload_contract(scored_synthetic):
     assert set(payload["baskets"]) == {"mag7", "semis"}
 
     tickers = {a["ticker"] for a in payload["assets"]}
-    assert {"MAG7", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "OPEN", "NBIS", "SMH", "SOXX", "TSM", "AMD", "ASML", "MU", "MRVL"} == tickers
-    assert {"AAPL", "MSFT", "AVGO"}.isdisjoint(tickers)
+    assert {
+        "MAG7", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "NBIS",
+        "BN", "TEM", "LMND", "COIN",
+        "SMH", "SOXX", "TSM", "AMD", "ASML", "MU", "MRVL",
+    } == tickers
+    assert {"AAPL", "MSFT", "AVGO", "OPEN"}.isdisjoint(tickers)
     nvda = next(a for a in payload["assets"] if a["ticker"] == "NVDA")
     assert set(nvda["baskets"]) == {"mag7", "semis"}
-    for t in ("OPEN", "NBIS"):
+    for t in ("NBIS", "BN", "TEM", "LMND", "COIN"):
         asset = next(a for a in payload["assets"] if a["ticker"] == t)
         assert set(asset["baskets"]) == {"mag7"}
 
@@ -345,9 +349,9 @@ def test_asset_profiles_and_chandelier_series(scored_synthetic):
 
     for t in ("MAG7", "SMH", "SOXX"):
         assert by_ticker[t]["asset_profile"]["key"] == "basket_etf"
-    for t in ("NVDA", "MU", "MRVL", "AMD", "TSLA", "OPEN", "NBIS"):
+    for t in ("NVDA", "MU", "MRVL", "AMD", "TSLA", "NBIS", "TEM", "LMND", "COIN"):
         assert by_ticker[t]["asset_profile"]["key"] == "high_beta"
-    for t in ("GOOGL", "AMZN", "META", "TSM", "ASML"):
+    for t in ("GOOGL", "AMZN", "META", "TSM", "ASML", "BN"):
         assert by_ticker[t]["asset_profile"]["key"] == "large_cap"
 
     for a in payload["assets"]:
