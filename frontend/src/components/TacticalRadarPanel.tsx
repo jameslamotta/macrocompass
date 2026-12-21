@@ -17,7 +17,6 @@ import { ConceptText } from "@/components/ConceptText";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { formatSigned } from "@/lib/api";
 import {
-  CONCEPTS,
   NO_HIKE_WALL,
   QUADRANT_CONCEPT_IDS,
   getConceptFromText,
@@ -273,21 +272,6 @@ export function TacticalRadarPanel({
             </div>
           )}
 
-          {v4_gates?.hike_wall && (
-            <div
-              id="hike-wall-explainer"
-              className="mt-2.5 flex items-start gap-2 rounded-lg border border-amber-200/80 bg-white/75 px-3 py-2 text-[11.5px] leading-snug text-slate-700 dark:border-amber-800/50 dark:bg-slate-900/65 dark:text-slate-300"
-            >
-              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400" />
-              <p>
-                <strong className="font-semibold text-slate-900 dark:text-slate-100">
-                  {CONCEPTS.hike_wall.title}
-                </strong>{" "}
-                {CONCEPTS.hike_wall.short}
-              </p>
-            </div>
-          )}
-
           {radar.hike_wall_rebound?.active && (
             <div
               id="radar-hike-wall-rebound-notice"
@@ -303,10 +287,7 @@ export function TacticalRadarPanel({
                       showIcon
                       excludeIds={NO_HIKE_WALL}
                     />
-                  </strong>{" "}
-                  <span className="inline-flex items-center rounded border border-sky-300/80 bg-white/80 px-1.5 py-0 text-[10px] font-bold uppercase tracking-wide text-sky-800 dark:border-sky-700/80 dark:bg-sky-900/60 dark:text-sky-200">
-                    No señal Verde estructural
-                  </span>
+                  </strong>
                 </p>
                 <p className="text-sky-900/90 dark:text-sky-200/90">
                   <ConceptText text={radar.hike_wall_rebound.summary} excludeIds={NO_HIKE_WALL} />

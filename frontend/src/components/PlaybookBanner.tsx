@@ -105,7 +105,6 @@ function simpleTacticalGuide(summary: DashboardSummary): {
   const trapActive = Boolean(summary.tactical_radar?.goldilocks_trap?.active);
   const ewActive = Boolean(summary.early_warning_tech?.active);
   const hikeWall = Boolean(summary.tactical_radar?.v4_gates?.hike_wall);
-  const verdict = summary.tactical_radar?.decision_verdict;
 
   const phaseNames: Record<string, string> = {
     turning_up: "Giro al alza confirmado",
@@ -141,9 +140,7 @@ function simpleTacticalGuide(summary: DashboardSummary): {
   if (hikeWall && score < 76 && !ewActive) {
     return {
       phaseLabel: "Muro de Subidas",
-      text:
-        verdict?.headline ||
-        "Muro de Subidas activo (tipos restrictivos e inflación alta con QQQ bajo SMA200): pausa táctica en compras agresivas, no perseguir rebotes y esperar alivio monetario.",
+      text: "Pausa táctica en compras agresivas mientras tipos e inflación sigan restrictivos bajo la SMA200. No perseguir rebotes; mantener caja y esperar alivio monetario o nuevo retroceso.",
     };
   }
   if (phaseKey === "falling_knife") {
@@ -394,14 +391,16 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
               <span className="text-[11px] font-bold tracking-[0.08em] text-slate-600 uppercase dark:text-slate-300">
                 Guía táctica activa
               </span>
-              <span className="rounded-full border border-slate-200/90 bg-white/85 px-2.5 py-0.5 text-[10.5px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-200">
-                Fase:{" "}
-                <ConceptText
-                  text={guide.phaseLabel}
-                  showIcon
-                  excludeIds={hikeWallActive ? ["hike_wall"] : undefined}
-                />
-              </span>
+              {!(hikeWallActive && guide.phaseLabel === "Muro de Subidas") && (
+                <span className="rounded-full border border-slate-200/90 bg-white/85 px-2.5 py-0.5 text-[10.5px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-200">
+                  Fase:{" "}
+                  <ConceptText
+                    text={guide.phaseLabel}
+                    showIcon
+                    excludeIds={hikeWallActive ? ["hike_wall"] : undefined}
+                  />
+                </span>
+              )}
             </div>
             {summary.active_signal_state &&
               summary.active_signal_state.signal !== "none" && (

@@ -262,9 +262,8 @@ export default function MacroCompassPage() {
     : 0;
   const sec1Verdict = dashboard.summary.tactical_radar?.decision_verdict;
   const sec1VerdictConcept = getConceptFromText(sec1Verdict?.action_label);
-  const sec1Description = sec1VerdictConcept
-    ? `Veredicto del día, plan por tramos y estrategia. ${sec1VerdictConcept.label}: ${sec1VerdictConcept.oneLiner}`
-    : "Veredicto del día, condiciones de giro, plan por tramos, cuadrante macro y pesos de cartera.";
+  const sec1Description =
+    "Veredicto del día, condiciones de giro, plan por tramos, cuadrante macro y pesos de cartera.";
   const sec1VerdictToneClass =
     sec1Verdict?.tone === "green"
       ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300"
