@@ -339,7 +339,8 @@ export default function MacroCompassPage() {
           badges={
             <>
               {sec1Verdict &&
-                (sec1VerdictConcept ? (
+                (sec1VerdictConcept &&
+                !(section1Open && sec1VerdictConcept.id === "hike_wall") ? (
                   <InfoTooltip
                     as="span"
                     title={sec1VerdictConcept.title}

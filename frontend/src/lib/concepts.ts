@@ -219,6 +219,23 @@ export const CONCEPT_MATCH_PATTERN = `(?<![\\p{L}\\p{N}])(${CONCEPT_ALIAS_ENTRIE
   escapeRegExp(e.alias)
 ).join("|")})(?![\\p{L}\\p{N}])`;
 
+export const NO_HIKE_WALL: string[] = ["hike_wall"];
+
+export function textContainsConcept(
+  text: string | null | undefined,
+  conceptId: string
+): boolean {
+  if (!text) return false;
+  const regex = new RegExp(CONCEPT_MATCH_PATTERN, "giu");
+  for (const match of text.matchAll(regex)) {
+    const concept = CONCEPT_BY_ALIAS_LOWER[match[0].toLowerCase()];
+    if (concept?.id === conceptId) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function getConceptFromText(text?: string | null): ConceptDefinition | null {
   if (!text) return null;
   const lower = text.toLowerCase();

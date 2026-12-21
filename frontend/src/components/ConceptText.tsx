@@ -12,8 +12,10 @@ interface ConceptTextProps {
   text?: string | null;
   /** Muestra un icono discreto (i) junto a cada concepto detectado (ideal en badges, títulos y etiquetas cortas). */
   showIcon?: boolean;
-  /** Lista opcional de IDs de concepto a excluir (por ejemplo, dentro de su propia caja explicativa). */
+  /** Lista opcional de IDs de concepto a excluir (por ejemplo, dentro de su propia caja explicativa o para evitar repeticiones). */
   excludeIds?: string[];
+  /** Lista opcional de IDs de concepto que solo deben mostrar tooltip en su primera aparición dentro de este texto. */
+  onceIds?: string[];
 }
 
 /**
@@ -26,10 +28,13 @@ export function ConceptText({
   text,
   showIcon = false,
   excludeIds,
+  onceIds,
 }: ConceptTextProps) {
   if (!text) return null;
 
   const excluded = excludeIds && excludeIds.length > 0 ? new Set(excludeIds) : null;
+  const onceSet = onceIds && onceIds.length > 0 ? new Set(onceIds) : null;
+  const seenOnce = new Set<string>();
   const regex = new RegExp(CONCEPT_MATCH_PATTERN, "giu");
 
   const nodes: React.ReactNode[] = [];
@@ -41,8 +46,16 @@ export function ConceptText({
     const matchedText = match[0];
     const concept = CONCEPT_BY_ALIAS_LOWER[matchedText.toLowerCase()];
 
-    if (!concept || (excluded && excluded.has(concept.id))) {
+    if (
+      !concept ||
+      (excluded && excluded.has(concept.id)) ||
+      (onceSet && onceSet.has(concept.id) && seenOnce.has(concept.id))
+    ) {
       continue;
+    }
+
+    if (onceSet && onceSet.has(concept.id)) {
+      seenOnce.add(concept.id);
     }
 
     if (start > lastIndex) {

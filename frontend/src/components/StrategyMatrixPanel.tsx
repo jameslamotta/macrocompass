@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { ConceptText } from "@/components/ConceptText";
 import { formatSigned } from "@/lib/api";
+import { NO_HIKE_WALL } from "@/lib/concepts";
 import type { AssetBias, GlobalContext, MacroQuadrant } from "@/lib/types";
 
 interface StrategyMatrixPanelProps {
@@ -326,21 +327,21 @@ export function StrategyMatrixPanel({
                 {quadrant.financial_lens.metrics}
               </div>
               <p className="mt-1 opacity-95">
-                <ConceptText text={quadrant.financial_lens.note} />
+                <ConceptText text={quadrant.financial_lens.note} excludeIds={NO_HIKE_WALL} />
               </p>
             </div>
           )}
 
           <p className="mt-2.5 text-[12px] leading-relaxed text-slate-600 dark:text-slate-300">
-            <ConceptText text={quadrant.summary} />
+            <ConceptText text={quadrant.summary} excludeIds={NO_HIKE_WALL} />
           </p>
 
           {quadrant.frontier?.active && quadrant.frontier.text && (
             <div className="mt-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] leading-snug text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
               <strong>
-                En la frontera <ConceptText text={quadrant.frontier.label} />:
+                En la frontera <ConceptText text={quadrant.frontier.label} excludeIds={NO_HIKE_WALL} />:
               </strong>{" "}
-              <ConceptText text={quadrant.frontier.text} />
+              <ConceptText text={quadrant.frontier.text} excludeIds={NO_HIKE_WALL} />
             </div>
           )}
           {quadrant.drift && (
@@ -353,10 +354,11 @@ export function StrategyMatrixPanel({
                       ? `${quadrant.label} (se consolida)`
                       : quadrant.drift.toward_label
                   }
+                  excludeIds={NO_HIKE_WALL}
                 />
                 :
               </strong>{" "}
-              <ConceptText text={quadrant.drift.text} />
+              <ConceptText text={quadrant.drift.text} excludeIds={NO_HIKE_WALL} />
             </div>
           )}
 
@@ -466,13 +468,13 @@ export function StrategyMatrixPanel({
                       )}
                       {row.adjusted_by && (
                         <span className="mt-0.5 block text-[10px] font-semibold text-blue-700 dark:text-blue-400">
-                          ↻ <ConceptText text={row.adjusted_by} showIcon />
+                          ↻ <ConceptText text={row.adjusted_by} showIcon excludeIds={NO_HIKE_WALL} />
                         </span>
                       )}
                     </div>
                   </div>
                   <p className="text-[12px] leading-snug text-slate-600 sm:col-span-5 dark:text-slate-300">
-                    <ConceptText text={row.rationale} />
+                    <ConceptText text={row.rationale} excludeIds={NO_HIKE_WALL} />
                   </p>
                 </div>
               );

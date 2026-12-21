@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { ConceptText } from "@/components/ConceptText";
 import { formatDateES } from "@/lib/api";
+import { NO_HIKE_WALL, textContainsConcept } from "@/lib/concepts";
 import type { DailyBriefing } from "@/lib/types";
 
 interface MacroBriefingCardProps {
@@ -71,6 +72,30 @@ export function MacroBriefingCard({
       ? briefing.paragraphs
       : briefing.paragraphs.slice(0, 2);
 
+  // Mostrar el tooltip de "Muro de Subidas" una sola vez en todo el bloque de Contexto (en su primera aparición visible).
+  const firstHikeWallSlot = (() => {
+    if (textContainsConcept(briefing.headline, "hike_wall")) return "headline";
+    for (let i = 0; i < visibleParagraphs.length; i += 1) {
+      if (textContainsConcept(visibleParagraphs[i], "hike_wall")) return `p-${i}`;
+    }
+    if (textContainsConcept(briefing.market_catalyst, "hike_wall")) return "catalyst";
+    if (textContainsConcept(briefing.watch_next, "hike_wall")) return "watch";
+    for (let i = 0; i < tacticalBrief.length; i += 1) {
+      if (
+        textContainsConcept(tacticalBrief[i].label, "hike_wall") ||
+        textContainsConcept(tacticalBrief[i].text, "hike_wall")
+      ) {
+        return `tb-${i}`;
+      }
+    }
+    return null;
+  })();
+
+  const hikeWallProps = (slot: string) =>
+    firstHikeWallSlot === slot
+      ? { onceIds: NO_HIKE_WALL }
+      : { excludeIds: NO_HIKE_WALL };
+
   return (
     <section
       id="macro-briefing-card"
@@ -114,13 +139,13 @@ export function MacroBriefingCard({
 
       {/* Titular + Narrativa principal */}
       <h2 className="mt-3 text-[17px] leading-snug font-bold tracking-[-0.02em] text-slate-900 sm:text-[19px] dark:text-slate-50">
-        <ConceptText text={briefing.headline} />
+        <ConceptText text={briefing.headline} {...hikeWallProps("headline")} />
       </h2>
 
       <div className="mt-2.5 space-y-2 text-[13.5px] leading-[1.65] text-slate-600 sm:text-[14px] dark:text-slate-300">
         {visibleParagraphs.map((paragraph, idx) => (
           <p key={idx}>
-            <ConceptText text={paragraph} />
+            <ConceptText text={paragraph} {...hikeWallProps(`p-${idx}`)} />
           </p>
         ))}
         {hasExtraParagraphs && (
@@ -156,7 +181,7 @@ export function MacroBriefingCard({
               <strong className="font-semibold text-blue-900 dark:text-blue-300">
                 Catalizador:
               </strong>{" "}
-              <ConceptText text={briefing.market_catalyst} />
+              <ConceptText text={briefing.market_catalyst} {...hikeWallProps("catalyst")} />
             </p>
           )}
           {briefing.watch_next && (
@@ -164,7 +189,7 @@ export function MacroBriefingCard({
               <strong className="font-semibold text-blue-900 dark:text-blue-300">
                 Qué vigilar:
               </strong>{" "}
-              <ConceptText text={briefing.watch_next} />
+              <ConceptText text={briefing.watch_next} {...hikeWallProps("watch")} />
             </p>
           )}
           {sources.length > 0 && (
@@ -316,19 +341,34 @@ export function MacroBriefingCard({
 
           {notesOpen && (
             <div className="mt-2.5 grid grid-cols-1 gap-2.5 md:grid-cols-3">
-              {tacticalBrief.map((item) => (
-                <div
-                  key={item.label}
-                  className="rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-950/50"
-                >
-                  <div className="text-[10.5px] font-bold tracking-[0.06em] text-slate-700 uppercase dark:text-slate-300">
-                    <ConceptText text={item.label} showIcon />
+              {tacticalBrief.map((item, idx) => {
+                const labelHasHw = textContainsConcept(item.label, "hike_wall");
+                const isSlot = firstHikeWallSlot === `tb-${idx}`;
+                return (
+                  <div
+                    key={item.label}
+                    className="rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-950/50"
+                  >
+                    <div className="text-[10.5px] font-bold tracking-[0.06em] text-slate-700 uppercase dark:text-slate-300">
+                      <ConceptText
+                        text={item.label}
+                        showIcon
+                        {...(isSlot && labelHasHw
+                          ? { onceIds: NO_HIKE_WALL }
+                          : { excludeIds: NO_HIKE_WALL })}
+                      />
+                    </div>
+                    <p className="mt-1 text-[12px] leading-relaxed text-slate-600 dark:text-slate-300">
+                      <ConceptText
+                        text={item.text}
+                        {...(isSlot && !labelHasHw
+                          ? { onceIds: NO_HIKE_WALL }
+                          : { excludeIds: NO_HIKE_WALL })}
+                      />
+                    </p>
                   </div>
-                  <p className="mt-1 text-[12px] leading-relaxed text-slate-600 dark:text-slate-300">
-                    <ConceptText text={item.text} />
-                  </p>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

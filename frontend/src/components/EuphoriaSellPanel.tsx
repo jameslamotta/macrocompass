@@ -155,7 +155,7 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
               Lectura de hoy {data.as_of_date ? `· ${formatDateES(data.as_of_date)}` : ""}
             </div>
             <p className="mt-1 text-[13px] font-semibold leading-snug text-slate-900 dark:text-slate-100">
-              <ConceptText text={data.summary.headline} />
+              <ConceptText text={data.summary.headline} excludeIds={["hike_wall"]} />
             </p>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {activeLevelPills.length > 0 ? (
@@ -216,7 +216,7 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
               </span>
             </div>
             <p className="mt-1 text-[12px] leading-snug text-slate-600 dark:text-slate-300">
-              <ConceptText text={ctx.text} />
+              <ConceptText text={ctx.text} excludeIds={["hike_wall"]} />
             </p>
             <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
               <span>Score MacroCompass {ctx.growth_macro_score?.toFixed(1) ?? "N/D"}</span>

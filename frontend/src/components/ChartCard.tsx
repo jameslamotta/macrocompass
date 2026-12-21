@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Compass, History, TrendingUp } from "lucide-react";
 import { CollapsibleLegend } from "@/components/CollapsibleLegend";
 import { ConceptText } from "@/components/ConceptText";
+import { NO_HIKE_WALL } from "@/lib/concepts";
 import { MODULE_GLOSSARY, type GlossaryEntry } from "@/lib/glossary";
 import type {
   BofASentiment,
@@ -110,7 +111,7 @@ export function ChartCard({
             {title}
           </h3>
           <p className="text-[12.5px] leading-relaxed text-slate-500 dark:text-slate-400">
-            <ConceptText text={subtitle} />
+            <ConceptText text={subtitle} excludeIds={NO_HIKE_WALL} />
           </p>
         </div>
 
@@ -160,7 +161,7 @@ export function ChartCard({
           )}
         </div>
         <p className="mt-2 text-[13.5px] leading-[1.6] text-slate-700 dark:text-slate-300">
-          <ConceptText text={analysisText} />
+          <ConceptText text={analysisText} excludeIds={NO_HIKE_WALL} />
         </p>
       </div>
 
@@ -178,7 +179,7 @@ export function ChartCard({
           </div>
           {whyText && (
             <p className="mt-1.5 text-[13px] leading-[1.6] text-slate-700 dark:text-slate-300">
-              <ConceptText text={whyText} />
+              <ConceptText text={whyText} excludeIds={NO_HIKE_WALL} />
             </p>
           )}
           {(fearText || greedText) && (
@@ -189,7 +190,7 @@ export function ChartCard({
                     Score bajo · Miedo / Estímulo
                   </span>
                   <span className="mt-0.5 block">
-                    <ConceptText text={fearText} />
+                    <ConceptText text={fearText} excludeIds={NO_HIKE_WALL} />
                   </span>
                 </div>
               )}
@@ -199,7 +200,7 @@ export function ChartCard({
                     Score alto · Apetito / Tensión
                   </span>
                   <span className="mt-0.5 block">
-                    <ConceptText text={greedText} />
+                    <ConceptText text={greedText} excludeIds={NO_HIKE_WALL} />
                   </span>
                 </div>
               )}

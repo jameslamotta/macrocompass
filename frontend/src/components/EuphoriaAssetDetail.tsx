@@ -197,7 +197,7 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
           </div>
           <p className="mt-1 max-w-3xl text-[12.5px] leading-relaxed text-slate-600 dark:text-slate-300">
             <strong className="text-slate-900 dark:text-slate-100">Acción sugerida:</strong>{" "}
-            <ConceptText text={asset.action} />
+            <ConceptText text={asset.action} excludeIds={["hike_wall"]} />
           </p>
         </div>
         <div className="text-left sm:text-right tabular-nums">
@@ -641,7 +641,7 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
           <p className="mt-2 flex items-start gap-1.5 text-[11.5px] leading-snug text-slate-600 dark:text-slate-300">
             <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
             <span>
-              <ConceptText text={asset.confirmation.text} /> La venta táctica exige haber alcanzado
+              <ConceptText text={asset.confirmation.text} excludeIds={["hike_wall"]} /> La venta táctica exige haber alcanzado
               Score ≥ {thSell.toFixed(0)} en las últimas 30 sesiones y confirmar al menos{" "}
               {asset.confirmation.needed ?? 3} de las {asset.confirmation.total ?? 6} señales.
             </span>
@@ -881,7 +881,7 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
           </div>
           {cmp.verdict && (
             <p className="mt-2 text-[12px] leading-snug text-slate-800 dark:text-slate-200">
-              <ConceptText text={cmp.verdict} />
+              <ConceptText text={cmp.verdict} excludeIds={["hike_wall"]} />
             </p>
           )}
           <p className="mt-1 text-[10.5px] text-slate-500 dark:text-slate-400">

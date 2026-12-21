@@ -395,7 +395,12 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
                 Guía táctica activa
               </span>
               <span className="rounded-full border border-slate-200/90 bg-white/85 px-2.5 py-0.5 text-[10.5px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-200">
-                Fase: <ConceptText text={guide.phaseLabel} showIcon />
+                Fase:{" "}
+                <ConceptText
+                  text={guide.phaseLabel}
+                  showIcon
+                  excludeIds={hikeWallActive ? ["hike_wall"] : undefined}
+                />
               </span>
             </div>
             {summary.active_signal_state &&
@@ -418,7 +423,11 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
                         ).accent
                       }`}
                     />
-                    <ConceptText text={summary.active_signal_state.label} showIcon />
+                    <ConceptText
+                      text={summary.active_signal_state.label}
+                      showIcon
+                      excludeIds={hikeWallActive ? ["hike_wall"] : undefined}
+                    />
                   </span>
                   {summary.active_signal_state.off_extreme_zone &&
                     summary.active_signal_state.score_disclaimer && (
@@ -428,7 +437,10 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
                       >
                         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
                         <span>
-                          <ConceptText text={summary.active_signal_state.score_disclaimer} />
+                          <ConceptText
+                            text={summary.active_signal_state.score_disclaimer}
+                            excludeIds={hikeWallActive ? ["hike_wall"] : undefined}
+                          />
                         </span>
                       </div>
                     )}
@@ -438,7 +450,10 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
               id="playbook-text"
               className="mt-2.5 text-[13.5px] leading-relaxed font-semibold text-slate-900 sm:text-[14px] dark:text-slate-50"
             >
-              <ConceptText text={guide.text} />
+              <ConceptText
+                text={guide.text}
+                excludeIds={hikeWallActive ? ["hike_wall"] : undefined}
+              />
             </p>
             {(regime.sahm_caution || monetaryHeadwindActive || hikeWallActive || credit_priority_buy) && (
               <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-900/10 pt-2.5 dark:border-white/10">
@@ -535,9 +550,15 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
             </a>
           </div>
           <p className="mt-1.5 leading-snug text-slate-800 dark:text-slate-200">
-            <ConceptText text={summary.tactical_radar.goldilocks_trap.summary} />{" "}
+            <ConceptText
+              text={summary.tactical_radar.goldilocks_trap.summary}
+              excludeIds={hikeWallActive ? ["hike_wall"] : undefined}
+            />{" "}
             <strong>
-              <ConceptText text={summary.tactical_radar.goldilocks_trap.action} />
+              <ConceptText
+                text={summary.tactical_radar.goldilocks_trap.action}
+                excludeIds={hikeWallActive ? ["hike_wall"] : undefined}
+              />
             </strong>
           </p>
         </div>
@@ -708,7 +729,10 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
               </a>
             </div>
             <p className="mt-1.5 text-[11.5px] leading-snug text-slate-600 dark:text-slate-300">
-              <ConceptText text={euphoria.summary.headline} />
+              <ConceptText
+                text={euphoria.summary.headline}
+                excludeIds={hikeWallActive ? ["hike_wall"] : undefined}
+              />
             </p>
           </div>
         )}

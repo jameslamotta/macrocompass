@@ -16,7 +16,12 @@ import {
 import { ConceptText } from "@/components/ConceptText";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { formatSigned } from "@/lib/api";
-import { CONCEPTS, getConceptFromText } from "@/lib/concepts";
+import {
+  CONCEPTS,
+  NO_HIKE_WALL,
+  getConceptFromText,
+  textContainsConcept,
+} from "@/lib/concepts";
 import type {
   EuphoriaPayload,
   GlobalContext,
@@ -113,6 +118,13 @@ export function TacticalRadarPanel({
         : sellAssets.length > 0 || (euphoria.summary.top?.length ?? 0) > 0)
   );
 
+  const topActionLabel = decision_verdict?.action_label ?? signal_phase.label;
+  // Mostrar el tooltip de "Muro de Subidas" una sola vez en la primera parte de la Sección 1.
+  const actionLabelHasHikeWall = textContainsConcept(topActionLabel, "hike_wall");
+  const firstHikeWallBlocker = !actionLabelHasHikeWall
+    ? decision_verdict?.blockers.find((blk) => getConceptFromText(blk)?.id === "hike_wall")
+    : undefined;
+
   return (
     <section
       id="tactical-radar-panel"
@@ -135,8 +147,9 @@ export function TacticalRadarPanel({
           >
             <Activity className="h-3 w-3" />
             <ConceptText
-              text={decision_verdict?.action_label ?? signal_phase.label}
+              text={topActionLabel}
               showIcon
+              onceIds={NO_HIKE_WALL}
             />
           </span>
         </div>
@@ -146,7 +159,7 @@ export function TacticalRadarPanel({
             <span className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50/70 px-2.5 py-1 text-blue-800 dark:border-blue-800/70 dark:bg-blue-950/50 dark:text-blue-300">
               <span>Exposición:</span>
               <strong className="text-blue-950 dark:text-blue-100">
-                <ConceptText text={equity_exposure_guide.band} />
+                <ConceptText text={equity_exposure_guide.band} excludeIds={NO_HIKE_WALL} />
               </strong>
               {equity_exposure_guide.note && (
                 <InfoTooltip
@@ -191,10 +204,10 @@ export function TacticalRadarPanel({
         >
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <p className="text-[13.5px] leading-snug font-semibold text-slate-900 dark:text-slate-50">
-              <ConceptText text={decision_verdict.headline} />
+              <ConceptText text={decision_verdict.headline} excludeIds={NO_HIKE_WALL} />
             </p>
             <span className="shrink-0 rounded-md border border-slate-200/80 bg-white/80 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-200">
-              Ritmo: <ConceptText text={decision_verdict.pace} />
+              Ritmo: <ConceptText text={decision_verdict.pace} excludeIds={NO_HIKE_WALL} />
             </span>
           </div>
 
@@ -204,7 +217,9 @@ export function TacticalRadarPanel({
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px]">
               {decision_verdict.blockers.map((blk) => {
                 const concept = getConceptFromText(blk);
-                if (concept) {
+                const showBlockerTooltip =
+                  concept && (concept.id !== "hike_wall" || blk === firstHikeWallBlocker);
+                if (showBlockerTooltip) {
                   return (
                     <InfoTooltip
                       key={blk}
@@ -236,7 +251,7 @@ export function TacticalRadarPanel({
                 >
                   <Sparkles className="h-3 w-3 shrink-0" />
                   <span>
-                    <ConceptText text={cat} showIcon />
+                    <ConceptText text={cat} showIcon excludeIds={NO_HIKE_WALL} />
                   </span>
                 </span>
               ))}
@@ -280,17 +295,21 @@ export function TacticalRadarPanel({
                 <p>
                   <strong className="font-semibold">
                     Aviso informativo ·{" "}
-                    <ConceptText text={radar.hike_wall_rebound.label} showIcon />
+                    <ConceptText
+                      text={radar.hike_wall_rebound.label}
+                      showIcon
+                      excludeIds={NO_HIKE_WALL}
+                    />
                   </strong>{" "}
                   <span className="inline-flex items-center rounded border border-sky-300/80 bg-white/80 px-1.5 py-0 text-[10px] font-bold uppercase tracking-wide text-sky-800 dark:border-sky-700/80 dark:bg-sky-900/60 dark:text-sky-200">
                     No señal Verde estructural
                   </span>
                 </p>
                 <p className="text-sky-900/90 dark:text-sky-200/90">
-                  <ConceptText text={radar.hike_wall_rebound.summary} />
+                  <ConceptText text={radar.hike_wall_rebound.summary} excludeIds={NO_HIKE_WALL} />
                 </p>
                 <p className="text-[11px] font-medium text-amber-900 dark:text-amber-300">
-                  <ConceptText text={radar.hike_wall_rebound.caution} />
+                  <ConceptText text={radar.hike_wall_rebound.caution} excludeIds={NO_HIKE_WALL} />
                 </p>
               </div>
             </div>
@@ -299,13 +318,13 @@ export function TacticalRadarPanel({
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-900/10 pt-2 text-[12px] text-slate-700 dark:border-white/10 dark:text-slate-300">
             <span>
               <strong className="text-slate-900 dark:text-slate-100">Próximo gatillo:</strong>{" "}
-              <ConceptText text={decision_verdict.next_trigger} />
+              <ConceptText text={decision_verdict.next_trigger} excludeIds={NO_HIKE_WALL} />
             </span>
           </div>
         </div>
       ) : (
         <p className="mt-2 text-[13px] leading-snug text-slate-600 dark:text-slate-300">
-          <ConceptText text={signal_phase.guidance} />
+          <ConceptText text={signal_phase.guidance} excludeIds={NO_HIKE_WALL} />
         </p>
       )}
 
@@ -326,11 +345,15 @@ export function TacticalRadarPanel({
                     radar.active_signal_state.score_disclaimer_short ||
                     "Score fuera de zona extrema"
                   }
+                  excludeIds={NO_HIKE_WALL}
                 />
                 :{" "}
               </span>
               <span>
-                <ConceptText text={radar.active_signal_state.score_disclaimer} />
+                <ConceptText
+                  text={radar.active_signal_state.score_disclaimer}
+                  excludeIds={NO_HIKE_WALL}
+                />
               </span>
             </div>
           </div>
@@ -342,10 +365,10 @@ export function TacticalRadarPanel({
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
           <div>
             <span className="font-bold">
-              <ConceptText text={monetary_headwind.label} showIcon />:{" "}
+              <ConceptText text={monetary_headwind.label} showIcon excludeIds={NO_HIKE_WALL} />:{" "}
             </span>
             <span>
-              <ConceptText text={monetary_headwind.reason} />
+              <ConceptText text={monetary_headwind.reason} excludeIds={NO_HIKE_WALL} />
             </span>
           </div>
         </div>
@@ -357,10 +380,10 @@ export function TacticalRadarPanel({
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
           <div>
             <span className="font-bold">
-              <ConceptText text={radar.v_washout.label} showIcon />:{" "}
+              <ConceptText text={radar.v_washout.label} showIcon excludeIds={NO_HIKE_WALL} />:{" "}
             </span>
             <span>
-              <ConceptText text={radar.v_washout.summary} />
+              <ConceptText text={radar.v_washout.summary} excludeIds={NO_HIKE_WALL} />
             </span>
           </div>
         </div>
@@ -373,7 +396,7 @@ export function TacticalRadarPanel({
             Proximidad a zonas de acción
           </span>
           <span className="font-medium text-slate-600 tabular-nums dark:text-slate-300">
-            <ConceptText text={proximity.next_watch} />
+            <ConceptText text={proximity.next_watch} excludeIds={NO_HIKE_WALL} />
           </span>
         </div>
 
@@ -482,7 +505,11 @@ export function TacticalRadarPanel({
                   bottom_confirmation.tone
                 )}`}
               >
-                <ConceptText text={bottom_confirmation.status} showIcon />
+                <ConceptText
+                  text={bottom_confirmation.status}
+                  showIcon
+                  excludeIds={NO_HIKE_WALL}
+                />
               </span>
               {v4_gates?.cap_armed && v4_gates.cap_arm_days_left != null && (
                 <span className="rounded-full border border-slate-200 bg-white/80 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-slate-700 tabular-nums dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-200">
@@ -495,7 +522,7 @@ export function TacticalRadarPanel({
             </span>
           </div>
           <p className="mt-1.5 text-[12px] leading-snug text-slate-700 dark:text-slate-200">
-            <ConceptText text={bottom_confirmation.summary} />
+            <ConceptText text={bottom_confirmation.summary} excludeIds={NO_HIKE_WALL} />
           </p>
           <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {bottom_confirmation.checks.map((chk) => {
@@ -527,21 +554,11 @@ export function TacticalRadarPanel({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-1.5 font-semibold leading-snug">
                       <span>
-                        <ConceptText text={chk.label} />
+                        <ConceptText text={chk.label} excludeIds={NO_HIKE_WALL} />
                       </span>
-                      {chk.id === "b_macro_gate" && (
-                        <InfoTooltip
-                          title={CONCEPTS.hike_wall.title}
-                          content={CONCEPTS.hike_wall.short}
-                          ariaLabel="Explicación de Muro de Subidas y lavado profundo"
-                          className="mt-0.5 inline-flex shrink-0 cursor-help items-center justify-center rounded-full opacity-75 transition hover:opacity-100"
-                        >
-                          <Info className="h-3.5 w-3.5" />
-                        </InfoTooltip>
-                      )}
                     </div>
                     <div className="mt-0.5 font-mono text-[10.5px] opacity-85 tabular-nums">
-                      <ConceptText text={chk.reading} />
+                      <ConceptText text={chk.reading} excludeIds={NO_HIKE_WALL} />
                     </div>
                   </div>
                 </div>
@@ -555,7 +572,7 @@ export function TacticalRadarPanel({
       <div className="mt-4">
         <div className="mb-2 flex items-center justify-between gap-2">
           <h3 className="text-[12px] font-bold tracking-wide text-slate-900 uppercase dark:text-slate-100">
-            <ConceptText text={tranche_plan.title} />
+            <ConceptText text={tranche_plan.title} excludeIds={NO_HIKE_WALL} />
           </h3>
           <span className="hidden text-[11px] text-slate-500 sm:inline dark:text-slate-400">
             Checklist secuencial de ejecución
@@ -597,13 +614,13 @@ export function TacticalRadarPanel({
                 )}
                 <div className="min-w-0">
                   <div className="font-semibold leading-snug">
-                    <ConceptText text={step.title} showIcon />
+                    <ConceptText text={step.title} showIcon excludeIds={NO_HIKE_WALL} />
                   </div>
                   <div className="mt-0.5 text-[11px] leading-snug opacity-80">
-                    <ConceptText text={step.detail} />
+                    <ConceptText text={step.detail} excludeIds={NO_HIKE_WALL} />
                   </div>
                   <div className="mt-1 font-mono text-[10.5px] font-semibold opacity-90 tabular-nums">
-                    <ConceptText text={step.reading} />
+                    <ConceptText text={step.reading} excludeIds={NO_HIKE_WALL} />
                   </div>
                 </div>
               </div>
@@ -629,7 +646,7 @@ export function TacticalRadarPanel({
                   top_canaries.tone
                 )}`}
               >
-                <ConceptText text={top_canaries.status} />
+                <ConceptText text={top_canaries.status} excludeIds={NO_HIKE_WALL} />
               </span>
             </div>
             <span className="hidden text-[11px] text-amber-800/80 sm:inline dark:text-amber-300/75">
@@ -637,7 +654,7 @@ export function TacticalRadarPanel({
             </span>
           </div>
           <p className="mt-1.5 text-[12px] leading-snug text-slate-700 dark:text-slate-200">
-            <ConceptText text={top_canaries.summary} />
+            <ConceptText text={top_canaries.summary} excludeIds={NO_HIKE_WALL} />
           </p>
           <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
             {top_canaries.items.map((item) => (
@@ -656,7 +673,7 @@ export function TacticalRadarPanel({
                 )}
                 <div className="min-w-0">
                   <div className="font-semibold leading-snug">
-                    <ConceptText text={item.label} />
+                    <ConceptText text={item.label} excludeIds={NO_HIKE_WALL} />
                   </div>
                   <div className="mt-0.5 font-mono text-[10px] opacity-80 tabular-nums">
                     {item.reading}
@@ -685,7 +702,7 @@ export function TacticalRadarPanel({
                   top_confirmation.tone
                 )}`}
               >
-                <ConceptText text={top_confirmation.status} />
+                <ConceptText text={top_confirmation.status} excludeIds={NO_HIKE_WALL} />
               </span>
             </div>
             <span className="hidden text-[11px] text-red-700/80 sm:inline dark:text-red-300/75">
@@ -693,7 +710,7 @@ export function TacticalRadarPanel({
             </span>
           </div>
           <p className="mt-1.5 text-[12px] leading-snug text-slate-700 dark:text-slate-200">
-            <ConceptText text={top_confirmation.summary} />
+            <ConceptText text={top_confirmation.summary} excludeIds={NO_HIKE_WALL} />
           </p>
           <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {top_confirmation.checks.map((chk) => (
@@ -712,7 +729,7 @@ export function TacticalRadarPanel({
                 )}
                 <div className="min-w-0">
                   <div className="font-semibold leading-snug">
-                    <ConceptText text={chk.label} />
+                    <ConceptText text={chk.label} excludeIds={NO_HIKE_WALL} />
                   </div>
                   <div className="mt-0.5 font-mono text-[10.5px] opacity-80 tabular-nums">
                     {chk.reading}
@@ -895,7 +912,7 @@ export function TacticalRadarPanel({
                     </div>
                   )}
                   <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400">
-                    <ConceptText text={euphoria.summary.headline} />
+                    <ConceptText text={euphoria.summary.headline} excludeIds={NO_HIKE_WALL} />
                   </p>
                 </div>
               )}
