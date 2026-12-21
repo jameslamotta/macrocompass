@@ -19,6 +19,7 @@ import { formatSigned } from "@/lib/api";
 import {
   CONCEPTS,
   NO_HIKE_WALL,
+  QUADRANT_CONCEPT_IDS,
   getConceptFromText,
   textContainsConcept,
 } from "@/lib/concepts";
@@ -218,7 +219,9 @@ export function TacticalRadarPanel({
               {decision_verdict.blockers.map((blk) => {
                 const concept = getConceptFromText(blk);
                 const showBlockerTooltip =
-                  concept && (concept.id !== "hike_wall" || blk === firstHikeWallBlocker);
+                  concept &&
+                  !QUADRANT_CONCEPT_IDS.has(concept.id) &&
+                  (concept.id !== "hike_wall" || blk === firstHikeWallBlocker);
                 if (showBlockerTooltip) {
                   return (
                     <InfoTooltip

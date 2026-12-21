@@ -156,7 +156,7 @@ export function StrategyMatrixPanel({
                 </span>
               )}
               <span className="rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                <ConceptText text={quadrant.label} showIcon />
+                <ConceptText text={quadrant.label} showIcon includeQuadrants />
               </span>
             </div>
           </div>
@@ -191,7 +191,7 @@ export function StrategyMatrixPanel({
                   >
                     <div className="flex items-center justify-between gap-1">
                       <span className="text-[12px] font-bold leading-tight">
-                        <ConceptText text={q.title} showIcon />
+                        <ConceptText text={q.title} showIcon includeQuadrants />
                       </span>
                       {isActive && (
                         <span className="rounded-full bg-current/15 px-1.5 py-0.5 text-[9.5px] font-extrabold uppercase">
@@ -327,21 +327,35 @@ export function StrategyMatrixPanel({
                 {quadrant.financial_lens.metrics}
               </div>
               <p className="mt-1 opacity-95">
-                <ConceptText text={quadrant.financial_lens.note} excludeIds={NO_HIKE_WALL} />
+                <ConceptText
+                  text={quadrant.financial_lens.note}
+                  excludeIds={NO_HIKE_WALL}
+                  includeQuadrants
+                />
               </p>
             </div>
           )}
 
           <p className="mt-2.5 text-[12px] leading-relaxed text-slate-600 dark:text-slate-300">
-            <ConceptText text={quadrant.summary} excludeIds={NO_HIKE_WALL} />
+            <ConceptText text={quadrant.summary} excludeIds={NO_HIKE_WALL} includeQuadrants />
           </p>
 
           {quadrant.frontier?.active && quadrant.frontier.text && (
             <div className="mt-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] leading-snug text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
               <strong>
-                En la frontera <ConceptText text={quadrant.frontier.label} excludeIds={NO_HIKE_WALL} />:
+                En la frontera{" "}
+                <ConceptText
+                  text={quadrant.frontier.label}
+                  excludeIds={NO_HIKE_WALL}
+                  includeQuadrants
+                />
+                :
               </strong>{" "}
-              <ConceptText text={quadrant.frontier.text} excludeIds={NO_HIKE_WALL} />
+              <ConceptText
+                text={quadrant.frontier.text}
+                excludeIds={NO_HIKE_WALL}
+                includeQuadrants
+              />
             </div>
           )}
           {quadrant.drift && (
@@ -355,10 +369,15 @@ export function StrategyMatrixPanel({
                       : quadrant.drift.toward_label
                   }
                   excludeIds={NO_HIKE_WALL}
+                  includeQuadrants
                 />
                 :
               </strong>{" "}
-              <ConceptText text={quadrant.drift.text} excludeIds={NO_HIKE_WALL} />
+              <ConceptText
+                text={quadrant.drift.text}
+                excludeIds={NO_HIKE_WALL}
+                includeQuadrants
+              />
             </div>
           )}
 
@@ -468,13 +487,23 @@ export function StrategyMatrixPanel({
                       )}
                       {row.adjusted_by && (
                         <span className="mt-0.5 block text-[10px] font-semibold text-blue-700 dark:text-blue-400">
-                          ↻ <ConceptText text={row.adjusted_by} showIcon excludeIds={NO_HIKE_WALL} />
+                          ↻{" "}
+                          <ConceptText
+                            text={row.adjusted_by}
+                            showIcon
+                            excludeIds={NO_HIKE_WALL}
+                            includeQuadrants
+                          />
                         </span>
                       )}
                     </div>
                   </div>
                   <p className="text-[12px] leading-snug text-slate-600 sm:col-span-5 dark:text-slate-300">
-                    <ConceptText text={row.rationale} excludeIds={NO_HIKE_WALL} />
+                    <ConceptText
+                      text={row.rationale}
+                      excludeIds={NO_HIKE_WALL}
+                      includeQuadrants
+                    />
                   </p>
                 </div>
               );

@@ -219,6 +219,13 @@ export const CONCEPT_MATCH_PATTERN = `(?<![\\p{L}\\p{N}])(${CONCEPT_ALIAS_ENTRIE
   escapeRegExp(e.alias)
 ).join("|")})(?![\\p{L}\\p{N}])`;
 
+export const QUADRANT_CONCEPT_IDS = new Set([
+  "goldilocks",
+  "stagflation",
+  "reflation",
+  "disinflation",
+]);
+
 export const NO_HIKE_WALL: string[] = ["hike_wall"];
 
 export function textContainsConcept(

@@ -6,6 +6,7 @@ import { InfoTooltip } from "@/components/InfoTooltip";
 import {
   CONCEPT_BY_ALIAS_LOWER,
   CONCEPT_MATCH_PATTERN,
+  QUADRANT_CONCEPT_IDS,
 } from "@/lib/concepts";
 
 interface ConceptTextProps {
@@ -16,6 +17,8 @@ interface ConceptTextProps {
   excludeIds?: string[];
   /** Lista opcional de IDs de concepto que solo deben mostrar tooltip en su primera aparición dentro de este texto. */
   onceIds?: string[];
+  /** Habilita los tooltips de los 4 cuadrantes macro (reservado exclusivamente a la sección de Estrategia). */
+  includeQuadrants?: boolean;
 }
 
 /**
@@ -29,6 +32,7 @@ export function ConceptText({
   showIcon = false,
   excludeIds,
   onceIds,
+  includeQuadrants = false,
 }: ConceptTextProps) {
   if (!text) return null;
 
@@ -48,6 +52,7 @@ export function ConceptText({
 
     if (
       !concept ||
+      (!includeQuadrants && QUADRANT_CONCEPT_IDS.has(concept.id)) ||
       (excluded && excluded.has(concept.id)) ||
       (onceSet && onceSet.has(concept.id) && seenOnce.has(concept.id))
     ) {

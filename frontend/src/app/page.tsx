@@ -262,7 +262,6 @@ export default function MacroCompassPage() {
     : 0;
   const sec1Verdict = dashboard.summary.tactical_radar?.decision_verdict;
   const sec1VerdictConcept = getConceptFromText(sec1Verdict?.action_label);
-  const sec1QuadrantConcept = getConceptFromText(dashboard.summary.macro_quadrant?.label);
   const sec1Description = sec1VerdictConcept
     ? `Veredicto del día, plan por tramos y estrategia. ${sec1VerdictConcept.label}: ${sec1VerdictConcept.oneLiner}`
     : "Veredicto del día, condiciones de giro, plan por tramos, cuadrante macro y pesos de cartera.";
@@ -358,23 +357,11 @@ export default function MacroCompassPage() {
                     {sec1Verdict.action_label}
                   </span>
                 ))}
-              {dashboard.summary.macro_quadrant &&
-                (sec1QuadrantConcept ? (
-                  <InfoTooltip
-                    as="span"
-                    title={sec1QuadrantConcept.title}
-                    content={sec1QuadrantConcept.short}
-                    ariaLabel={`${sec1QuadrantConcept.title} ${sec1QuadrantConcept.oneLiner}`}
-                    className="inline-flex cursor-help items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                  >
-                    <span>{dashboard.summary.macro_quadrant.label}</span>
-                    <Info className="h-3 w-3 shrink-0 opacity-75" />
-                  </InfoTooltip>
-                ) : (
-                  <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                    {dashboard.summary.macro_quadrant.label}
-                  </span>
-                ))}
+              {dashboard.summary.macro_quadrant && (
+                <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                  {dashboard.summary.macro_quadrant.label}
+                </span>
+              )}
               {activeCanaries > 0 && (
                 <InfoTooltip
                   as="span"
