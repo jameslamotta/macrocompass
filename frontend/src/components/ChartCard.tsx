@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { Compass, History, TrendingUp } from "lucide-react";
 import { CollapsibleLegend } from "@/components/CollapsibleLegend";
+import { ConceptText } from "@/components/ConceptText";
 import { MODULE_GLOSSARY, type GlossaryEntry } from "@/lib/glossary";
 import type {
   BofASentiment,
@@ -109,7 +110,7 @@ export function ChartCard({
             {title}
           </h3>
           <p className="text-[12.5px] leading-relaxed text-slate-500 dark:text-slate-400">
-            {subtitle}
+            <ConceptText text={subtitle} />
           </p>
         </div>
 
@@ -159,7 +160,7 @@ export function ChartCard({
           )}
         </div>
         <p className="mt-2 text-[13.5px] leading-[1.6] text-slate-700 dark:text-slate-300">
-          {analysisText}
+          <ConceptText text={analysisText} />
         </p>
       </div>
 
@@ -177,7 +178,7 @@ export function ChartCard({
           </div>
           {whyText && (
             <p className="mt-1.5 text-[13px] leading-[1.6] text-slate-700 dark:text-slate-300">
-              {whyText}
+              <ConceptText text={whyText} />
             </p>
           )}
           {(fearText || greedText) && (
@@ -187,7 +188,9 @@ export function ChartCard({
                   <span className="block text-[10.5px] font-bold tracking-wide text-emerald-800 uppercase dark:text-emerald-300">
                     Score bajo · Miedo / Estímulo
                   </span>
-                  <span className="mt-0.5 block">{fearText}</span>
+                  <span className="mt-0.5 block">
+                    <ConceptText text={fearText} />
+                  </span>
                 </div>
               )}
               {greedText && (
@@ -195,7 +198,9 @@ export function ChartCard({
                   <span className="block text-[10.5px] font-bold tracking-wide text-red-800 uppercase dark:text-red-300">
                     Score alto · Apetito / Tensión
                   </span>
-                  <span className="mt-0.5 block">{greedText}</span>
+                  <span className="mt-0.5 block">
+                    <ConceptText text={greedText} />
+                  </span>
                 </div>
               )}
             </div>

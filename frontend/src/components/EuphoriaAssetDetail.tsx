@@ -13,6 +13,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { ConceptText } from "@/components/ConceptText";
 import { ChartZoomToolbar, useChartZoom } from "@/components/useChartZoom";
 import { formatDateES, formatSigned } from "@/lib/api";
 import type { EuphoriaAsset, EuphoriaSeriesPoint } from "@/lib/types";
@@ -196,7 +197,7 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
           </div>
           <p className="mt-1 max-w-3xl text-[12.5px] leading-relaxed text-slate-600 dark:text-slate-300">
             <strong className="text-slate-900 dark:text-slate-100">Acción sugerida:</strong>{" "}
-            {asset.action}
+            <ConceptText text={asset.action} />
           </p>
         </div>
         <div className="text-left sm:text-right tabular-nums">
@@ -242,7 +243,7 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
             }`}
           >
             <div className="text-[10px] font-semibold text-slate-500 uppercase dark:text-slate-400">
-              {k.l}
+              <ConceptText text={k.l} showIcon />
             </div>
             <div className="mt-0.5 text-[12.5px] font-bold text-slate-900 tabular-nums dark:text-slate-100">
               {k.v}
@@ -269,12 +270,12 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
               <span>
                 Precio de{" "}
                 <strong className="text-slate-900 dark:text-slate-100">{asset.ticker}</strong>,
-                SMA200, stop chandelier y señales activadas
+                SMA200, <ConceptText text="stop chandelier" /> y señales activadas
               </span>
               <span className="flex flex-wrap items-center gap-3 text-[11px]">
                 <span className="inline-flex items-center gap-1 text-sky-600 dark:text-sky-400">
                   <span className="inline-block h-0.5 w-3 border-t border-dashed border-sky-500" />{" "}
-                  Stop chandelier
+                  <ConceptText text="Stop chandelier" showIcon />
                 </span>
                 <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400">
                   <span className="inline-block h-2 w-2 rounded-full bg-amber-600" /> R1
@@ -552,7 +553,9 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
                 return (
                   <tr key={r.key}>
                     <td className="py-1.5 pr-2 font-semibold text-slate-900 dark:text-slate-100">
-                      <div>{r.label}</div>
+                      <div>
+                        <ConceptText text={r.label} showIcon />
+                      </div>
                       <div className="mt-0.5 text-[10.5px] font-normal text-slate-500 sm:hidden dark:text-slate-400">
                         {detailText}
                       </div>
@@ -618,7 +621,7 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
                   <Circle className="mt-0.5 h-4 w-4 text-slate-300 dark:text-slate-600" />
                 )}
                 <span>
-                  {sg.label}
+                  <ConceptText text={sg.label} />
                   {sg.key === "sma20" && (
                     <span className="text-slate-500 dark:text-slate-400">
                       {" "}
@@ -637,9 +640,11 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
           </ul>
           <p className="mt-2 flex items-start gap-1.5 text-[11.5px] leading-snug text-slate-600 dark:text-slate-300">
             <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
-            {asset.confirmation.text} La venta táctica exige haber alcanzado Score ≥{" "}
-            {thSell.toFixed(0)} en las últimas 30 sesiones y confirmar al menos{" "}
-            {asset.confirmation.needed ?? 3} de las {asset.confirmation.total ?? 6} señales.
+            <span>
+              <ConceptText text={asset.confirmation.text} /> La venta táctica exige haber alcanzado
+              Score ≥ {thSell.toFixed(0)} en las últimas 30 sesiones y confirmar al menos{" "}
+              {asset.confirmation.needed ?? 3} de las {asset.confirmation.total ?? 6} señales.
+            </span>
           </p>
           <div className="mt-3 border-t border-slate-100 pt-2.5 dark:border-slate-800">
             <div className="text-[11px] font-bold text-slate-700 uppercase dark:text-slate-300">
@@ -876,7 +881,7 @@ export function EuphoriaAssetDetail({ asset, corePct }: Props) {
           </div>
           {cmp.verdict && (
             <p className="mt-2 text-[12px] leading-snug text-slate-800 dark:text-slate-200">
-              {cmp.verdict}
+              <ConceptText text={cmp.verdict} />
             </p>
           )}
           <p className="mt-1 text-[10.5px] text-slate-500 dark:text-slate-400">

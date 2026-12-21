@@ -14,7 +14,10 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { BofAGauge } from "@/components/BofAGauge";
+import { ConceptText } from "@/components/ConceptText";
+import { InfoTooltip } from "@/components/InfoTooltip";
 import { formatSigned } from "@/lib/api";
+import { CONCEPTS } from "@/lib/concepts";
 import type { DashboardSummary, EuphoriaPayload } from "@/lib/types";
 
 interface PlaybookBannerProps {
@@ -371,11 +374,15 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
                 <strong className="font-semibold text-slate-900 dark:text-slate-100">
                   Divergencia {formatSigned(macro_market_divergence, " pts", 1)}:
                 </strong>{" "}
-                {macro_market_divergence < 0
-                  ? hikeWallActive || monetaryHeadwindActive
-                    ? "la bolsa sufre presión por tipos/inflación restrictivos (Macro alto = freno monetario, no complacencia)."
-                    : "el mercado descuenta más miedo que los datos macro."
-                  : "el mercado cotiza más optimista que el fondo macro."}
+                <ConceptText
+                  text={
+                    macro_market_divergence < 0
+                      ? hikeWallActive || monetaryHeadwindActive
+                        ? "la bolsa sufre presión por tipos/inflación restrictivos (Macro alto = freno monetario, no complacencia)."
+                        : "el mercado descuenta más miedo que los datos macro."
+                      : "el mercado cotiza más optimista que el fondo macro."
+                  }
+                />
               </div>
             )}
         </div>
@@ -388,7 +395,7 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
                 Guía táctica activa
               </span>
               <span className="rounded-full border border-slate-200/90 bg-white/85 px-2.5 py-0.5 text-[10.5px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-200">
-                Fase: {guide.phaseLabel}
+                Fase: <ConceptText text={guide.phaseLabel} showIcon />
               </span>
             </div>
             {summary.active_signal_state &&
@@ -411,7 +418,7 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
                         ).accent
                       }`}
                     />
-                    {summary.active_signal_state.label}
+                    <ConceptText text={summary.active_signal_state.label} showIcon />
                   </span>
                   {summary.active_signal_state.off_extreme_zone &&
                     summary.active_signal_state.score_disclaimer && (
@@ -420,7 +427,9 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
                         className="flex items-start gap-1.5 rounded-lg border border-slate-200/90 bg-white/85 px-2.5 py-1.5 text-[11px] leading-snug text-slate-700 dark:border-slate-700/80 dark:bg-slate-900/80 dark:text-slate-200"
                       >
                         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
-                        <span>{summary.active_signal_state.score_disclaimer}</span>
+                        <span>
+                          <ConceptText text={summary.active_signal_state.score_disclaimer} />
+                        </span>
                       </div>
                     )}
                 </div>
@@ -429,30 +438,45 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
               id="playbook-text"
               className="mt-2.5 text-[13.5px] leading-relaxed font-semibold text-slate-900 sm:text-[14px] dark:text-slate-50"
             >
-              {guide.text}
+              <ConceptText text={guide.text} />
             </p>
             {(regime.sahm_caution || monetaryHeadwindActive || hikeWallActive || credit_priority_buy) && (
               <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-900/10 pt-2.5 dark:border-white/10">
                 {regime.sahm_caution && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-[11px] font-semibold text-red-700 dark:border-red-800/70 dark:bg-red-950/70 dark:text-red-300">
+                  <InfoTooltip
+                    title={CONCEPTS.sahm_rule.title}
+                    content={CONCEPTS.sahm_rule.short}
+                    ariaLabel={`${CONCEPTS.sahm_rule.title} ${CONCEPTS.sahm_rule.oneLiner}`}
+                    className="inline-flex cursor-help items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-[11px] font-semibold text-red-700 transition hover:border-red-300 dark:border-red-800/70 dark:bg-red-950/70 dark:text-red-300"
+                  >
                     <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
-                    Enfriamiento económico: espaciar compras
-                  </span>
+                    <span>Enfriamiento económico (Sahm): espaciar compras</span>
+                    <Info className="h-3 w-3 shrink-0 opacity-75" />
+                  </InfoTooltip>
                 )}
                 {hikeWallActive && (
-                  <span
-                    id="hike-wall-banner-badge"
-                    className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100/90 px-2.5 py-0.5 text-[11px] font-bold text-amber-900 dark:border-amber-700 dark:bg-amber-950/80 dark:text-amber-200"
+                  <InfoTooltip
+                    title={CONCEPTS.hike_wall.title}
+                    content={CONCEPTS.hike_wall.short}
+                    ariaLabel={`${CONCEPTS.hike_wall.title} ${CONCEPTS.hike_wall.oneLiner}`}
+                    className="inline-flex cursor-help items-center gap-1 rounded-full border border-amber-300 bg-amber-100/90 px-2.5 py-0.5 text-[11px] font-bold text-amber-900 transition hover:border-amber-400 dark:border-amber-700 dark:bg-amber-950/80 dark:text-amber-200"
                   >
-                    <AlertTriangle className="h-3.5 w-3.5" />
-                    Muro de Subidas activo · pausa táctica
-                  </span>
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                    <span id="hike-wall-banner-badge">Muro de Subidas activo · pausa táctica</span>
+                    <Info className="h-3 w-3 shrink-0 opacity-75" />
+                  </InfoTooltip>
                 )}
                 {monetaryHeadwindActive && !hikeWallActive && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/70 dark:text-amber-300">
+                  <InfoTooltip
+                    title={CONCEPTS.monetary_headwind.title}
+                    content={CONCEPTS.monetary_headwind.short}
+                    ariaLabel={`${CONCEPTS.monetary_headwind.title} ${CONCEPTS.monetary_headwind.oneLiner}`}
+                    className="inline-flex cursor-help items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 transition hover:border-amber-300 dark:border-amber-800/70 dark:bg-amber-950/70 dark:text-amber-300"
+                  >
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                    Inflación o tipos en contra: espaciar compras
-                  </span>
+                    <span>Freno monetario: espaciar compras</span>
+                    <Info className="h-3 w-3 shrink-0 opacity-75" />
+                  </InfoTooltip>
                 )}
                 {credit_priority_buy && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/70 dark:text-emerald-300">
@@ -477,16 +501,20 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white ${
+              <InfoTooltip
+                title={CONCEPTS.goldilocks_trap.title}
+                content={CONCEPTS.goldilocks_trap.short}
+                ariaLabel={`${CONCEPTS.goldilocks_trap.title} ${CONCEPTS.goldilocks_trap.oneLiner}`}
+                className={`inline-flex cursor-help items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white ${
                   summary.tactical_radar.goldilocks_trap.severity === "high"
                     ? "bg-red-600"
                     : "bg-amber-600"
                 }`}
               >
-                <AlertTriangle className="h-3 w-3" />
-                {summary.tactical_radar.goldilocks_trap.label}
-              </span>
+                <AlertTriangle className="h-3 w-3 shrink-0" />
+                <span>{summary.tactical_radar.goldilocks_trap.label}</span>
+                <Info className="h-3 w-3 shrink-0 opacity-85" />
+              </InfoTooltip>
               {summary.tactical_radar.goldilocks_trap.market_subscore !== null &&
                 summary.tactical_radar.goldilocks_trap.macro_subscore !== null && (
                   <span className="font-semibold text-amber-900 tabular-nums dark:text-amber-200">
@@ -507,8 +535,10 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
             </a>
           </div>
           <p className="mt-1.5 leading-snug text-slate-800 dark:text-slate-200">
-            {summary.tactical_radar.goldilocks_trap.summary}{" "}
-            <strong>{summary.tactical_radar.goldilocks_trap.action}</strong>
+            <ConceptText text={summary.tactical_radar.goldilocks_trap.summary} />{" "}
+            <strong>
+              <ConceptText text={summary.tactical_radar.goldilocks_trap.action} />
+            </strong>
           </p>
         </div>
       )}
@@ -531,14 +561,28 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
           >
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               {early_warning_tech.active ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
-                  <AlertTriangle className="h-3.5 w-3.5" />
-                  {early_warning_tech.badge_label}
-                </span>
+                <InfoTooltip
+                  as="span"
+                  title={CONCEPTS.early_warning_tech.title}
+                  content={CONCEPTS.early_warning_tech.short}
+                  ariaLabel={CONCEPTS.early_warning_tech.oneLiner}
+                  className="inline-flex cursor-help items-center gap-1.5 rounded-full bg-amber-600 px-2.5 py-0.5 text-[11px] font-bold text-white"
+                >
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  <span>{early_warning_tech.badge_label}</span>
+                  <Info className="h-3 w-3 shrink-0 opacity-85" />
+                </InfoTooltip>
               ) : (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
-                  Alerta Temprana Tech
-                </span>
+                <InfoTooltip
+                  as="span"
+                  title={CONCEPTS.early_warning_tech.title}
+                  content={CONCEPTS.early_warning_tech.short}
+                  ariaLabel={CONCEPTS.early_warning_tech.oneLiner}
+                  className="inline-flex cursor-help items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                >
+                  <span>Alerta Temprana Tech</span>
+                  <Info className="h-3 w-3 shrink-0 opacity-70" />
+                </InfoTooltip>
               )}
               <span
                 className={`text-xs font-medium tabular-nums ${
@@ -617,17 +661,23 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums ${topRiskBadgeClasses(
+                <InfoTooltip
+                  title={CONCEPTS.top_risk.title}
+                  content={CONCEPTS.top_risk.short}
+                  ariaLabel={`${CONCEPTS.top_risk.title} ${CONCEPTS.top_risk.oneLiner}`}
+                  className={`inline-flex cursor-help items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums ${topRiskBadgeClasses(
                     euphoria.top_risk?.score
                   )}`}
                 >
-                  <Flame className="h-3 w-3" />
-                  Top Risk Tech:{" "}
-                  {euphoria.top_risk?.score !== null && euphoria.top_risk?.score !== undefined
-                    ? `${euphoria.top_risk.score.toFixed(0)}/100 · ${euphoria.top_risk.level_label}`
-                    : "N/D"}
-                </span>
+                  <Flame className="h-3 w-3 shrink-0" />
+                  <span>
+                    Top Risk Tech:{" "}
+                    {euphoria.top_risk?.score !== null && euphoria.top_risk?.score !== undefined
+                      ? `${euphoria.top_risk.score.toFixed(0)}/100 · ${euphoria.top_risk.level_label}`
+                      : "N/D"}
+                  </span>
+                  <Info className="h-3 w-3 shrink-0 opacity-85" />
+                </InfoTooltip>
                 {trimTotal > 0 && (
                   <span className="rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-700 tabular-nums dark:border-red-800/70 dark:bg-red-950/60 dark:text-red-300">
                     {trimTotal} en recorte/venta
@@ -658,7 +708,7 @@ export function PlaybookBanner({ summary, euphoria }: PlaybookBannerProps) {
               </a>
             </div>
             <p className="mt-1.5 text-[11.5px] leading-snug text-slate-600 dark:text-slate-300">
-              {euphoria.summary.headline}
+              <ConceptText text={euphoria.summary.headline} />
             </p>
           </div>
         )}

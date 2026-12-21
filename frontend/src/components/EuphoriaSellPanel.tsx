@@ -4,10 +4,12 @@ import { useMemo, useState } from "react";
 import { ChevronDown, ChevronUp, Info } from "lucide-react";
 import { CollapsibleLegend } from "@/components/CollapsibleLegend";
 import { CollapsibleSection } from "@/components/CollapsibleSection";
+import { ConceptText } from "@/components/ConceptText";
 import { EuphoriaAssetDetail, LEVEL_STYLES } from "@/components/EuphoriaAssetDetail";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { TopRiskPanel } from "@/components/TopRiskPanel";
 import { formatDateES, formatSigned } from "@/lib/api";
+import { CONCEPTS } from "@/lib/concepts";
 import type { EuphoriaAsset, EuphoriaPayload } from "@/lib/types";
 
 type Tab = "mag7" | "semis" | "all";
@@ -115,11 +117,18 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
       badges={
         <>
           {tr && tr.score !== null && (
-            <span
-              className={`rounded-lg border px-2.5 py-1 text-xs font-bold tabular-nums ${trBadgeTone}`}
+            <InfoTooltip
+              as="span"
+              title={CONCEPTS.top_risk.title}
+              content={CONCEPTS.top_risk.short}
+              ariaLabel={`${CONCEPTS.top_risk.title} ${CONCEPTS.top_risk.oneLiner}`}
+              className={`inline-flex cursor-help items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold tabular-nums transition ${trBadgeTone}`}
             >
-              Top Risk {tr.score.toFixed(0)}/100 · {tr.level_label}
-            </span>
+              <span>
+                Top Risk {tr.score.toFixed(0)}/100 · {tr.level_label}
+              </span>
+              <Info className="h-3 w-3 shrink-0 opacity-75" />
+            </InfoTooltip>
           )}
           {sellCount > 0 ? (
             <span className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-bold text-red-700 tabular-nums dark:border-red-800/70 dark:bg-red-950/60 dark:text-red-300">
@@ -146,7 +155,7 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
               Lectura de hoy {data.as_of_date ? `· ${formatDateES(data.as_of_date)}` : ""}
             </div>
             <p className="mt-1 text-[13px] font-semibold leading-snug text-slate-900 dark:text-slate-100">
-              {data.summary.headline}
+              <ConceptText text={data.summary.headline} />
             </p>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {activeLevelPills.length > 0 ? (
@@ -207,13 +216,16 @@ export function EuphoriaSellPanel({ data, isOpen, onToggle }: Props) {
               </span>
             </div>
             <p className="mt-1 text-[12px] leading-snug text-slate-600 dark:text-slate-300">
-              {ctx.text}
+              <ConceptText text={ctx.text} />
             </p>
             <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
               <span>Score MacroCompass {ctx.growth_macro_score?.toFixed(1) ?? "N/D"}</span>
               <span>^VXN {ctx.vxn?.toFixed(1) ?? "N/D"}</span>
               <span>QQQE/QQQ 3M {formatSigned(ctx.qqqe_qqq_roc_3m_pct, "%", 1)}</span>
-              <span>Alerta Tech {ctx.tech_alert_active ? "activa" : "inactiva"}</span>
+              <span>
+                <ConceptText text="Alerta Tech" showIcon />{" "}
+                {ctx.tech_alert_active ? "activa" : "inactiva"}
+              </span>
             </div>
           </div>
         </div>

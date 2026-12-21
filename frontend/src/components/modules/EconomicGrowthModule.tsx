@@ -12,6 +12,7 @@ import {
   YAxis,
 } from "recharts";
 import { ChartCard } from "@/components/ChartCard";
+import { ConceptText } from "@/components/ConceptText";
 import { ChartZoomToolbar, useChartZoom } from "@/components/useChartZoom";
 import { formatDateES, formatSigned } from "@/lib/api";
 import type { EconomicGrowthModuleData } from "@/lib/types";
@@ -138,7 +139,7 @@ export function EconomicGrowthModule({ data }: { data: EconomicGrowthModuleData 
 
           <div>
             <div className="text-[11px] font-medium text-[#6B7280]">
-              Regla de Sahm
+              <ConceptText text="Regla de Sahm" showIcon />
             </div>
             <div
               className={`text-[20px] leading-tight font-bold tabular-nums ${
@@ -169,7 +170,9 @@ export function EconomicGrowthModule({ data }: { data: EconomicGrowthModuleData 
         {/* Izquierda: CFNAI-MA3 y Regla de Sahm */}
         <div>
           <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11.5px] text-[#6B7280]">
-            <span>Actividad Chicago Fed (CFNAI-MA3) y Regla de Sahm (eje der.)</span>
+            <span>
+              <ConceptText text="Actividad Chicago Fed (CFNAI-MA3) y Regla de Sahm (eje der.)" />
+            </span>
             <span className="flex items-center gap-3 text-[11px]">
               <span className="inline-flex items-center gap-1">
                 <span className="h-0.5 w-3 bg-[#2573C2]" /> CFNAI

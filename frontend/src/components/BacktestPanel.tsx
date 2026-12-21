@@ -15,6 +15,7 @@ import {
   YAxis,
 } from "recharts";
 import { CollapsibleLegend } from "@/components/CollapsibleLegend";
+import { ConceptText } from "@/components/ConceptText";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { ChartZoomToolbar, useChartZoom } from "@/components/useChartZoom";
 import { formatDateES, formatSigned } from "@/lib/api";
@@ -772,7 +773,7 @@ export function BacktestPanel({
                       </strong>{" "}
                       las señales confirmadas esperan giro de precio y confirmación técnica, por lo que pueden
                       activarse cuando el score ya ha salido de Capitulación (&lt;{capMax}) o Euforia (≥{euphMin}),
-                      o por lavado táctico en V / sobrecalentamiento macro extremo (Macro ≥80). Los episodios marcados
+                      o por <ConceptText text="lavado táctico en V" showIcon /> / sobrecalentamiento macro extremo (Macro ≥80). Los episodios marcados
                       con <span className="font-semibold text-slate-800 dark:text-slate-100">Fuera de zona</span>{" "}
                       detallan el motivo al pasar el ratón o pulsar en el icono de información.
                     </span>
@@ -935,7 +936,7 @@ export function BacktestPanel({
                   Señal fuera de zona (&lt;{capMax} / ≥{euphMin}):{" "}
                 </dt>
                 <dd className="inline">
-                  las alertas confirmadas esperan giro técnico (por eso el score puede haber salido ya de Capitulación o Euforia), o reflejan lavado táctico en V / sobrecalentamiento macro ≥80.
+                  las alertas confirmadas esperan giro técnico (por eso el score puede haber salido ya de Capitulación o Euforia), o reflejan <ConceptText text="lavado táctico en V" showIcon /> / sobrecalentamiento macro ≥80.
                 </dd>
               </div>
               <div>

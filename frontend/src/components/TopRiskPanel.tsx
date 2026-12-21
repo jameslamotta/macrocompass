@@ -12,6 +12,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { ConceptText } from "@/components/ConceptText";
 import { formatDateES, formatSigned } from "@/lib/api";
 import type { TopRiskPayload } from "@/lib/types";
 
@@ -78,10 +79,10 @@ export function TopRiskPanel({ data }: { data: TopRiskPayload }) {
             <TrendingDown className="h-3.5 w-3.5" /> Riesgo de techo tecnológico · mercado
           </div>
           <h3 className="mt-0.5 text-[14.5px] font-bold text-slate-900 dark:text-slate-50">
-            Top Risk Score · amplitud, volatilidad y confirmación
+            <ConceptText text="Top Risk Score" showIcon /> · amplitud, volatilidad y confirmación
           </h3>
           <p className="mt-1 text-[12px] leading-snug text-slate-600 dark:text-slate-300">
-            {data.text}
+            <ConceptText text={data.text} />
           </p>
         </div>
         <div className="flex items-center gap-2.5">

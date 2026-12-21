@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Sparkles,
 } from "lucide-react";
+import { ConceptText } from "@/components/ConceptText";
 import { formatDateES } from "@/lib/api";
 import type { DailyBriefing } from "@/lib/types";
 
@@ -113,12 +114,14 @@ export function MacroBriefingCard({
 
       {/* Titular + Narrativa principal */}
       <h2 className="mt-3 text-[17px] leading-snug font-bold tracking-[-0.02em] text-slate-900 sm:text-[19px] dark:text-slate-50">
-        {briefing.headline}
+        <ConceptText text={briefing.headline} />
       </h2>
 
       <div className="mt-2.5 space-y-2 text-[13.5px] leading-[1.65] text-slate-600 sm:text-[14px] dark:text-slate-300">
         {visibleParagraphs.map((paragraph, idx) => (
-          <p key={idx}>{paragraph}</p>
+          <p key={idx}>
+            <ConceptText text={paragraph} />
+          </p>
         ))}
         {hasExtraParagraphs && (
           <button
@@ -153,7 +156,7 @@ export function MacroBriefingCard({
               <strong className="font-semibold text-blue-900 dark:text-blue-300">
                 Catalizador:
               </strong>{" "}
-              {briefing.market_catalyst}
+              <ConceptText text={briefing.market_catalyst} />
             </p>
           )}
           {briefing.watch_next && (
@@ -161,7 +164,7 @@ export function MacroBriefingCard({
               <strong className="font-semibold text-blue-900 dark:text-blue-300">
                 Qué vigilar:
               </strong>{" "}
-              {briefing.watch_next}
+              <ConceptText text={briefing.watch_next} />
             </p>
           )}
           {sources.length > 0 && (
@@ -319,10 +322,10 @@ export function MacroBriefingCard({
                   className="rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-950/50"
                 >
                   <div className="text-[10.5px] font-bold tracking-[0.06em] text-slate-700 uppercase dark:text-slate-300">
-                    {item.label}
+                    <ConceptText text={item.label} showIcon />
                   </div>
                   <p className="mt-1 text-[12px] leading-relaxed text-slate-600 dark:text-slate-300">
-                    {item.text}
+                    <ConceptText text={item.text} />
                   </p>
                 </div>
               ))}

@@ -10,6 +10,7 @@ import {
   Minus,
   PieChart,
 } from "lucide-react";
+import { ConceptText } from "@/components/ConceptText";
 import { formatSigned } from "@/lib/api";
 import type { AssetBias, GlobalContext, MacroQuadrant } from "@/lib/types";
 
@@ -154,7 +155,7 @@ export function StrategyMatrixPanel({
                 </span>
               )}
               <span className="rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                {quadrant.label}
+                <ConceptText text={quadrant.label} showIcon />
               </span>
             </div>
           </div>
@@ -189,7 +190,7 @@ export function StrategyMatrixPanel({
                   >
                     <div className="flex items-center justify-between gap-1">
                       <span className="text-[12px] font-bold leading-tight">
-                        {q.title}
+                        <ConceptText text={q.title} showIcon />
                       </span>
                       {isActive && (
                         <span className="rounded-full bg-current/15 px-1.5 py-0.5 text-[9.5px] font-extrabold uppercase">
@@ -324,29 +325,38 @@ export function StrategyMatrixPanel({
               <div className="mt-0.5 font-mono text-[10.5px] opacity-85 tabular-nums">
                 {quadrant.financial_lens.metrics}
               </div>
-              <p className="mt-1 opacity-95">{quadrant.financial_lens.note}</p>
+              <p className="mt-1 opacity-95">
+                <ConceptText text={quadrant.financial_lens.note} />
+              </p>
             </div>
           )}
 
           <p className="mt-2.5 text-[12px] leading-relaxed text-slate-600 dark:text-slate-300">
-            {quadrant.summary}
+            <ConceptText text={quadrant.summary} />
           </p>
 
           {quadrant.frontier?.active && quadrant.frontier.text && (
             <div className="mt-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] leading-snug text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
-              <strong>En la frontera {quadrant.frontier.label}:</strong> {quadrant.frontier.text}
+              <strong>
+                En la frontera <ConceptText text={quadrant.frontier.label} />:
+              </strong>{" "}
+              <ConceptText text={quadrant.frontier.text} />
             </div>
           )}
           {quadrant.drift && (
             <div className="mt-2 rounded-lg border border-slate-200/80 bg-slate-50 px-3 py-2 text-[11.5px] leading-snug text-slate-600 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-300">
               <strong className="text-slate-900 dark:text-slate-100">
                 Deriva 3M →{" "}
-                {quadrant.drift.consolidating
-                  ? `${quadrant.label} (se consolida)`
-                  : quadrant.drift.toward_label}
+                <ConceptText
+                  text={
+                    quadrant.drift.consolidating
+                      ? `${quadrant.label} (se consolida)`
+                      : quadrant.drift.toward_label
+                  }
+                />
                 :
               </strong>{" "}
-              {quadrant.drift.text}
+              <ConceptText text={quadrant.drift.text} />
             </div>
           )}
 
@@ -456,13 +466,13 @@ export function StrategyMatrixPanel({
                       )}
                       {row.adjusted_by && (
                         <span className="mt-0.5 block text-[10px] font-semibold text-blue-700 dark:text-blue-400">
-                          ↻ {row.adjusted_by}
+                          ↻ <ConceptText text={row.adjusted_by} showIcon />
                         </span>
                       )}
                     </div>
                   </div>
                   <p className="text-[12px] leading-snug text-slate-600 sm:col-span-5 dark:text-slate-300">
-                    {row.rationale}
+                    <ConceptText text={row.rationale} />
                   </p>
                 </div>
               );

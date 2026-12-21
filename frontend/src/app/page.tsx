@@ -23,7 +23,7 @@ import { RealRatesModule } from "@/components/modules/RealRatesModule";
 import { TechExtensionModule } from "@/components/modules/TechExtensionModule";
 import { VolatilityModule } from "@/components/modules/VolatilityModule";
 import { fetchBacktest, fetchDashboard, fetchEuphoria, triggerRefresh } from "@/lib/api";
-import { getConceptFromText } from "@/lib/concepts";
+import { CONCEPTS, getConceptFromText } from "@/lib/concepts";
 import type {
   AnyModuleData,
   BacktestPayload,
@@ -262,6 +262,7 @@ export default function MacroCompassPage() {
     : 0;
   const sec1Verdict = dashboard.summary.tactical_radar?.decision_verdict;
   const sec1VerdictConcept = getConceptFromText(sec1Verdict?.action_label);
+  const sec1QuadrantConcept = getConceptFromText(dashboard.summary.macro_quadrant?.label);
   const sec1Description = sec1VerdictConcept
     ? `Veredicto del día, plan por tramos y estrategia. ${sec1VerdictConcept.label}: ${sec1VerdictConcept.oneLiner}`
     : "Veredicto del día, condiciones de giro, plan por tramos, cuadrante macro y pesos de cartera.";
@@ -343,7 +344,8 @@ export default function MacroCompassPage() {
                     as="span"
                     title={sec1VerdictConcept.title}
                     content={sec1VerdictConcept.short}
-                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold ${sec1VerdictToneClass}`}
+                    ariaLabel={`${sec1VerdictConcept.title} ${sec1VerdictConcept.oneLiner}`}
+                    className={`inline-flex cursor-help items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold ${sec1VerdictToneClass}`}
                   >
                     <span>{sec1Verdict.action_label}</span>
                     <Info className="h-3 w-3 shrink-0 opacity-75" />
@@ -355,15 +357,36 @@ export default function MacroCompassPage() {
                     {sec1Verdict.action_label}
                   </span>
                 ))}
-              {dashboard.summary.macro_quadrant && (
-                <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                  {dashboard.summary.macro_quadrant.label}
-                </span>
-              )}
+              {dashboard.summary.macro_quadrant &&
+                (sec1QuadrantConcept ? (
+                  <InfoTooltip
+                    as="span"
+                    title={sec1QuadrantConcept.title}
+                    content={sec1QuadrantConcept.short}
+                    ariaLabel={`${sec1QuadrantConcept.title} ${sec1QuadrantConcept.oneLiner}`}
+                    className="inline-flex cursor-help items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  >
+                    <span>{dashboard.summary.macro_quadrant.label}</span>
+                    <Info className="h-3 w-3 shrink-0 opacity-75" />
+                  </InfoTooltip>
+                ) : (
+                  <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                    {dashboard.summary.macro_quadrant.label}
+                  </span>
+                ))}
               {activeCanaries > 0 && (
-                <span className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800 tabular-nums dark:border-amber-800/70 dark:bg-amber-950/60 dark:text-amber-300">
-                  {activeCanaries} canario{activeCanaries === 1 ? "" : "s"}
-                </span>
+                <InfoTooltip
+                  as="span"
+                  title={CONCEPTS.top_canaries.title}
+                  content={CONCEPTS.top_canaries.short}
+                  ariaLabel={`${CONCEPTS.top_canaries.title} ${CONCEPTS.top_canaries.oneLiner}`}
+                  className="inline-flex cursor-help items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800 tabular-nums dark:border-amber-800/70 dark:bg-amber-950/60 dark:text-amber-300"
+                >
+                  <span>
+                    {activeCanaries} canario{activeCanaries === 1 ? "" : "s"}
+                  </span>
+                  <Info className="h-3 w-3 shrink-0 opacity-75" />
+                </InfoTooltip>
               )}
             </>
           }

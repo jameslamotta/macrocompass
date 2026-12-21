@@ -21,14 +21,14 @@ interface TooltipCoords {
 
 function computeCoords(el: HTMLElement): TooltipCoords {
   const rect = el.getBoundingClientRect();
-  const maxWidth = Math.min(280, window.innerWidth - 24);
+  const maxWidth = Math.min(320, window.innerWidth - 24);
   const centerX = rect.left + rect.width / 2;
   const half = maxWidth / 2;
   const clampedLeft =
     window.innerWidth > maxWidth + 24
       ? Math.max(12 + half, Math.min(window.innerWidth - 12 - half, centerX))
       : window.innerWidth / 2;
-  const placement: "top" | "bottom" = rect.top < 120 ? "bottom" : "top";
+  const placement: "top" | "bottom" = rect.top < 180 ? "bottom" : "top";
   const top = placement === "top" ? rect.top - 8 : rect.bottom + 8;
   return { left: clampedLeft, top, placement, maxWidth };
 }
@@ -82,6 +82,15 @@ export function InfoTooltip({
     if (pin) setPinned(true);
   };
 
+  const togglePin = (el: HTMLElement) => {
+    if (pinned && open) {
+      setOpen(false);
+      setPinned(false);
+    } else {
+      openFrom(el, true);
+    }
+  };
+
   const tooltipPortal =
     open && coords && typeof document !== "undefined"
       ? createPortal(
@@ -99,10 +108,10 @@ export function InfoTooltip({
                   ? "translate(-50%, -100%)"
                   : "translate(-50%, 0)",
             }}
-            className="pointer-events-none z-50 rounded-xl border border-slate-700/80 bg-slate-900 px-3 py-2 text-left text-[11.5px] leading-snug font-normal normal-case tracking-normal text-slate-50 shadow-xl dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
+            className="pointer-events-none z-[70] rounded-xl border border-slate-700/80 bg-slate-900 px-3 py-2.5 text-left text-[11.5px] leading-snug font-normal normal-case tracking-normal text-slate-50 shadow-xl dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
           >
             {title && (
-              <div className="mb-0.5 font-bold text-white dark:text-slate-50">
+              <div className="mb-1 font-bold text-white dark:text-slate-50">
                 {title}
               </div>
             )}
@@ -119,9 +128,30 @@ export function InfoTooltip({
           ref={(node) => {
             triggerRef.current = node;
           }}
+          role="button"
+          tabIndex={0}
+          aria-label={ariaLabel}
           aria-describedby={open ? tooltipId : undefined}
           onMouseEnter={(e) => openFrom(e.currentTarget)}
-          onMouseLeave={() => setOpen(false)}
+          onMouseLeave={() => {
+            if (!pinned) setOpen(false);
+          }}
+          onFocus={(e) => openFrom(e.currentTarget)}
+          onBlur={() => {
+            setOpen(false);
+            setPinned(false);
+          }}
+          onClick={(e) => {
+            e.stopPropagation();
+            togglePin(e.currentTarget);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              e.stopPropagation();
+              togglePin(e.currentTarget);
+            }
+          }}
           className={className}
         >
           {children}
@@ -151,12 +181,7 @@ export function InfoTooltip({
         }}
         onClick={(e) => {
           e.stopPropagation();
-          if (pinned && open) {
-            setOpen(false);
-            setPinned(false);
-          } else {
-            openFrom(e.currentTarget, true);
-          }
+          togglePin(e.currentTarget);
         }}
         className={className}
       >
